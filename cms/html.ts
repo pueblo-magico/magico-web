@@ -29,7 +29,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
-    (script ? '<script type="module" src="/cms-' + script + '.v1.js?v=' + (script === 'editor' ? '6' : '5') + '"></script>' : '') +
+    (script ? '<script type="module" src="/cms-' + script + '.v1.js?v=' + (script === 'editor' ? '8' : '5') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 

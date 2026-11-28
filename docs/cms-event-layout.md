@@ -14,12 +14,38 @@ Cada sección tipada tiene `id` único y estable, `type`, `title`, `subtitle`, `
 | --- | --- |
 | `text` | `image` opcional y `imagePosition` (`left`, `right`, `stacked`); texto o imagen |
 | `list` | `layout` (`numbered`, `cards`, `icons`, `logos`); `items` con `title`, `text`, `icon` e `image` |
-| `pricing` | `items` con `title`, `amountMinor`, `currency`, `unit`, `text`, `highlighted` y `action`; importe entero en centavos o `null` para «Consultar»; ARS o USD |
+| `pricing` | `items` con `title`, `amountMinor`, `currency`, `unit`, `text`, `highlighted` y `action`; admite `colors`, `badge` y `features` opcionales. El importe es entero en centavos o `null` para «Consultar», en ARS o USD. |
 | `team` | `items` con `name`, `role`, `text`, `image` y `link` |
 | `testimonials` | `items` con `name`, `text`, `image` y/o `videoId` para enlazar a YouTube |
-| `faq` | `items` con `question` y `answer`; se muestran en un acordeón |
+| `faq` | `items` con `question`, `answer` e `icon` opcional; se muestran en el acordeón del sitio |
 | `gallery` | `layout`: `grid` o `rail`; las imágenes van en `items` |
 | `cta` | `image` opcional y uno o dos botones en `actions` |
+
+### Diseño de precios y preguntas
+
+La acción autenticada `event-layout-schema` devuelve el catálogo de nombres,
+valores de color, límites e íconos. `colors.background` se elige de
+`pricing.backgrounds`. `colors.accent` y `colors.button` se eligen de
+`pricing.accents`. El acento se aplica al borde, etiqueta y detalles de la
+tarjeta. El botón tiene su propio color. Los colores omitidos toman los
+valores predeterminados. `features` es una lista de hasta 12 textos, con un
+máximo de 180 caracteres por punto. `badge` acepta hasta 48 caracteres.
+Una tarjeta destacada sin etiqueta personalizada conserva «Opción destacada».
+
+    {
+      "title": "Valor del retiro",
+      "amountMinor": 49500000,
+      "currency": "ARS",
+      "unit": "por persona",
+      "highlighted": true,
+      "badge": "Valor sugerido",
+      "colors": { "background": "clay", "accent": "terracotta", "button": "forest" },
+      "features": ["Todas las comidas", "Tres jornadas de intercambio"],
+      "action": { "label": "Consultar", "href": "https://wa.me/5493516765820" }
+    }
+
+En cada pregunta, `icon` puede ser una clave de `faq.icons`, por ejemplo
+`backpack` o `help`. Podés omitirlo para mostrar la pregunta sin ícono.
 
 Las imágenes de sección utilizan `{ src, alt, caption }`: `src` acepta rutas existentes en `/uploads/` y URL HTTPS. Se requiere `alt` cuando la imagen se publica; `caption` es opcional y se muestra en imágenes con pie. La portada usa `image` y `alt` del evento. No hay subida de archivos en esta versión. La API valida locación y formato de las URL, no descarga ni verifica imágenes remotas.
 

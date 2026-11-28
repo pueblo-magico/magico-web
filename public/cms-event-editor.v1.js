@@ -17,17 +17,20 @@ export function createEventFields(data, ui, config = {}) {
   const sectionTypes = config.sectionTypes ? Object.fromEntries(config.sectionTypes.map(key => [key, types[key]])) : types;
   const imageSpecs = config.localImages ? [txt('src', 'Imagen del sitio (/uploads/…)'), ...photoFields.slice(1)] : photoFields;
   const { el, inputField, button, note } = ui;
+  const pricingSchema = config.layoutSchema?.pricing;
+  const questionIcons = config.layoutSchema?.faq?.icons;
   const maxItems = { list: 20, pricing: 8, team: 15, testimonials: 15, faq: 18, gallery: 16 };
   const itemFields = {
     list: [txt('title', 'Título del elemento'), rich('text', 'Descripción del elemento'), sel('icon', 'Ícono', icons, ''),
       ['image', 'Imagen del elemento', 'photo']],
     pricing: [txt('title', 'Nombre de la opción'), price, sel('currency', 'Moneda', { ARS: 'ARS', USD: 'USD' }, 'ARS'),
       txt('unit', 'Unidad (ej. por persona)'), rich('text', 'Incluye o condiciones'), bool('highlighted', 'Destacar esta opción'),
-      ['action', 'Botón de la opción', 'action']],
+      txt('badge', 'Etiqueta de la opción (opcional)'), ['action', 'Botón de la opción', 'action']],
     team: [txt('name', 'Nombre'), txt('role', 'Rol'), rich('text', 'Biografía'), ['image', 'Foto de la persona', 'photo'], txt('link', 'Enlace al perfil')],
     testimonials: [txt('name', 'Quién da el testimonio'), rich('text', 'Testimonio'), txt('videoId', 'Identificador de YouTube (11 caracteres)'),
       ['image', 'Foto del testimonio', 'photo']],
-    faq: [txt('question', 'Pregunta'), rich('answer', 'Respuesta')],
+    faq: [txt('question', 'Pregunta'), rich('answer', 'Respuesta'),
+      ...(questionIcons ? [sel('icon', 'Ícono de la pregunta', { '': 'Sin ícono', ...questionIcons }, '')] : [])],
     gallery: imageSpecs,
   };
   const block = (label, ...children) => el('fieldset', { className: 'panel event-editor-block' }, el('legend', {}, label), ...children);
@@ -96,6 +99,24 @@ export function createEventFields(data, ui, config = {}) {
     } };
   }
 
+  function pricingCard(item) {
+    const content = fields(itemFields.pricing, item);
+    if (!pricingSchema) return content;
+    const labels = palette => ({ '': 'Automático', ...Object.fromEntries(Object.entries(palette).map(([id, swatch]) => [id, swatch.label])) });
+    const accents = labels(pricingSchema.accents);
+    const colors = fields([
+      sel('background', 'Fondo de la tarjeta', labels(pricingSchema.backgrounds), ''),
+      sel('accent', 'Color de acento', accents, ''),
+      sel('button', 'Color del botón', accents, ''),
+    ], item.colors);
+    const features = collection('Lista de la opción', 'Agregar punto a la lista', item.features || [],
+      value => simple(txt('', 'Texto del punto'), value), pricingSchema.limits.features);
+    return { node: el('div', {}, content.node, block('Colores de marca', colors.node), features.node), read(path) {
+      const selected = Object.fromEntries(Object.entries(colors.read(path + '.colors')).filter(([, value]) => value));
+      return { ...content.read(path), colors: selected, features: features.read(path + '.features') };
+    } };
+  }
+
   const tags = (value, label) => collection(label, 'Agregar etiqueta', value || [],
     v => simple(['', 'Etiqueta'], typeof v === 'string' ? v : ''), 6);
   const buttons = (value, label) => collection(label, 'Agregar botón', value || [], a => fields(actionFields, a), 2);
@@ -139,7 +160,7 @@ export function createEventFields(data, ui, config = {}) {
       nested = buttons(enabled.actions, 'Botones de esta sección');
     } else if (itemFields[type]) {
       nested = collection('Contenido de ' + types[type], type === 'gallery' ? 'Agregar imagen' : type === 'faq' ? 'Agregar pregunta' : 'Agregar elemento',
-        enabled.items || [], item => fields(itemFields[type], item), maxItems[type]);
+        enabled.items || [], type === 'pricing' ? pricingCard : item => fields(itemFields[type], item), maxItems[type]);
     }
     return { node: el('div', {}, el('p', { className: 'eyebrow' }, types[type]), common.node, extras?.node, nested?.node), read(path) {
       const model = { type, ...common.read(path), ...extras?.read(path) };

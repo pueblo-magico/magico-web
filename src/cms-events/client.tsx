@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import '../../index.css';
+import '@pueblo-magico/react-ui/styles.css';
 import './style.css';
 import { LanguageProvider } from '../../contexts/LanguageContext';
 import { EventPage } from './presentation';

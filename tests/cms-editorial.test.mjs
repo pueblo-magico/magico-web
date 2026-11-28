@@ -73,6 +73,51 @@ async function serviceKey(f) {
   return { key, digest, Authorization: 'Bearer ' + key };
 }
 
+test('service API exposes and saves event pricing colors, lists, badges, and FAQ icons', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, input = {}) => serviceCall(f.env, name, input, { Authorization });
+  assert.equal((await serviceCall(f.env, 'event-layout-schema')).status, 401);
+  const catalogResponse = await invoke('event-layout-schema');
+  assert.equal(catalogResponse.status, 200);
+  const catalog = await catalogResponse.json();
+  assert.equal(catalog.revision, 1);
+  assert.equal(catalog.pricing.backgrounds.clay.color, '#FAF3ED');
+  assert.equal(catalog.pricing.accents.forest.color, '#005333');
+  assert.equal(catalog.faq.icons.backpack, 'Mochila');
+
+  const price = {
+    title: 'Valor del retiro', amountMinor: 49500000, currency: 'ARS', unit: 'por persona', highlighted: true,
+    badge: 'Valor sugerido', features: ['Todas las comidas', 'Tres jornadas'],
+    colors: { background: 'clay', accent: 'terracotta', button: 'forest' },
+    action: { label: 'Consultar', href: 'https://wa.me/5493516765820' },
+  };
+  const faq = { question: '¿Qué llevo?', answer: 'Ropa cómoda.', icon: 'backpack' };
+  const draft = { ...liveEvent, sections: [
+    { id: 'inversion', type: 'pricing', title: 'Valores', items: [price] },
+    { id: 'preguntas', type: 'faq', title: 'Preguntas frecuentes', items: [faq] },
+  ] };
+  const input = { kind: 'event', slug: 'retiro-con-opciones', draft };
+  assert.equal((await invoke('validate', input)).status, 200);
+  const createdResponse = await invoke('create', input);
+  assert.equal(createdResponse.status, 201);
+  const created = await createdResponse.json();
+  const next = structuredClone(created.draft);
+  next.sections[0].items[0].colors.button = 'gold';
+  next.sections[1].items[0].icon = 'help';
+  const savedResponse = await invoke('save', { ...action(created), draft: next });
+  assert.equal(savedResponse.status, 200);
+  const saved = await savedResponse.json();
+  assert.equal((await invoke('publish', action(saved))).status, 200);
+  const openedResponse = await invoke('lookup', { kind: 'event', slug: input.slug });
+  assert.equal(openedResponse.status, 200);
+  const opened = await openedResponse.json();
+  assert.deepEqual(opened.draft.sections[0].items[0].colors, { background: 'clay', accent: 'terracotta', button: 'gold' });
+  assert.deepEqual(opened.draft.sections[0].items[0].features, price.features);
+  assert.equal(opened.draft.sections[0].items[0].badge, price.badge);
+  assert.equal(opened.draft.sections[1].items[0].icon, 'help');
+});
+
 test('service API rejects browser origins, cookies, personal keys, unknown keys, and revoked keys', async () => {
   const f = fixture();
   const human = await team(f);

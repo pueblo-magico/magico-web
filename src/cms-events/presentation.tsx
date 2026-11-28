@@ -1,16 +1,23 @@
 import React from 'react';
 import { marked, type Token } from 'marked';
-import { BedDouble, CalendarDays, Check, Flame, Heart, Leaf, MapPin, Mountain, Users, Utensils } from 'lucide-react';
+import { Accordion } from '@pueblo-magico/react-ui';
+import { Backpack, BedDouble, CalendarDays, Check, Clock3, Flame, Heart, HelpCircle, Info, Leaf, MapPin, MessageCircle, Mountain, Users, Utensils } from 'lucide-react';
 import { Header } from '../../components/Header';
 import { Footer } from '../../components/Footer';
 import { PageSectionNav } from '../../components/PageSectionNav';
 import { HorizontalCardRail } from '../../components/HorizontalCardRail';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { eventDateLabel, type EventContent } from '../../cms/content';
+import { eventLayoutContract, pricingAccents, pricingBackgrounds, type faqIcons } from '../../cms/event-layout-schema';
 import { safeEventLink, type Action, type EventSection, type EventHero, type Photo } from '../../cms/event-layout';
 
 const icons = { mountain: Mountain, calendar: CalendarDays, pin: MapPin, bed: BedDouble, food: Utensils,
   fire: Flame, users: Users, leaf: Leaf, heart: Heart, check: Check };
+const questionIcons: Record<keyof typeof faqIcons, typeof Mountain> = {
+  backpack: Backpack, help: HelpCircle, messages: MessageCircle, clock: Clock3, info: Info,
+  mountain: Mountain, calendar: CalendarDays, pin: MapPin, bed: BedDouble, food: Utensils,
+  flame: Flame, users: Users, leaf: Leaf, heart: Heart, check: Check,
+};
 
 function markdown(tokens: Token[]): React.ReactNode {
   return tokens.map((t, i) => {
@@ -74,18 +81,44 @@ function ListBlock({ section }: { section: Extract<EventSection, { type: 'list' 
     </li>;
   })}</Container>;
 }
+type EventPriceItem = Extract<EventSection, { type: 'pricing' }>['items'][number];
+
+function priceStyle(item: EventPriceItem): React.CSSProperties {
+  const defaults = eventLayoutContract.pricing.defaultColors[item.highlighted ? 'highlighted' : 'standard'];
+  const colors = item.colors;
+  const surface = pricingBackgrounds[colors?.background ?? defaults.background];
+  const accent = pricingAccents[colors?.accent ?? defaults.accent];
+  const button = pricingAccents[colors?.button ?? defaults.button];
+  return {
+    '--event-price-background': surface.color,
+    '--event-price-accent': accent.color,
+    '--event-price-accent-ink': accent.ink,
+    '--event-price-on-accent': accent.foreground,
+    '--event-price-button': button.color,
+    '--event-price-on-button': button.foreground,
+  } as React.CSSProperties;
+}
+
 function Pricing({ section }: { section: Extract<EventSection, { type: 'pricing' }> }) {
-  return <div className="event-grid">{section.items.map((item, i) =>
-    <article key={i} className={'event-card event-price ' + (item.highlighted ? 'event-highlight' : '')}>
-      {item.highlighted && <span className="event-tag">Opción destacada</span>}
+  return <div className="event-grid event-price-grid">{section.items.map((item, i) => {
+    const features = item.features?.filter(Boolean) ?? [];
+    const styled = Boolean(item.colors || item.badge || features.length);
+    const badge = item.badge || (item.highlighted ? 'Opción destacada' : '');
+    const classes = ['event-card', 'event-price', item.highlighted && 'event-highlight',
+      styled && 'event-price--styled', styled && badge && 'event-price--badged'].filter(Boolean).join(' ');
+    return <article key={i} className={classes} style={styled ? priceStyle(item) : undefined}>
+      {badge && <span className="event-tag event-price-badge">{badge}</span>}
       <h3>{item.title}</h3>
       <p className="event-price-value">{item.amountMinor === null ? 'Consultar'
-        : new Intl.NumberFormat('es-AR', { style: 'currency', currency: item.currency, currencyDisplay: 'code', maximumFractionDigits: 2 }).format(item.amountMinor / 100)}</p>
+        : new Intl.NumberFormat('es-AR', { style: 'currency', currency: item.currency, currencyDisplay: 'code',
+          minimumFractionDigits: styled ? 0 : undefined, maximumFractionDigits: 2 }).format(item.amountMinor / 100)}</p>
       {item.unit && <p className="event-subtitle">{item.unit}</p>}
       <RichText value={item.text} />
+      {features.length ? <ul className="event-price-features">{features.map((feature, index) =>
+        <li key={index}>{feature}</li>)}</ul> : null}
       {item.action && <Buttons actions={[item.action]} />}
-    </article>
-  )}</div>;
+    </article>;
+  })}</div>;
 }
 function Team({ section }: { section: Extract<EventSection, { type: 'team' }> }) {
   return <div className="event-grid">{section.items.map((item, i) =>
@@ -109,11 +142,18 @@ function Testimonials({ section }: { section: Extract<EventSection, { type: 'tes
     </figure>)}
   </HorizontalCardRail>;
 }
-function Faq({ section }: { section: Extract<EventSection, { type: 'faq' }> }) {
-  return <div className="event-faq">{section.items.map((item, i) =>
-    <details key={i}><summary>{item.question}<span aria-hidden="true">+</span></summary>
-      <RichText value={item.answer} />
-    </details>
+function Faq({ section, staticFaq }: { section: Extract<EventSection, { type: 'faq' }>; staticFaq: boolean }) {
+  const items = section.items.map((item, i) => {
+    const Icon = item.icon && questionIcons[item.icon];
+    return {
+      id: section.id + '-pregunta-' + (i + 1),
+      header: <span className="event-question">{Icon && <Icon size={20} aria-hidden="true" />}{item.question}</span>,
+      content: <RichText value={item.answer} />,
+    };
+  });
+  if (!staticFaq) return <Accordion className="event-faq" headingLevel={3} items={items} />;
+  return <div className="event-faq">{items.map(item =>
+    <details key={item.id}><summary>{item.header}<span aria-hidden="true">+</span></summary>{item.content}</details>
   )}</div>;
 }
 function Gallery({ section }: { section: Extract<EventSection, { type: 'gallery' }> }) {
@@ -122,7 +162,7 @@ function Gallery({ section }: { section: Extract<EventSection, { type: 'gallery'
     ? <HorizontalCardRail previousLabel="Imagen anterior" nextLabel="Imagen siguiente" desktopGridClassName="md:grid-cols-3">{photos}</HorizontalCardRail>
     : <div className="event-grid">{photos}</div>;
 }
-function EventBlock({ section }: { section: EventSection }) {
+function EventBlock({ section, staticFaq }: { section: EventSection; staticFaq: boolean }) {
   const image = section.type === 'text' ? section.image : null;
   const split = section.type === 'text' && image?.src ? ' event-photo-' + section.imagePosition : '';
   return <section id={section.id || undefined} className={'event-section event-section-' + section.type}>
@@ -135,7 +175,7 @@ function EventBlock({ section }: { section: EventSection }) {
       {section.type === 'pricing' && <Pricing section={section} />}
       {section.type === 'team' && <Team section={section} />}
       {section.type === 'testimonials' && <Testimonials section={section} />}
-      {section.type === 'faq' && <Faq section={section} />}
+      {section.type === 'faq' && <Faq section={section} staticFaq={staticFaq} />}
       {section.type === 'gallery' && <Gallery section={section} />}
       {section.type === 'cta' && <Buttons actions={section.actions} />}
     </div>
@@ -152,7 +192,7 @@ export function displaySections(data: EventContent): EventSection[] {
       image: s.image ? { src: s.image, alt: s.alt, caption: '' } : null, imagePosition: 'right' };
   });
 }
-export function EventPage({ data }: { data: EventContent }) {
+export function EventPage({ data, staticFaq = false }: { data: EventContent; staticFaq?: boolean }) {
   const sections = displaySections(data);
   const { language } = useLanguage();
   const nav = sections.filter(s => s.showInNav && s.id && (s.navLabel || s.title))
@@ -180,7 +220,7 @@ export function EventPage({ data }: { data: EventContent }) {
           <Buttons actions={hero.actions} />
         </div>
       </section>
-      {sections.map((section, index) => <EventBlock key={section.id || index} section={section} />)}
+      {sections.map((section, index) => <EventBlock key={section.id || index} section={section} staticFaq={staticFaq} />)}
     </main>
     <Footer />
   </>;

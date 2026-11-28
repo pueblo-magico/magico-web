@@ -1,3 +1,5 @@
+import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, type PricingColors } from './event-layout-schema.ts';
+
 export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta'] as const;
 export type SectionType = typeof SECTION_TYPES[number];
 export const LIST_LAYOUTS = ['numbered', 'cards', 'icons', 'logos'] as const;
@@ -10,13 +12,17 @@ type Base<K extends SectionType> = {
   id: string; type: K; title: string; subtitle: string; body: string; navLabel: string; showInNav: boolean;
 };
 type ListItem = { title: string; text: string; icon: string; image: Photo | null };
+type PriceItem = {
+  title: string; amountMinor: number | null; currency: 'ARS' | 'USD'; unit: string; text: string;
+  highlighted: boolean; action: Action | null; colors?: PricingColors; badge?: string; features?: string[];
+};
 export type EventSection =
   | (Base<'text'> & { image: Photo | null; imagePosition: 'left' | 'right' | 'stacked' })
   | (Base<'list'> & { layout: typeof LIST_LAYOUTS[number]; items: ListItem[] })
-  | (Base<'pricing'> & { items: { title: string; amountMinor: number | null; currency: 'ARS' | 'USD'; unit: string; text: string; highlighted: boolean; action: Action | null }[] })
+  | (Base<'pricing'> & { items: PriceItem[] })
   | (Base<'team'> & { items: { name: string; role: string; text: string; image: Photo | null; link: string }[] })
   | (Base<'testimonials'> & { items: { name: string; text: string; image: Photo | null; videoId: string }[] })
-  | (Base<'faq'> & { items: { question: string; answer: string }[] })
+  | (Base<'faq'> & { items: { question: string; answer: string; icon?: keyof typeof faqIcons }[] })
   | (Base<'gallery'> & { layout: 'grid' | 'rail'; items: Photo[] })
   | (Base<'cta'> & { image: Photo | null; actions: Action[] });
 
@@ -67,6 +73,11 @@ function read(fields: Fields, publish: boolean) {
     if (v != null && (typeof v !== 'string' || !choices.includes(v as T))) issue(path, 'Elegí una de las opciones disponibles.');
     return copy(choices, fallback, v);
   };
+  const optionalChoice = <T extends string>(v: unknown, path: string, choices: Record<T, unknown>): T | undefined => {
+    if (v == null || v === '') return undefined;
+    if (typeof v === 'string' && Object.hasOwn(choices, v)) return v as T;
+    issue(path, 'Elegí una de las opciones disponibles.');
+  };
   const photo = (input: unknown, path: string, required = false): Photo | null => {
     if (input == null && !required) return null;
     const v = input == null ? {} : obj(input, path);
@@ -93,7 +104,7 @@ function read(fields: Fields, publish: boolean) {
     if (raw && !safe) issue(path, 'Usá un enlace HTTPS válido o una ruta del sitio.');
     return safe;
   };
-  return { issue, obj, text, flag, rows, choice, photo, action, actions, link };
+  return { issue, obj, text, flag, rows, choice, optionalChoice, photo, action, actions, link };
 }
 
 export function eventHero(input: unknown, fields: Fields, publish: boolean): EventHero {
@@ -144,7 +155,20 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
     case 'pricing': return { ...base, type, items: items(8, (x, p) => {
       const valid = typeof x.amountMinor === 'number' && Number.isSafeInteger(x.amountMinor) && x.amountMinor >= 0 && x.amountMinor <= 1_000_000_000;
       if (x.amountMinor != null && !valid) r.issue(p + '.amountMinor', 'Ingresá un precio válido entre 0 y 10.000.000.');
+      const { limits } = eventLayoutContract.pricing;
+      const rawColors = x.colors == null ? {} : r.obj(x.colors, p + '.colors');
+      const colors = {
+        background: r.optionalChoice(rawColors.background, p + '.colors.background', pricingBackgrounds),
+        accent: r.optionalChoice(rawColors.accent, p + '.colors.accent', pricingAccents),
+        button: r.optionalChoice(rawColors.button, p + '.colors.button', pricingAccents),
+      };
+      const badge = r.text(x.badge, p + '.badge', limits.badgeLength);
+      const features = r.rows(x.features, p + '.features', limits.features, (value, index) =>
+        r.text(value, index, limits.featureLength, 'Escribí el texto del punto.'));
       return {
+        ...(Object.values(colors).some(Boolean) ? { colors } : {}),
+        ...(badge ? { badge } : {}),
+        ...(features.length ? { features } : {}),
         title: r.text(x.title, p + '.title', 100, 'Nombrá esta opción.'),
         amountMinor: valid ? x.amountMinor as number : null,
         currency: r.choice(x.currency, p + '.currency', ['ARS', 'USD'] as const, 'ARS'),
@@ -167,10 +191,14 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
       if (publish && !text && !videoId) r.issue(p + '.text', 'Agregá una cita o un video.');
       return { name: r.text(x.name, p + '.name', 120, 'Indicá quién da el testimonio.'), text, videoId, image: r.photo(x.image, p + '.image') };
     }) };
-    case 'faq': return { ...base, type, items: items(18, (x, p) => ({
-      question: r.text(x.question, p + '.question', 180, 'Escribí la pregunta.'),
-      answer: r.text(x.answer, p + '.answer', 2400, 'Escribí la respuesta.'),
-    })) };
+    case 'faq': return { ...base, type, items: items(18, (x, p) => {
+      const icon = r.optionalChoice(x.icon, p + '.icon', faqIcons);
+      return {
+        question: r.text(x.question, p + '.question', 180, 'Escribí la pregunta.'),
+        answer: r.text(x.answer, p + '.answer', 2400, 'Escribí la respuesta.'),
+        ...(icon ? { icon } : {}),
+      };
+    }) };
     case 'gallery': return { ...base, type, layout: r.choice(v.layout, key('layout'), ['grid', 'rail'] as const, 'grid'),
       items: r.rows(v.items, key('items'), 16, (x, p) => r.photo(x, p, true)!, 'Agregá al menos una imagen.') };
     case 'cta': return { ...base, type, image: r.photo(v.image, key('image')),

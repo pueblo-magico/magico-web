@@ -47,6 +47,27 @@
 .event-avatar img { margin:0 auto; width:6rem; height:6rem; border-radius:100%; }
 .event-member { text-align:center; }.event-price-value { font-size:1.55rem; font-weight:650; }
 .event-highlight { border:2px solid #975524; background:#fffbec; }
+.event-price-grid { row-gap:2rem; }
+.event-price-grid:has(.event-price--badged) { padding-top:.7rem; }
+.event-price--styled { position:relative; display:flex; flex-direction:column; gap:.35rem; border-radius:1.65rem;
+  height:auto; padding:clamp(1.4rem,4vw,2.75rem); background:var(--event-price-background);
+  border-color:color-mix(in srgb,var(--event-price-accent) 28%,transparent); }
+.event-price--styled.event-highlight { border:1px solid var(--event-price-accent); box-shadow:0 .8rem 2rem #2a170812; }
+.event-price--styled .event-price-badge { position:absolute; top:0; left:50%; transform:translate(-50%,-50%);
+  max-width:calc(100% - 2rem); width:max-content; padding:.44rem .85rem; border-radius:999px; text-align:center;
+  color:var(--event-price-on-accent); background:var(--event-price-accent); }
+.event-price--styled h3 { color:var(--event-price-accent-ink); font-family:inherit; font-size:.92rem; font-weight:700;
+  text-transform:uppercase; letter-spacing:.12em; }
+.event-price--styled .event-price-value { font:400 clamp(1.9rem,4.4vw,3.15rem)/1.08 'Gilda Display',Georgia,serif;
+  color:#005333; overflow-wrap:anywhere; }
+.event-price-features { list-style:disc; padding-inline-start:1.3rem; margin:.45rem 0; line-height:1.55; }
+.event-price-features li + li { margin-top:.35rem; }
+.event-price-features li::marker { color:var(--event-price-accent-ink); }
+.event-price--styled .event-actions { margin-top:auto; padding-top:1.2rem; }
+.event-price--styled .event-action { width:100%; text-align:center; color:var(--event-price-on-button);
+  background:var(--event-price-button); }
+.event-question { display:inline-flex; align-items:center; gap:.65rem; text-align:start; }
+.event-question svg { flex:none; color:#005333; }
 .event-faq { max-width:52rem; margin:auto; display:grid; gap:.8rem; }
 .event-faq details { border:1px solid #07583f24; background:var(--event-paper); border-radius:1rem; padding:.85rem 1rem; }
 .event-faq summary { list-style:none; cursor:pointer; display:flex; justify-content:space-between; gap:1rem; font-weight:650; }

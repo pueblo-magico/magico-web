@@ -7,6 +7,6 @@ import type { EventContent } from '../../cms/content';
 
 export function renderEventPage(event: EventContent, pathname: string) {
   return renderToString(<StaticRouter location={pathname}>
-    <LanguageProvider><EventPage data={event} /></LanguageProvider>
+    <LanguageProvider><EventPage data={event} staticFaq /></LanguageProvider>
   </StaticRouter>);
 }

@@ -1,4 +1,4 @@
-import { createEventFields } from './cms-event-editor.v1.js?v=5';
+import { createEventFields } from './cms-event-editor.v1.js?v=6';
 import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 
 const root = document.querySelector('#cms-editor');
@@ -143,6 +143,7 @@ function showLogin() {
   activeEditor = null;
   duplicateSource = null;
   proposalContract = null;
+  eventLayoutContract = null;
   const input = el('input', {
     type: 'password', autocomplete: 'current-password', required: true, maxlength: '70', spellcheck: false,
   });
@@ -186,6 +187,11 @@ async function showList() {
 }
 
 let proposalContract;
+let eventLayoutContract;
+async function getEventLayoutContract() {
+  if (!eventLayoutContract) eventLayoutContract = await api('event-layout-schema');
+  return eventLayoutContract;
+}
 async function getProposalContract() {
   if (!proposalContract) proposalContract = await api('proposal-schema');
   return proposalContract;
@@ -202,7 +208,9 @@ async function openForRoute(id) {
   }
 }
 async function renderEditor(entry) {
-  activeEditor = showEditor(entry, entry.draft.composer ? await getProposalContract() : null);
+  const contract = entry.kind === 'event' ? await getEventLayoutContract()
+    : entry.draft.composer ? await getProposalContract() : null;
+  activeEditor = showEditor(entry, contract);
 }
 async function renderRoute() {
   const params = new URLSearchParams(location.search);
@@ -291,7 +299,7 @@ function showEditor(entry, contract = null) {
   note();
   const event = entry.kind === 'event';
   const data = entry.draft;
-  const eventFields = event ? createEventFields(data, { el, inputField, button, note }) : null;
+  const eventFields = event ? createEventFields(data, { el, inputField, button, note }, { layoutSchema: contract }) : null;
   const quote = !event && data.composer ? createProposalFields(data.composer, contract, { el, inputField, button, note }) : null;
   const sectionFields = event || quote ? null : sectionsBlock(data.sections || []);
   const pricing = event || quote ? null : linesBlock(data.lines || []);
