@@ -21,7 +21,8 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB
         globPatterns: ['**/*.{js,css,ico,png,svg}'],
-        globIgnores: ['**/uploads/**'],
+        // The CMS pages and their editor/proposal assets are network-only.
+        globIgnores: ['**/uploads/**', '**/cms-*.{js,css}'],
         navigateFallback: null,
         runtimeCaching: [
           {

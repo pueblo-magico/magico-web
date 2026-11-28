@@ -1,12 +1,24 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import { HorizontalCardRail } from './HorizontalCardRail';
 import { shouldShowMainCalendarEvent } from '../src/utils/eventCalendar';
 
+type CmsCard = { title: string; desc: string; image: string; imageAlt: string; date: string; btn: string; link: string; startDate: string; endDate: string };
+
 export const SectionEventos: React.FC = () => {
   const { t } = useLanguage();
-  const mainEvents = t.events.cards.filter((card: any) => shouldShowMainCalendarEvent(card));
+  const [cmsCards, setCmsCards] = useState<CmsCard[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    // POST avoids the legacy service worker's cache for non-navigation GETs.
+    fetch('/api/v1/cms/calendar', { method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!controller.signal.aborted && Array.isArray(data?.cards)) setCmsCards(data.cards); })
+      .catch(() => { /* The existing static calendar remains available. */ });
+    return () => controller.abort();
+  }, []);
+  const mainEvents = [...cmsCards, ...t.events.cards].filter((card: any) => shouldShowMainCalendarEvent(card));
 
   return (
     <section id="eventos" className="py-24 bg-white">
@@ -28,7 +40,7 @@ export const SectionEventos: React.FC = () => {
               <div className="relative aspect-[4/3] overflow-hidden bg-gray-100">
                 <img 
                   src={card.image || "https://images.pexels.com/photos/3077882/pexels-photo-3077882.jpeg"} 
-                  alt={card.title} 
+                  alt={card.imageAlt || card.title} 
                   className={`h-full w-full transition-transform duration-700 group-hover:scale-105 ${card.imageFit === 'contain' ? 'object-contain' : 'object-cover'}`}
                   style={{ objectPosition: card.imagePosition || 'center' }}
                   loading="lazy"

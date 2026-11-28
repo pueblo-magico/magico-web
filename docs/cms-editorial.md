@@ -1,0 +1,76 @@
+# CMS editorial de Pueblo Mágico
+
+Panel: **/admin/contenido**. Eventos y presupuestos nuevos, sin modificar código ni
+desplegar el sitio cada vez. Los que ya existen siguen en su implementación anterior;
+este panel no los edita ni los migra automáticamente. Cualquier elemento creado acá
+se puede reabrir, duplicar, corregir o retirar.
+
+- **Evento:** portada, fechas, lugar, botón de WhatsApp/inscripción HTTPS y hasta
+  diez secciones de texto e imagen reordenables. Vista previa del borrador antes de
+  publicar en /eventos/<slug>. La agenda solo muestra eventos publicados, marcados
+  para aparecer y vigentes en hora de Córdoba. Las páginas pasadas siguen
+  accesibles si no se retiran, pero salen de la agenda.
+- **Presupuesto:** cliente/grupo, fechas, personas, vigencia, ARS o USD por
+  propuesta, ítems y total, inclusiones, condiciones y secciones. Se comparte
+  por enlace no listado, revocable y vigente hasta el final de la fecha indicada
+  en Córdoba. Quien tenga el enlace completo puede abrirlo: no es autenticación de
+  cliente. No usar para DNI, datos de pago ni otra información sensible.
+- Los cambios guardados en borrador no alteran la versión publicada. La acción
+  Publicar reemplaza esa versión. Historial de acciones por clave personal.
+- Las imágenes se ingresan como URL: los eventos admiten HTTPS; los presupuestos
+  solo imágenes del sitio ya disponibles en /uploads/. No hay biblioteca de subida ni
+  editor HTML. El contenido es español en v1. Los formularios/inscripciones son
+  enlaces; no se capturan reservas, pagos ni disponibilidad.
+
+## Provisionamiento — no ejecutar sin el gate de despliegue
+
+1. Crear bases D1 *nuevas y separadas* para el CMS de preview y producción.
+   No usar ni modificar la base, el binding DB, las migraciones, las variables,
+   los cookies o las rutas de Reservas.
+2. Para cada ambiente, verificar el nombre y UUID de la base CMS antes de aplicar
+   exclusivamente cms/migrations/0001_editorial.sql. Con Wrangler instalado:
+   npx wrangler d1 execute <NOMBRE-NUEVO-DEL-CMS> --remote --file cms/migrations/0001_editorial.sql.
+   Aplicar primero a preview; verificar el arnés local descrito abajo.
+3. Agregar solo el binding CMS_DB con el UUID CMS correspondiente. Revisar la
+   fuente activa de configuración de Cloudflare Pages antes de añadirlo. Si es el
+   archivo Wrangler de este repo, agregar el binding a la lista D1 existente sin
+   sustituirla ni cambiar valores de DB; previsualizar la configuración resuelta de
+   ambos ambientes y comprobar que la configuración de Reservas queda idéntica.
+   Si rige el dashboard, agregarlo allí por ambiente. No mezclar bases o credenciales.
+4. Guardar un secreto CMS_LINK_SECRET distinto por ambiente en Cloudflare Pages,
+   generado con node cms/key.mjs signing-secret, y nunca en Git o en el frontend.
+   En producción definir CMS_PUBLIC_ORIGIN con el origen HTTPS canónico, sin
+   barra final. Solo ese origen emitirá metadatos indexables de evento.
+   Sin CMS_DB y CMS_LINK_SECRET el panel y las escrituras fallan cerrados.
+5. Generar una clave por persona con node cms/key.mjs issue "Nombre". Ejecutar
+   únicamente el INSERT impreso en la base CMS de su ambiente. Entregar la clave por
+   un canal privado. La base conserva el hash, no la clave. En el navegador, la
+   clave se canjea por una sesión de ocho horas; nunca se guarda en localStorage.
+   Para deshabilitar la clave y sus sesiones, obtener su digest de cms_keys y generar
+   el UPDATE con node cms/key.mjs revoke DIGEST. Aplicarlo en esa misma base.
+   Planear una regla de rate limit de Cloudflare para /api/v1/cms/login además del
+   contador de la app.
+6. Probar en preview con datos ficticios. No abrir PR si dispara un despliegue sin
+   aprobación, ni publicar producción ni ejecutar migraciones sin sus respectivos
+   gates. Rotar CMS_LINK_SECRET revoca **todos** los enlaces vigentes de ese ambiente.
+   Para deshabilitar el CMS, retirar su binding (según el procedimiento de despliegue)
+   conservando su base; no tocar DB.
+
+## Verificación local
+
+- Node 24: node --test tests/cms-editorial.test.mjs (SQLite en memoria; no recursos remotos).
+- Con Chromium de Playwright instalado: node --test tests/cms-browser.test.mjs.
+  Usa peticiones interceptadas y la misma API, sin escuchar en un puerto o usar Cloudflare.
+- Componentes nuevos en Pages Functions, sin dependencias adicionales. Para prueba
+  en Wrangler Pages local, usar la configuración aislada de prueba y .dev.vars
+  existentes solo en un checkout limpio; incluir CMS_DB de desarrollo local, nunca
+  IDs o secretos de producción. Ejecutar el SQL y el INSERT de env local con
+  --local. Iniciar pages dev con la salida dist del build.
+- En el panel: crear un evento de trekking ficticio, previsualizarlo, publicar,
+  verificar la agenda, editar en borrador y retirar; crear un presupuesto de
+  retiro ficticio, verificar total y acceso por enlace en ventana privada, renovar
+  el enlace y verificar que URL anterior da una página no disponible.
+- La ruta de propuesta comparte solo el fragmento del navegador; la ruta GET es
+  pública pero no contiene la cotización. El contenido se entrega por POST tras
+  validar el enlace y se envía sin caché. No habilitar analítica ni captura del
+  cuerpo de solicitudes en esas rutas.

@@ -1,0 +1,251 @@
+import { CmsError, cordobaDay, eventDateLabel, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
+
+type Statement = {
+  bind(...args: (string | number | null)[]): Statement;
+  first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
+  run(): Promise<{ meta: { changes?: number } }>;
+};
+export type Db = { prepare(sql: string): Statement };
+export type Env = { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string };
+export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
+
+export type Entry = {
+  id: string; kind: Kind; slug: string; draft: string; published: string | null;
+  share_nonce: string | null; version: number; updated_at: number;
+};
+type Actor = { digest: string; label: string };
+const COOKIE = '__Host-pm_cms';
+const SESSION_SECONDS = 8 * 3600;
+const BODY_LIMIT = 64_000;
+const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const TOKEN = /^[a-f0-9]{64}$/;
+const KEY = /^pmcms_[a-f0-9]{64}$/;
+const encoder = new TextEncoder();
+
+export const privateHeaders = {
+  'Cache-Control': 'private, no-store',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+export function json(data: unknown, status = 200, headers: HeadersInit = {}) {
+  return Response.json(data, { status, headers: { ...privateHeaders, ...headers } });
+}
+
+export function requiredDb(env: Env): Db {
+  if (!env.CMS_DB) throw new CmsError(503, 'El editor de contenido todavía no está habilitado.');
+  return env.CMS_DB;
+}
+
+export function ready(env: Env) {
+  const db = requiredDb(env);
+  if (!env.CMS_LINK_SECRET || !TOKEN.test(env.CMS_LINK_SECRET)) {
+    throw new CmsError(503, 'El editor de contenido todavía no está habilitado.');
+  }
+  return db;
+}
+
+export function sameOrigin(request: Request) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin) {
+    throw new CmsError(403, 'La solicitud tiene que venir desde esta página.');
+  }
+}
+
+export async function body(request: Request): Promise<Record<string, unknown>> {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    throw new CmsError(415, 'Se requiere contenido JSON.');
+  }
+  const stream = request.body?.getReader();
+  if (!stream) throw new CmsError(400, 'Falta contenido.');
+  const decoder = new TextDecoder();
+  let n = 0;
+  let raw = '';
+  for (;;) {
+    const part = await stream.read();
+    if (part.done) break;
+    n += part.value.byteLength;
+    if (n > BODY_LIMIT) {
+      await stream.cancel();
+      throw new CmsError(413, 'El contenido supera el tamaño máximo.');
+    }
+    raw += decoder.decode(part.value, { stream: true });
+  }
+  raw += decoder.decode();
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
+    return value;
+  } catch { throw new CmsError(400, 'El contenido no es válido.'); }
+}
+
+const hex = (v: ArrayBuffer | Uint8Array) => Array.from(new Uint8Array(v as ArrayBuffer), b => b.toString(16).padStart(2, '0')).join('');
+const bytes = (v: string) => Uint8Array.from(v.match(/.{2}/g) ?? [], byte => Number.parseInt(byte, 16));
+const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+export const hash = async (value: string) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(value)));
+
+function cookieValue(request: Request) {
+  const parts = (request.headers.get('Cookie') ?? '').split(';');
+  return parts.map(s => s.trim()).find(s => s.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1) ?? '';
+}
+const sessionCookie = (value: string, age: number) =>
+  COOKIE + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + age;
+
+export async function actor(request: Request, db: Db): Promise<Actor> {
+  const token = cookieValue(request);
+  if (!TOKEN.test(token)) throw new CmsError(401, 'Ingresá con tu clave personal.');
+  const row = await db.prepare(
+    'SELECT k.digest, k.label FROM cms_sessions s JOIN cms_keys k ON s.key_digest=k.digest ' +
+    'WHERE s.digest=? AND s.expires_at>? AND k.revoked_at IS NULL',
+  ).bind(await hash(token), Date.now()).first<Actor>();
+  if (!row) throw new CmsError(401, 'Tu sesión terminó. Volvé a ingresar.');
+  return row;
+}
+
+export async function login(request: Request, env: Env, db: Db, key: unknown) {
+  if (typeof key !== 'string' || !KEY.test(key)) throw new CmsError(401, 'La clave no es válida.');
+  const ip = request.headers.get('CF-Connecting-IP');
+  const now = Date.now();
+  if (ip) {
+    const bucket = Math.floor(now / 600_000);
+    const digest = await hash(env.CMS_LINK_SECRET + ':rate:' + ip);
+    const result = await db.prepare(
+      'INSERT INTO cms_login_limits(ip_digest,bucket,attempts) VALUES(?,?,1) ' +
+      'ON CONFLICT(ip_digest) DO UPDATE SET bucket=excluded.bucket, ' +
+      'attempts=CASE WHEN bucket=excluded.bucket THEN attempts+1 ELSE 1 END RETURNING attempts',
+    ).bind(digest, bucket).first<{ attempts: number }>();
+    if (!result || result.attempts > 15) throw new CmsError(429, 'Demasiados intentos. Probá de nuevo en unos minutos.');
+  }
+  const found = await db.prepare('SELECT digest,label FROM cms_keys WHERE digest=? AND revoked_at IS NULL')
+    .bind(await hash(key)).first<Actor>();
+  if (!found) throw new CmsError(401, 'La clave no es válida.');
+  if (ip) {
+    await db.prepare('DELETE FROM cms_login_limits WHERE bucket<?').bind(Math.floor(now / 600_000) - 6).run();
+  }
+  await db.prepare('DELETE FROM cms_sessions WHERE expires_at<=?').bind(now).run();
+  const previous = cookieValue(request);
+  if (TOKEN.test(previous)) {
+    await db.prepare('DELETE FROM cms_sessions WHERE digest=?').bind(await hash(previous)).run();
+  }
+  const token = random();
+  await db.prepare('INSERT INTO cms_sessions(digest,key_digest,expires_at) VALUES(?,?,?)')
+    .bind(await hash(token), found.digest, now + SESSION_SECONDS * 1000).run();
+  return json({ label: found.label }, 200, { 'Set-Cookie': sessionCookie(token, SESSION_SECONDS) });
+}
+
+export async function logout(request: Request, db: Db) {
+  const token = cookieValue(request);
+  if (TOKEN.test(token)) await db.prepare('DELETE FROM cms_sessions WHERE digest=?').bind(await hash(token)).run();
+  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+}
+
+async function hmacKey(env: Env) {
+  return crypto.subtle.importKey('raw', bytes(env.CMS_LINK_SECRET!), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+const shareMessage = (entry: Entry) => encoder.encode('pm-cms:v1:' + entry.id + ':' + entry.share_nonce);
+
+export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
+  if (!entry.published || !entry.share_nonce || typeof token !== 'string' || !TOKEN.test(token)) return false;
+  const content = JSON.parse(entry.published);
+  if (!content.validThrough || content.validThrough < cordobaDay()) return false;
+  return crypto.subtle.verify('HMAC', await hmacKey(env), bytes(token), shareMessage(entry));
+}
+
+export async function loadEntry(db: Db, id: unknown): Promise<Entry | null> {
+  if (typeof id !== 'string' || !ID.test(id)) return null;
+  return db.prepare('SELECT id,kind,slug,draft,published,share_nonce,version,updated_at FROM cms_entries WHERE id=?')
+    .bind(id).first<Entry>();
+}
+
+export async function publicEntry(db: Db, slug: string, kind: Kind) {
+  return db.prepare('SELECT published FROM cms_entries WHERE kind=? AND slug=? AND published IS NOT NULL')
+    .bind(kind, slug).first<{ published: string }>();
+}
+
+export async function publicCards(db: Db) {
+  const today = cordobaDay();
+  const { results } = await db.prepare(
+    "SELECT slug,published FROM cms_entries WHERE kind='event' AND published IS NOT NULL " +
+    "AND json_extract(published,'$.showInAgenda')=1 " +
+    "AND COALESCE(NULLIF(json_extract(published,'$.end'),''),json_extract(published,'$.start'))>=? " +
+    "ORDER BY json_extract(published,'$.start'),slug LIMIT 50",
+  ).bind(today).all<{ slug: string; published: string }>();
+  return results.map(row => {
+    const content = JSON.parse(row.published) as EventContent;
+    return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
+      date: eventDateLabel(content), btn: 'Ver experiencia', link: '/eventos/' + row.slug,
+      startDate: content.start, endDate: content.end };
+  });
+}
+
+export async function entryDetails(env: Env, entry: Entry) {
+  const draft = JSON.parse(entry.draft) as Content;
+  let link = '';
+  if (entry.published) {
+    if (entry.kind === 'proposal' && entry.share_nonce) {
+      const token = hex(await crypto.subtle.sign('HMAC', await hmacKey(env), shareMessage(entry)));
+      link = '/presupuestos/cms/' + entry.id + '#' + token;
+    } else if (entry.kind === 'event') link = '/eventos/' + entry.slug;
+  }
+  return { id: entry.id, kind: entry.kind, slug: entry.slug, draft, version: entry.version,
+    isPublished: !!entry.published, hasUnpublishedChanges: !!entry.published && entry.draft !== entry.published, link };
+}
+
+export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>) {
+  if (action === 'list') {
+    const { results } = await db.prepare(
+      "SELECT id,kind,slug,version,updated_at AS updatedAt, json_extract(draft,'$.title') AS title, " +
+      "(published IS NOT NULL) AS isPublished FROM cms_entries ORDER BY updated_at DESC,id LIMIT 500",
+    ).all();
+    return json({ entries: results, actor: who.label });
+  }
+  if (action === 'create') {
+    const kind = parseKind(input.kind);
+    const slug = parseSlug(input.slug);
+    const draft = normalize(kind, input.draft);
+    const id = crypto.randomUUID();
+    const result = await db.prepare(
+      "INSERT INTO cms_entries(id,kind,slug,draft,updated_at,actor,action) VALUES(?,?,?,?,?,?,'create') " +
+      'ON CONFLICT(kind,slug) DO NOTHING',
+    ).bind(id, kind, slug, JSON.stringify(draft), Date.now(), who.digest).run();
+    if (result.meta.changes !== 1) throw new CmsError(409, 'Ya existe una página con ese identificador.');
+    return json(await entryDetails(env, (await loadEntry(db, id))!), 201);
+  }
+  if (!['open', 'save', 'publish', 'unpublish', 'rotate-link', 'activity'].includes(action)) {
+    throw new CmsError(404, 'No encontramos esa acción.');
+  }
+  const entry = await loadEntry(db, input.id);
+  if (!entry) throw new CmsError(404, 'No encontramos esa página.');
+  if (action === 'open') return json(await entryDetails(env, entry));
+  if (action === 'activity') {
+    const { results } = await db.prepare(
+      'SELECT a.action,a.version,a.occurred_at AS occurredAt,k.label ' +
+      'FROM cms_activity a JOIN cms_keys k ON k.digest=a.actor WHERE entry_id=? ORDER BY a.id DESC LIMIT 30',
+    ).bind(entry.id).all();
+    return json({ items: results });
+  }
+
+  if (input.version !== entry.version) throw new CmsError(409, 'Otra persona cambió esta página. Reabrila para ver la última versión.');
+  let { draft, published, share_nonce } = entry;
+  if (action === 'save') draft = JSON.stringify(normalize(entry.kind, input.draft));
+  if (action === 'publish') {
+    publishable(JSON.parse(draft));
+    published = draft;
+    if (entry.kind === 'proposal' && !share_nonce) share_nonce = random();
+  }
+  if (action === 'unpublish') {
+    if (!published) throw new CmsError(409, 'Esta página no está publicada.');
+    published = null;
+    share_nonce = null;
+  }
+  if (action === 'rotate-link') {
+    if (!published || entry.kind !== 'proposal') throw new CmsError(409, 'No hay un enlace de presupuesto activo.');
+    share_nonce = random();
+  }
+  const result = await db.prepare(
+    'UPDATE cms_entries SET draft=?, published=?, share_nonce=?, version=version+1, updated_at=?, actor=?, action=? WHERE id=? AND version=?',
+  ).bind(draft, published, share_nonce, Date.now(), who.digest, action, entry.id, entry.version).run();
+  if (result.meta.changes !== 1) throw new CmsError(409, 'Otra persona cambió esta página. Reabrila para ver la última versión.');
+  return json(await entryDetails(env, { ...entry, draft, published, share_nonce, version: entry.version + 1 }));
+}
