@@ -1,6 +1,6 @@
 import { CmsError, type EventContent } from './content.ts';
 import { mapEventImages } from './event-preview-media.ts';
-import { downloadPreviewImage } from './preview-image-import.ts';
+import { downloadPreviewImage, ImageImportError } from './preview-image-import.ts';
 import { hash, previewImageSigner, type Entry, type Env } from './store.ts';
 
 export type PreviewMediaBucket = {
@@ -35,8 +35,8 @@ export async function preparePreviewMedia(bucket: PreviewMediaBucket, entry: Ent
   for (const [source, fields] of externalImages(content, origin)) {
     const key = previewImageKey(entry, await hash(source));
     if (await bucket.head(key)) continue;
-    const image = await downloadPreviewImage(source).catch(() => {
-      const message = 'No pudimos importar la imagen. Usá una imagen pública HTTPS (JPEG, PNG, WebP, GIF o AVIF) de hasta 5 MB.';
+    const image = await downloadPreviewImage(source).catch(error => {
+      const message = error instanceof ImageImportError ? error.message : 'No pudimos importar la imagen.';
       throw new CmsError(422, message, 'image_import_failed', Object.fromEntries(fields.map(field => [field, message])));
     });
     await bucket.put(key, image.bytes, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: image.contentType } });

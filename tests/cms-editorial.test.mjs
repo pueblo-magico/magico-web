@@ -245,8 +245,9 @@ test('preview links snapshot public event images in private storage and bind eac
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(new Headers(options.headers).has('Authorization'), false);
-    if (url.hostname === 'cloudflare-dns.com') {
+    if (url.hostname === 'cloudflare-dns.com' || url.hostname === 'dns.google') {
       const host = url.searchParams.get('name');
+      if (host === 'photos.example.com' && url.hostname === 'cloudflare-dns.com') return new Response(null, { status: 503 });
       const Answer = url.searchParams.get('type') === 'AAAA' ? [] : [
         { type: 1, data: host === 'private-origin.example.com' ? '10.0.0.1' : '93.184.215.14' },
       ];
