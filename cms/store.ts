@@ -1,3 +1,4 @@
+import { optionTotals } from './proposal-layout.ts';
 import { CmsError, cordobaDay, eventDateLabel, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
 
 type Statement = {
@@ -150,7 +151,8 @@ const shareMessage = (entry: Entry) => encoder.encode('pm-cms:v1:' + entry.id + 
 export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
   if (!entry.published || !entry.share_nonce || typeof token !== 'string' || !TOKEN.test(token)) return false;
   const content = JSON.parse(entry.published);
-  if (!content.validThrough || content.validThrough < cordobaDay()) return false;
+  const expires = content.composer?.linkExpiresOn ?? content.validThrough;
+  if (!expires || expires < cordobaDay()) return false;
   return crypto.subtle.verify('HMAC', await hmacKey(env), bytes(token), shareMessage(entry));
 }
 
@@ -191,6 +193,9 @@ export async function publicCards(db: Db) {
   });
 }
 
+const quoteSummary = (content: Content) => content.kind === 'proposal' && content.composer
+  ? { quoteTotals: content.composer.options.map(option => ({ id: option.id, ...optionTotals(option.pricing) })) } : {};
+
 export async function entryDetails(env: Env, entry: Entry) {
   const draft = JSON.parse(entry.draft) as Content;
   let link = '';
@@ -201,6 +206,7 @@ export async function entryDetails(env: Env, entry: Entry) {
     } else if (entry.kind === 'event') link = '/eventos/' + entry.slug;
   }
   return { id: entry.id, kind: entry.kind, slug: entry.slug, draft, version: entry.version,
+    ...quoteSummary(draft),
     isPublished: !!entry.published, slugLocked: !!(entry.slug_locked || entry.published),
     hasUnpublishedChanges: !!entry.published && entry.draft !== entry.published, link };
 }
@@ -228,8 +234,8 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
   }
   if (action === 'validate') {
     parseSlug(input.slug);
-    normalize(parseKind(input.kind), input.draft, true);
-    return json({ ok: true });
+    const draft = normalize(parseKind(input.kind), input.draft, true);
+    return json({ ok: true, ...quoteSummary(draft) });
   }
   if (action === 'create') {
     const kind = parseKind(input.kind);

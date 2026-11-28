@@ -4,7 +4,7 @@ import { body, entryDetails, hash, json, loadEntryBySlug, ready, type Actor, typ
 
 const SERVICE_AUTH = /^Bearer (pmcms_api_[a-f0-9]{64})$/i;
 const ACTIONS = new Set(['list', 'open', 'lookup', 'create', 'save', 'preview', 'publish',
-  'unpublish', 'rotate-link', 'activity', 'suggest-copy-slug', 'validate']);
+  'unpublish', 'rotate-link', 'activity', 'suggest-copy-slug', 'validate', 'proposal-schema']);
 
 function unauthorized() {
   return json({ code: 'unauthorized', error: 'Se requiere una clave de servicio CMS válida.' }, 401,

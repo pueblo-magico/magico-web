@@ -33,6 +33,7 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 
 | Acción | Cuerpo | Resultado |
 | --- | --- | --- |
+| proposal-schema | {} | Revisión, presets y JSON Schema de Presupuestos compuestos |
 | list | {} | Hasta 500 entradas recientes y etiqueta del actor |
 | open | {id} | Borrador, versión, estado y enlace si está publicado |
 | lookup | {kind, slug} | Lo mismo, por tipo e identificador |
@@ -50,6 +51,7 @@ Para duplicar: open → suggest-copy-slug → create sin publish. El identificad
 no cambia tras la primera publicación. Los objetos draft siguen el mismo modelo
 y validación que el editor: EventContent y ProposalContent en ../cms/content.ts.
 Consultar el [contrato de la plantilla y secciones de eventos](cms-event-layout.md).
+Consultar el [contrato de Presupuestos compuestos](cms-proposal-composer.md) para el nuevo esquema, su vigencia y los totales calculados.
 kind admite event o proposal. Los importes de presupuesto van en unidades
 menores enteras (65000,50 → 6500050); la moneda es ARS o USD. Las fechas ISO de
 evento y de vigencia se interpretan en la zona de Córdoba. Los enlaces

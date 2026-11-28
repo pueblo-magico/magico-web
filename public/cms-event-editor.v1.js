@@ -13,7 +13,9 @@ const photoFields = [txt('src', 'Imagen (URL HTTPS o ruta /uploads/…)'), txt('
   txt('caption', 'Epígrafe (opcional)')];
 const actionFields = [txt('label', 'Texto del botón'), txt('href', 'Destino del botón (HTTPS, ruta del sitio o #sección)')];
 
-export function createEventFields(data, ui) {
+export function createEventFields(data, ui, config = {}) {
+  const sectionTypes = config.sectionTypes ? Object.fromEntries(config.sectionTypes.map(key => [key, types[key]])) : types;
+  const imageSpecs = config.localImages ? [txt('src', 'Imagen del sitio (/uploads/…)'), ...photoFields.slice(1)] : photoFields;
   const { el, inputField, button, note } = ui;
   const maxItems = { list: 20, pricing: 8, team: 15, testimonials: 15, faq: 18, gallery: 16 };
   const itemFields = {
@@ -26,7 +28,7 @@ export function createEventFields(data, ui) {
     testimonials: [txt('name', 'Quién da el testimonio'), rich('text', 'Testimonio'), txt('videoId', 'Identificador de YouTube (11 caracteres)'),
       ['image', 'Foto del testimonio', 'photo']],
     faq: [txt('question', 'Pregunta'), rich('answer', 'Respuesta')],
-    gallery: photoFields,
+    gallery: imageSpecs,
   };
   const block = (label, ...children) => el('fieldset', { className: 'panel event-editor-block' }, el('legend', {}, label), ...children);
 
@@ -60,7 +62,7 @@ export function createEventFields(data, ui) {
     const parts = defs.map(spec => {
       const [key, title, type] = spec;
       if (type === 'photo' || type === 'action') {
-        const inner = fields(type === 'photo' ? photoFields : actionFields, data[key] || {});
+        const inner = fields(type === 'photo' ? imageSpecs : actionFields, data[key] || {});
         return [key, { node: block(title, inner.node), read(path) {
           const val = inner.read(path);
           return Object.values(val).some(Boolean) ? val : null;
@@ -88,7 +90,7 @@ export function createEventFields(data, ui) {
     }
     values.forEach(add);
     const append = button(addLabel, () => add()?.querySelector('input,textarea,select')?.focus());
-    return { node: block(label, rows, ...controls, append), read(path) {
+    return { node: block(label, rows, ...controls, append), add, read(path) {
       append.dataset.cmsPath = path;
       return Array.from(rows.children, (row, i) => readers.get(row)(path + '.' + i));
     } };
@@ -115,8 +117,8 @@ export function createEventFields(data, ui) {
       image: s.image ? { src: s.image, alt: s.alt, caption: '' } : null, showInNav: true };
   });
   const picker = el('select', { 'aria-label': 'Tipo de sección' },
-    ...Object.entries(types).map(([v, label]) => el('option', { value: v }, label)));
-  const sections = collection('Secciones del evento', 'Agregar sección', existing, value => {
+    ...Object.entries(sectionTypes).map(([v, label]) => el('option', { value: v }, label)));
+  const sections = collection(config.label || 'Secciones del evento', 'Agregar sección', existing, value => {
     const enabled = value.type ? value : { type: picker.value, id: picker.value + '-' + crypto.randomUUID().slice(0, 8), showInNav: true };
     const { type } = enabled;
     const common = fields([txt('title', 'Título de sección'), txt('subtitle', 'Subtítulo de sección'),
@@ -144,11 +146,13 @@ export function createEventFields(data, ui) {
       if (nested) model[type === 'cta' ? 'actions' : 'items'] = nested.read(path + (type === 'cta' ? '.actions' : '.items'));
       return model;
     } };
-  }, 16, [el('label', {}, 'Tipo de sección', picker)]);
+  }, config.max ?? 16, [el('label', {}, 'Tipo de sección', picker)]);
 
   return {
     hero: block('Encabezado del evento', heroText.node, above.node, below.node, heroButtons.node),
     sections: sections.node,
+    addSection: sections.add,
+    readSections: (path) => sections.read(path),
     read() { return { hero: { ...heroText.read('hero'), tagsAbove: above.read('hero.tagsAbove'),
       tagsBelow: below.read('hero.tagsBelow'), actions: heroButtons.read('hero.actions') }, sections: sections.read('sections') }; },
   };

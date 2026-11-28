@@ -374,3 +374,101 @@ test('login rate-limit uses an atomic counter and rejects additional attempts', 
     assert.equal(r.status, i === 16 ? 429 : 401);
   }
 });
+
+const composedQuote = {
+  title: 'Encuentro del equipo', intro: 'Una experiencia en las sierras.', client: 'Grupo de prueba',
+  currency: 'ARS', validThrough: '2099-04-01', terms: 'Fechas sujetas a coordinación.',
+  image: '/uploads/refu.webp', alt: 'Eco-refugio',
+  composer: {
+    preset: 'corporate', status: 'firm', linkExpiresOn: '2099-04-15',
+    options: [
+      { id: 'noche', title: 'Una noche', duration: '2 días', pricing: { mode: 'per_person', amountMinor: 1250000, quantity: 18, advanceMinor: 4000000 },
+        scope: { included: ['Cena y estadía'], excluded: ['Transporte'], optional: ['Caminata guiada'] },
+        itinerary: [{ title: 'Primer día', text: 'Llegada y merienda.' }] },
+      { id: 'dos-noches', title: 'Dos noches', duration: '3 días', recommended: true, pricing: { mode: 'group', amountMinor: 34500000 } },
+    ],
+    blocks: [{ id: 'espacios', type: 'gallery', title: 'El lugar', items: [{ src: '/uploads/domos_2.jpg', alt: 'Domos de Pueblo Mágico', caption: 'Vista del predio' }] }],
+    contact: { label: 'Coordinar el encuentro', href: 'https://wa.me/54912345' },
+  },
+};
+
+test('proposal schema and composed quote work end-to-end through the service API', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
+  assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
+  const schema = await (await invoke('proposal-schema')).json();
+  assert.equal(schema.revision, 1);
+  assert.deepEqual(Object.keys(schema.presets), ['retreat', 'corporate']);
+  assert.match(schema.draftSchema.$schema, /2020-12/);
+  const body = { kind: 'proposal', slug: 'cotizacion-prueba', draft: composedQuote };
+  const totals = [
+    { id: 'noche', totalMinor: 22500000, balanceMinor: 18500000 },
+    { id: 'dos-noches', totalMinor: 34500000, balanceMinor: null },
+  ];
+  const validation = await invoke('validate', body);
+  assert.equal(validation.status, 200);
+  assert.deepEqual(await validation.json(), { ok: true, quoteTotals: totals });
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_entries').get().n, 0);
+  const created = await invoke('create', body);
+  assert.equal(created.status, 201);
+  const draft = await created.json();
+  assert.deepEqual(draft.quoteTotals, totals);
+  const preview = await (await invoke('preview', { id: draft.id })).json();
+  assert.match(preview.markup, /Comparación de opciones/);
+  assert.match(preview.markup, /Seña a cuenta/);
+  assert.match(preview.markup, /185\.000,00/);
+  assert.match(preview.markup, /Domos de Pueblo Mágico/);
+  assert.match(preview.markup, /id="opcion-noche"/);
+  const published = await (await invoke('publish', action(draft))).json();
+  const link = new URL(published.link, origin);
+  const open = async (token, method = 'POST') => (method === 'POST' ? proposal.onRequestPost : proposal.onRequestGet)(
+    context(f.env, link.pathname, { id: published.id }, method === 'POST' ? {
+      method, headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    } : {}));
+  const shell = await open('', 'GET');
+  assert.doesNotMatch(await shell.text(), /Grupo de prueba/);
+  assert.equal((await open('')).status, 404);
+  const page = await open(link.hash.slice(1));
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('Cache-Control'), /no-store/);
+  assert.match(await page.text(), /Encuentro del equipo/);
+  const later = await (await invoke('save', { ...action(published), draft: { ...composedQuote, title: 'Cambios no publicados' } })).json();
+  assert.doesNotMatch(await (await open(link.hash.slice(1))).text(), /Cambios no publicados/);
+  const rotated = await (await invoke('rotate-link', action(later))).json();
+  assert.equal((await open(link.hash.slice(1))).status, 404);
+  const token = new URL(rotated.link, origin).hash.slice(1);
+  assert.equal((await open(token)).status, 200);
+  const row = f.sqlite.prepare('SELECT published FROM cms_entries WHERE id=?').get(published.id);
+  const snapshot = JSON.parse(row.published);
+  snapshot.validThrough = '2000-01-01';
+  f.sqlite.prepare('UPDATE cms_entries SET published=? WHERE id=?').run(JSON.stringify(snapshot), published.id);
+  assert.match(await (await open(token)).text(), /Vigencia comercial vencida/);
+  snapshot.composer.linkExpiresOn = '2000-01-01';
+  f.sqlite.prepare('UPDATE cms_entries SET published=? WHERE id=?').run(JSON.stringify(snapshot), published.id);
+  assert.equal((await open(token)).status, 404);
+});
+
+test('proposal options reject invalid prices, duplicate anchors and remote private media; preliminary can leave price pending', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invalid = structuredClone(composedQuote);
+  invalid.composer.options[1].id = 'noche';
+  invalid.composer.options[0].pricing.advanceMinor = 30000000;
+  invalid.composer.options[1].pricing = { mode: 'pending' };
+  invalid.composer.blocks[0].items[0].src = 'https://images.example.test/p.jpg';
+  const response = await serviceCall(f.env, 'validate', { kind: 'proposal', slug: 'invalid', draft: invalid }, { Authorization });
+  const { fields } = await response.json();
+  assert.equal(response.status, 400);
+  for (const path of ['composer.options.0.id','composer.options.1.id','composer.options.0.pricing.advanceMinor','composer.options.1.pricing.mode','composer.blocks.0.items.0.src']) {
+    assert.ok(fields[path], path);
+  }
+  const pending = structuredClone(composedQuote);
+  pending.validThrough = '';
+  pending.composer.status = 'preliminary';
+  pending.composer.preset = 'retreat';
+  pending.composer.options = [{ id: 'propuesta', title: 'A coordinar', pricing: { mode: 'pending' } }];
+  const valid = await serviceCall(f.env, 'validate', { kind: 'proposal', slug: 'pending', draft: pending }, { Authorization });
+  assert.equal(valid.status, 200);
+  assert.deepEqual((await valid.json()).quoteTotals, [{ id: 'propuesta', totalMinor: null, balanceMinor: null }]);
+});

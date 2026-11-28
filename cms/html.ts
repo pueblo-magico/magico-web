@@ -1,4 +1,5 @@
-import { dateLabel, eventDateLabel, totalMinor, type Content, type Section } from './content.ts';
+import { quoteBody } from './proposal-page.ts';
+import { cordobaDay, dateLabel, eventDateLabel, totalMinor, type Content, type Section } from './content.ts';
 import { privateHeaders } from './store.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -27,8 +28,8 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css' + (script === 'editor' ? '?v=4' : '') + '">' +
-    (script ? '<script type="module" src="/cms-' + script + '.v1.js' + (script === 'editor' ? '?v=4' : '') + '"></script>' : '') +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
+    (script ? '<script type="module" src="/cms-' + script + '.v1.js?v=5"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -43,6 +44,7 @@ function section(s: Section) {
 const shellTop = '<header class="brandbar"><a href="/">Pueblo Mágico</a><span>Los Gigantes · Córdoba</span></header>';
 const shellEnd = '<footer class="brandbar"><a href="/">Pueblo Mágico</a><span>Los Gigantes · Córdoba</span></footer>';
 function pageParts(data: Content) {
+  if (data.kind === 'proposal' && data.composer) return quoteBody(data, escape, dateLabel, cordobaDay());
   const event = data.kind === 'event';
   const eyebrow = event ? 'Experiencias · Pueblo Mágico' : 'Propuesta personalizada · Pueblo Mágico';
   const title = escape(data.title || 'Vista previa sin título');

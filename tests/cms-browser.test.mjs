@@ -41,7 +41,7 @@ async function serve() {
       if (url.pathname.startsWith('/api/v1/cms/')) response = await (get ? api.onRequestGet : api.onRequestPost)({ request, env, params: { action: parts[4] } });
       if (url.pathname.startsWith('/eventos/')) response = await event.onRequestGet({ request, env, params: { slug: parts[2] } });
       if (url.pathname.startsWith('/presupuestos/cms/')) response = await (get ? proposal.onRequestGet : proposal.onRequestPost)({ request, env, params: { id: parts[3] } });
-      if (/^\/cms-(?:editor|event-editor|proposal|content)\.v1\.(?:css|js)$/.test(url.pathname)) {
+      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content)\.v1\.(?:css|js)$/.test(url.pathname)) {
         const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
         response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
       }
@@ -131,7 +131,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByText('Copia nueva.', { exact: false }).waitFor();
   assert.equal(await page.getByLabel('Identificador de la página').inputValue(), 'trekking-ficticio-renombrado-copia-2');
   await page.getByRole('button', { name: 'Volver a la lista' }).click();
-  await page.getByRole('button', { name: 'Nuevo presupuesto' }).click();
+  await page.getByRole('button', { name: 'Nuevo presupuesto', exact: true }).click();
   await page.locator('[name="title"]').fill('Retiro de prueba');
   await page.getByLabel('Introducción').fill('Un retiro en la sierra.');
   await page.getByLabel('Cliente o grupo').fill('Cliente de prueba');
@@ -164,4 +164,51 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await client.getByText('La propuesta no está disponible', { exact: false }).waitFor();
   await client.goto(current);
   await client.getByRole('heading', { name: 'Retiro de prueba' }).waitFor();
+});
+
+test('mobile composed proposal previews, publishes and navigates without overwriting the token', { timeout: 60_000 }, async t => {
+  const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
+    ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const handler = await serve();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.route(origin + '/**', handler);
+  page.setDefaultTimeout(6000);
+  page.on('dialog', d => void d.accept());
+  await page.goto(origin + '/admin/contenido');
+  await page.getByLabel('Tu clave personal').fill(key);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('button', { name: 'Nuevo presupuesto compuesto' }).click();
+  await page.getByLabel('Plantilla de presupuesto').selectOption('corporate');
+  await page.getByRole('button', { name: 'Agregar secciones de la plantilla' }).click();
+  assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 3);
+  for (let i = 0; i < 3; i++) {
+    // Remove starter placeholders for this price-only fixture.
+    await page.getByRole('group', { name: 'Bloques editoriales del presupuesto' }).getByRole('button', { name: 'Quitar', exact: true }).last().click();
+  }
+  await page.locator('[name="title"]').fill('Encuentro ficticio');
+  await page.getByLabel('Introducción').fill('Detalle para la prueba.');
+  await page.getByLabel('Cliente o grupo').fill('Cliente ficticio');
+  await page.getByLabel('Vencimiento del enlace privado').fill('2099-05-30');
+  await page.getByRole('button', { name: 'Agregar opción' }).click();
+  await page.getByLabel('Nombre de la opción').fill('Paquete de prueba');
+  await page.getByLabel('Modalidad de precio').selectOption('per_person');
+  await page.getByLabel('Importe cotizado').fill('40000');
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Indicá cuántas personas incluye el importe calculado.').waitFor();
+  await page.getByLabel('Cantidad cotizada').fill('4');
+  await page.getByRole('button', { name: 'Vista previa' }).click();
+  await page.frameLocator('iframe').getByText(/160\.000,00/).first().waitFor();
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Página publicada.').waitFor();
+  const url = await page.getByRole('link', { name: 'Abrir enlace' }).getAttribute('href');
+  const client = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await client.route(origin + '/**', handler);
+  await client.goto(url);
+  await client.getByRole('heading', { name: 'Encuentro ficticio' }).waitFor();
+  await client.getByRole('link', { name: 'Inversión', exact: true }).click();
+  assert.equal(client.url(), url);
+  assert.equal(await client.locator('#inversion').evaluate(el => document.activeElement === el), true);
+  assert.ok(await client.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 });

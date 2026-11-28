@@ -1,0 +1,90 @@
+import { marked, type Token } from 'marked';
+import type { ProposalContent } from './content.ts';
+import type { Photo } from './event-layout.ts';
+import { safeEventLink } from './event-layout.ts';
+import { optionTotals, PROPOSAL_PRESETS, type ProposalSection } from './proposal-layout.ts';
+
+export function quoteBody(data: ProposalContent, esc: (s: string) => string, date: (s: string) => string, today: string) {
+  const quote = data.composer!;
+  const summary = [data.client, data.dates, data.guests].filter(Boolean).map(esc).join(' · ');
+  const money = (n: number) => esc(new Intl.NumberFormat('es-AR', { style: 'currency', currency: data.currency, currencyDisplay: 'code' }).format(n / 100));
+  const line = (text: string, css = 'multiline') => text ? '<p class="' + css + '">' + esc(text) + '</p>' : '';
+  const rich = (value: string) => {
+    const walk = (tokens: Token[]): string => tokens.map(item => {
+      const t = item as { type: string; tokens?: Token[]; text?: string; href?: string; ordered?: boolean; items?: { tokens: Token[] }[] };
+      const children = () => t.tokens ? walk(t.tokens) : esc(t.text ?? '');
+      const tags: Record<string, string> = { paragraph: 'p', strong: 'strong', em: 'em', del: 'del', blockquote: 'blockquote', codespan: 'code' };
+      if (Object.hasOwn(tags, t.type)) return '<' + tags[t.type] + '>' + children() + '</' + tags[t.type] + '>';
+      if (t.type === 'link') {
+        const href = safeEventLink(t.href ?? '');
+        return href ? '<a href="' + esc(href) + '" rel="noreferrer">' + children() + '</a>' : children();
+      }
+      if (t.type === 'list') {
+        const tag = t.ordered ? 'ol' : 'ul';
+        return '<' + tag + '>' + (t.items ?? []).map(x => '<li>' + walk(x.tokens) + '</li>').join('') + '</' + tag + '>';
+      }
+      if (t.type === 'br') return '<br>';
+      if (['text', 'escape', 'image', 'heading'].includes(t.type)) return children();
+      return '';
+    }).join('');
+    return value ? '<div class="quote-rich">' + walk(marked.lexer(value)) + '</div>' : '';
+  };
+  const photo = (p: Photo | null, cls = 'section-image') => p?.src.startsWith('/uploads/')
+    ? '<figure><img class="' + cls + '" src="' + esc(p.src) + '" alt="' + esc(p.alt) + '" referrerpolicy="no-referrer" ' +
+      (cls === 'cover' ? 'fetchpriority="high"' : 'loading="lazy"') + '>' + (p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : '') + '</figure>' : '';
+  const section = (s: ProposalSection) => {
+    let details = '';
+    if (s.type === 'text') details = photo(s.image);
+    if (s.type === 'gallery') details = '<div class="quote-grid quote-gallery-' + s.layout + '">' + s.items.map(x => photo(x)).join('') + '</div>';
+    if (s.type === 'faq') details = s.items.map(x => '<details><summary>' + esc(x.question) + '</summary>' + rich(x.answer) + '</details>').join('');
+    if (s.type === 'team') details = '<div class="quote-grid">' + s.items.map(x => {
+      const link = safeEventLink(x.link);
+      return '<article class="quote-card">' + photo(x.image) + '<h3>' + esc(x.name) + '</h3>' + line(x.role, 'facts') + rich(x.text) +
+        (link ? '<a href="' + esc(link) + '" rel="noreferrer">Ver perfil</a>' : '') + '</article>';
+    }).join('') + '</div>';
+    if (s.type === 'list') {
+      const icons: Record<string, string> = { mountain: '⛰', calendar: '▦', pin: '⌖', bed: '◫', food: '♨', fire: '☀', users: '●', leaf: '❋', heart: '♥', check: '✓' };
+      const tag = s.layout === 'numbered' ? 'ol' : 'ul';
+      details = '<' + tag + ' class="' + (s.layout === 'numbered' ? 'quote-numbered' : 'quote-grid quote-list quote-list-' + s.layout) + '">' +
+        s.items.map(x => '<li class="quote-card">' + (s.layout === 'icons' && Object.hasOwn(icons, x.icon) ? '<span aria-hidden="true">' + icons[x.icon] + '</span>' : '') + photo(x.image) + '<h3>' + esc(x.title) + '</h3>' + rich(x.text) + '</li>').join('') + '</' + tag + '>';
+    }
+    const intro = '<div><h2>' + esc(s.title) + '</h2>' + line(s.subtitle, 'facts') + rich(s.body) + '</div>';
+    const layout = s.type === 'text' && s.image?.src ? ' quote-image-' + s.imagePosition : '';
+    return '<section class="page-section' + layout + '"' + (s.id ? ' id="' + esc(s.id) + '"' : '') + '>' + intro + details + '</section>';
+  };
+  const nav = quote.blocks.filter(b => b.id && b.showInNav && (b.navLabel || b.title)).map(b => [b.id, b.navLabel || b.title]);
+  if (quote.options.length) nav.push(['inversion', 'Inversión']);
+  if (data.terms) nav.push(['condiciones', 'Condiciones']);
+  if (quote.contact?.href) nav.push(['contacto', 'Contacto']);
+  const expired = !!data.validThrough && data.validThrough < today;
+  const validity = data.validThrough ? (expired ? 'Vigencia comercial vencida el ' : 'Vigencia comercial hasta el ') + date(data.validThrough)
+    : 'Vigencia comercial a confirmar';
+  const scope = (label: string, list: string[]) => list.length ? '<h4>' + label + '</h4><ul>' + list.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
+
+  const optionFacts = quote.options.map(option => ({ option, ...optionTotals(option.pricing) }));
+  const pricing = optionFacts.length ? '<section id="inversion" class="page-section"><h2>Inversión y opciones</h2>' +
+    (optionFacts.length > 1 ? '<div class="table-wrap"><table><caption>Comparación de opciones</caption><thead><tr><th scope="col">Opción</th><th scope="col">Formato</th><th scope="col">Total cotizado</th></tr></thead><tbody>' +
+      optionFacts.map(({ option, totalMinor }) => '<tr><th scope="row">' + (option.id ? '<a href="#opcion-' + esc(option.id) + '">' + esc(option.title) + '</a>' : esc(option.title)) +
+        '</th><td>' + esc(option.duration || 'A coordinar') + '</td><td>' + (totalMinor === null ? 'A confirmar' : money(totalMinor)) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+    '<div class="quote-grid">' + optionFacts.map(({ option: o, totalMinor, balanceMinor }) => {
+      const { mode, amountMinor, quantity, advanceMinor } = o.pricing;
+      const rate = mode === 'per_person' && amountMinor !== null ? line(money(amountMinor) + ' por persona' + (quantity === null ? '' : ' × ' + quantity + ' personas'), 'facts') : '';
+      return '<article class="quote-card' + (o.recommended ? ' quote-recommended' : '') + '"' + (o.id ? ' id="opcion-' + esc(o.id) + '"' : '') + '>' +
+        (o.recommended ? '<p class="eyebrow">Opción recomendada</p>' : '') + '<h3>' + esc(o.title) + '</h3>' + line(o.duration, 'facts') + line(o.description) +
+        '<p class="quote-total"><strong>' + (totalMinor === null ? 'A confirmar' : money(totalMinor)) + '</strong>' + (totalMinor === null ? '' : ' total cotizado') + '</p>' + rate +
+        (balanceMinor === null ? '' : line('Seña a cuenta: ' + money(advanceMinor!) + ' · Saldo: ' + money(balanceMinor), 'facts')) +
+        scope('Incluye', o.scope.included) + scope('No incluye', o.scope.excluded) + scope('Opcionales', o.scope.optional) +
+        (o.itinerary.length ? '<details><summary>Ver itinerario</summary><ol>' + o.itinerary.map(d => '<li><strong>' + esc(d.title) + '</strong>' + line(d.text) + '</li>').join('') + '</ol></details>' : '') + '</article>';
+    }).join('') + '</div></section>' : '';
+  const contact = quote.contact && /^https:\/\//i.test(quote.contact.href) ? safeEventLink(quote.contact.href) : '';
+  return '<div class="quote-page"><div class="hero quote-hero"><p class="eyebrow">' + esc(PROPOSAL_PRESETS[quote.preset]?.label ?? 'Propuesta personalizada') + ' · Pueblo Mágico</p><h1>' +
+    esc(data.title || 'Vista previa sin título') + '</h1>' + (summary ? '<p class="facts">' + summary + '</p>' : '') +
+    line(data.intro) + '<p class="quote-validity">' + (quote.status === 'preliminary' ? 'Propuesta preliminar · ' : '') + esc(validity) + '</p></div>' +
+    photo(data.image ? { src: data.image, alt: data.alt, caption: '' } : null, 'cover') +
+    (nav.length ? '<nav class="quote-nav" aria-label="Secciones del presupuesto">' +
+      nav.map(([id, label]) => '<a href="#' + esc(id) + '">' + esc(label) + '</a>').join('') + '</nav>' : '') +
+    quote.blocks.map(section).join('') + pricing +
+    (data.terms ? '<section id="condiciones" class="page-section"><h2>Condiciones</h2>' + line(data.terms) + '</section>' : '') +
+    (contact ? '<section id="contacto" class="page-section"><h2>Próximo paso</h2><a class="button" rel="noreferrer" href="' + esc(contact) + '">' + esc(quote.contact!.label) + '</a></section>' : '') +
+    '</div>';
+}

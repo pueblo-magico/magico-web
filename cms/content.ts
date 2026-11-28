@@ -1,5 +1,7 @@
 import { eventHero, eventSection, validateLayoutLinks, type EventHero, type EventSection } from './event-layout.ts';
 
+import { readProposalComposer, type ProposalComposer } from './proposal-layout.ts';
+
 export type Kind = 'event' | 'proposal';
 
 export type Section = { title: string; text: string; image: string; alt: string };
@@ -15,6 +17,7 @@ export type EventContent = Omit<Common, 'sections'> & {
 export type ProposalContent = Common & {
   kind: 'proposal'; client: string; dates: string; guests: string; validThrough: string;
   currency: 'ARS' | 'USD'; lines: Line[]; includes: string; terms: string;
+  composer?: ProposalComposer;
 };
 export type Content = EventContent | ProposalContent;
 
@@ -174,8 +177,10 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
   if (v.currency != null && v.currency !== 'ARS' && v.currency !== 'USD') {
     check.fields.currency = 'Elegí ARS o USD.';
   }
+  const composer = v.composer == null ? undefined : readProposalComposer(v.composer, check.fields, forPublish, cordobaDay(), dateField);
   const result: ProposalContent = {
     ...base, kind, sections: sections.map(legacySection), currency: v.currency === 'USD' ? 'USD' : 'ARS',
+    ...(composer ? { composer } : {}),
     client: text('client', v.client, 180, 'Cliente o grupo'),
     dates: text('dates', v.dates, 180, 'Fechas del encuentro'),
     guests: text('guests', v.guests, 100, 'Cantidad de personas'),
@@ -209,6 +214,7 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
 export function publishable(content: Content, today = cordobaDay()) {
   if (content.kind === 'event') { normalize('event', content, true); return; }
   const { fields, done } = validation();
+  if (content.composer) readProposalComposer(content.composer, fields, true, today, dateField);
   addPublishIssues(content, fields, today);
   done();
 }
@@ -234,9 +240,12 @@ function addPublishIssues(content: Content, fields: Record<string, string>, toda
     if (content.showInAgenda && !content.image) fields.image ??= 'Agregá una portada para mostrar el evento en la agenda.';
   } else {
     if (!content.client) fields.client ??= 'Ingresá el nombre del cliente o del grupo.';
-    if (!content.validThrough) fields.validThrough ??= 'Elegí hasta qué fecha es válido el presupuesto.';
-    else if (content.validThrough < today) fields.validThrough ??= 'Elegí una fecha de vigencia de hoy o posterior (hora de Córdoba).';
-    if (!content.lines.length) fields.lines ??= 'Agregá al menos un ítem al presupuesto.';
+    if ((!content.composer || content.composer.status === 'firm') && !content.validThrough) fields.validThrough ??= 'Elegí hasta qué fecha es válido el presupuesto.';
+    if (content.validThrough && content.validThrough < today) fields.validThrough ??= 'Elegí una fecha de vigencia de hoy o posterior (hora de Córdoba).';
+    if (!content.composer && !content.lines.length) fields.lines ??= 'Agregá al menos un ítem al presupuesto.';
+    if (content.composer && content.lines.length) fields.lines ??= 'En el compositor, cargá todos los precios dentro de las opciones.';
+    if (content.composer && content.sections.length) fields.sections ??= 'Usá composer.blocks para las secciones de un presupuesto compuesto.';
+    if (content.composer && content.includes) fields.includes ??= 'Cargá lo que incluye cada opción dentro de su alcance.';
     content.lines.forEach((line, index) => {
       if (!line.label) fields['lines.' + index + '.label'] ??= 'Describí qué incluye este ítem.';
     });

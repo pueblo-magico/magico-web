@@ -36,5 +36,17 @@ async function openProposal() {
   }
 }
 
+// The share credential lives in the fragment. Section navigation must never replace it.
+main.addEventListener('click', event => {
+  const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+  if (!link) return;
+  event.preventDefault();
+  const section = document.getElementById(link.getAttribute('href').slice(1));
+  if (section && main.contains(section)) {
+    section.setAttribute('tabindex', '-1');
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: 'start' });
+  }
+});
 addEventListener('hashchange', openProposal);
 void openProposal();

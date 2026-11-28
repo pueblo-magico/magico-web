@@ -1,4 +1,5 @@
-import { createEventFields } from './cms-event-editor.v1.js';
+import { createEventFields } from './cms-event-editor.v1.js?v=5';
+import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 
 const root = document.querySelector('#cms-editor');
 const feedback = document.querySelector('#cms-feedback');
@@ -124,17 +125,30 @@ async function showList() {
     list.append(el('li', {},
       el('div', {}, el('strong', {}, entry.title || entry.slug),
         el('small', {}, label + ' · ' + (entry.isPublished ? 'Publicado' : 'Borrador'))),
-      button('Editar', () => void work(async () => showEditor(await api('open', { id: entry.id }))))));
+      button('Editar', () => void work(async () => {
+        const item = await api('open', { id: entry.id });
+        showEditor(item, item.draft.composer ? await getProposalContract() : null);
+      }))));
   }
   root.replaceChildren(
     el('div', { className: 'toolbar' }, el('p', {}, 'Ingresaste como ', el('strong', {}, actor)),
       button('Cerrar sesión', () => void work(async () => { await api('logout'); note(); showLogin(); }))),
     el('div', { className: 'toolbar' },
       button('Nuevo evento', () => showEditor(blank('event')), 'primary'),
-      button('Nuevo presupuesto', () => showEditor(blank('proposal')), 'primary')),
+      button('Nuevo presupuesto', () => showEditor(blank('proposal'))),
+      button('Nuevo presupuesto compuesto', () => void work(async () => {
+        const entry = blank('proposal');
+        entry.draft.composer = {};
+        showEditor(entry, await getProposalContract());
+      }), 'primary')),
     entries.length ? list : el('p', {}, 'Todavía no hay páginas. Creá un evento o un presupuesto para empezar.'));
 }
 
+let proposalContract;
+async function getProposalContract() {
+  if (!proposalContract) proposalContract = await api('proposal-schema');
+  return proposalContract;
+}
 const blank = kind => ({ kind, slug: '', draft: { kind, sections: [], lines: [], currency: 'ARS', showInAgenda: true } });
 const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64).replace(/-$/, '');
@@ -184,13 +198,14 @@ const linesBlock = lines => makeCollection('Ítems', lines, l => el('div', { cla
   inputField('linePrice', 'Precio unitario (ej. 65000,00)', l.amountMinor == null ? '' : (l.amountMinor / 100).toFixed(2).replace('.', ','),
     { inputmode: 'decimal' })), 40);
 
-function showEditor(entry) {
+function showEditor(entry, contract = null) {
   note();
   const event = entry.kind === 'event';
   const data = entry.draft;
   const eventFields = event ? createEventFields(data, { el, inputField, button, note }) : null;
-  const sectionFields = event ? null : sectionsBlock(data.sections || []);
-  const pricing = event ? null : linesBlock(data.lines || []);
+  const quote = !event && data.composer ? createProposalFields(data.composer, contract, { el, inputField, button, note }) : null;
+  const sectionFields = event || quote ? null : sectionsBlock(data.sections || []);
+  const pricing = event || quote ? null : linesBlock(data.lines || []);
   const form = el('form', { id: 'cms-content-form', autocomplete: 'off', noValidate: true, onsubmit: e => {
     e.preventDefault();
     void work(() => save('Borrador guardado.'));
@@ -219,9 +234,9 @@ function showEditor(entry) {
             el('label', {}, 'Moneda', el('select', { name: 'currency' },
               el('option', { value: 'ARS', selected: data.currency !== 'USD' }, 'ARS'),
               el('option', { value: 'USD', selected: data.currency === 'USD' }, 'USD')))),
-          inputField('includes', 'Qué incluye', data.includes, { long: true, maxlength: '3200' }),
+          !quote && inputField('includes', 'Qué incluye', data.includes, { long: true, maxlength: '3200' }),
           inputField('terms', 'Condiciones', data.terms, { long: true, maxlength: '3200' })),
-    pricing, sectionFields, eventFields?.hero, eventFields?.sections);
+    pricing, sectionFields, eventFields?.hero, eventFields?.sections, quote?.node);
   const status = el('p', { className: 'eyebrow' });
   const links = el('div', { className: 'toolbar' });
   const previewBox = el('div');
@@ -241,6 +256,8 @@ function showEditor(entry) {
     const base = { title: v('title'), intro: v('intro'), image: v('image'), alt: v('alt') };
     if (event) return { ...base, start: v('start'), end: v('end'), location: v('location'),
       ...eventFields.read(), showInAgenda: form.elements.namedItem('showInAgenda').checked };
+    if (quote) return { ...base, composer: quote.read(), client: v('client'), dates: v('dates'), guests: v('guests'),
+      currency: v('currency'), validThrough: v('validThrough'), terms: v('terms') };
     const lines = rows(pricing, 'line').map(get => {
       const amount = get('Price').replace(',', '.');
       return { label: get('Label'), quantity: /^\d+$/.test(get('Quantity')) ? Number(get('Quantity')) : null,
@@ -270,7 +287,7 @@ function showEditor(entry) {
       const draft = values();
       const { slug } = await api('suggest-copy-slug', { kind: entry.kind, slug: entry.slug });
       const copy = { kind: entry.kind, slug, draft };
-      showEditor(copy);
+      showEditor(copy, contract);
       note('Copia nueva. Guardá el borrador para crear la página.');
     })));
     links.append(button('Ver historial', () => void work(async () => {

@@ -1,3 +1,4 @@
+import { proposalContract } from './proposal-schema.ts';
 import { CmsError } from './content.ts';
 import { eventDocument } from './event-document.ts';
 import { page } from './html.ts';
@@ -6,6 +7,7 @@ import { adminAction, json, loadEntry, type Actor, type Db, type Env } from './s
 export async function editorialAction(
   action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, requestUrl: string,
 ): Promise<Response> {
+  if (action === 'proposal-schema') return json(proposalContract);
   if (action === 'preview') {
     const entry = await loadEntry(db, input.id);
     if (!entry) throw new CmsError(404, 'No encontramos esa página.');
