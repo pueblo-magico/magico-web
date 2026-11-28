@@ -1,0 +1,258 @@
+const root = document.querySelector('#cms-editor');
+const feedback = document.querySelector('#cms-feedback');
+const API = '/api/v1/cms/';
+let pending = false;
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) {
+    if (name === 'className') node.className = value;
+    else if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+    else if (typeof value === 'boolean') node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.filter(x => x != null && x !== false));
+  return node;
+}
+const button = (label, click, className = 'secondary') => el('button', { type: 'button', onclick: click, className }, label);
+function note(message = '', error = false) {
+  feedback.className = error ? 'notice error' : 'notice';
+  feedback.textContent = message;
+}
+async function api(action, params = {}) {
+  const response = await fetch(API + action, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const result = await response.json().catch(() => ({ error: 'No pudimos conectar con el editor.' }));
+  if (!response.ok) throw Object.assign(new Error(result.error || 'No pudimos completar la acción.'), { status: response.status });
+  return result;
+}
+async function work(action, keepViewOn401 = false) {
+  if (pending) return;
+  pending = true;
+  root.setAttribute('aria-busy', 'true');
+  try { await action(); }
+  catch (error) {
+    if (error.status === 401 && !keepViewOn401) showLogin();
+    note(error.message || 'No pudimos completar la acción.', true);
+  } finally { pending = false; root.removeAttribute('aria-busy'); }
+}
+function showLogin() {
+  const input = el('input', {
+    type: 'password', autocomplete: 'current-password', required: true, maxlength: '70', spellcheck: false,
+  });
+  const form = el('form', { className: 'panel login', onsubmit: event => {
+    event.preventDefault();
+    void work(async () => {
+      const key = input.value.trim();
+      input.value = '';
+      await api('login', { key });
+      await showList();
+    }, true);
+  } }, el('h2', {}, 'Acceso del equipo'), el('label', {}, 'Tu clave personal', input),
+  el('button', { type: 'submit' }, 'Ingresar'));
+  root.replaceChildren(form);
+  input.focus();
+}
+const actionLabels = { create: 'Creó el borrador', save: 'Guardó el borrador', publish: 'Publicó',
+  unpublish: 'Retiró la publicación', 'rotate-link': 'Renovó el enlace' };
+
+async function showList() {
+  const { entries, actor } = await api('list');
+  note();
+  const list = el('ul', { className: 'entries' });
+  for (const entry of entries) {
+    const label = entry.kind === 'event' ? 'Evento' : 'Presupuesto';
+    list.append(el('li', {},
+      el('div', {}, el('strong', {}, entry.title || entry.slug),
+        el('small', {}, label + ' · ' + (entry.isPublished ? 'Publicado' : 'Borrador'))),
+      button('Editar', () => void work(async () => showEditor(await api('open', { id: entry.id }))))));
+  }
+  root.replaceChildren(
+    el('div', { className: 'toolbar' }, el('p', {}, 'Ingresaste como ', el('strong', {}, actor)),
+      button('Cerrar sesión', () => void work(async () => { await api('logout'); note(); showLogin(); }))),
+    el('div', { className: 'toolbar' },
+      button('Nuevo evento', () => showEditor(blank('event')), 'primary'),
+      button('Nuevo presupuesto', () => showEditor(blank('proposal')), 'primary')),
+    entries.length ? list : el('p', {}, 'Todavía no hay páginas. Creá un evento o un presupuesto para empezar.'));
+}
+
+const blank = kind => ({ kind, slug: '', draft: { kind, sections: [], lines: [], currency: 'ARS', showInAgenda: true } });
+const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64).replace(/-$/, '');
+const valueOf = (form, name) => form.elements.namedItem(name).value.trim();
+function inputField(name, label, value = '', opts = {}) {
+  const { long, type = 'text', ...attrs } = opts;
+  const field = long ? el('textarea', { name, rows: '4', ...attrs }, value)
+    : el('input', { name, type, value, ...attrs });
+  return el('label', {}, label, field);
+}
+function makeCollection(title, rows, renderRow, max) {
+  const items = el('div', { className: 'collection-items' });
+  const add = value => {
+    if (items.children.length >= max) { note('Se alcanzó el máximo de ' + max + '.', true); return; }
+    const row = el('div', { className: 'collection-row' });
+    const actions = el('div', { className: 'toolbar' },
+      button('Subir', () => { if (row.previousElementSibling) items.insertBefore(row, row.previousElementSibling); }),
+      button('Bajar', () => { if (row.nextElementSibling) items.insertBefore(row.nextElementSibling, row); }),
+      button('Quitar', () => row.remove()));
+    row.append(renderRow(value), actions);
+    items.append(row);
+  };
+  rows.forEach(add);
+  return el('fieldset', { className: 'panel' }, el('legend', {}, title), items,
+    button('Agregar ' + (title === 'Secciones' ? 'sección' : 'ítem'), () => {
+      const before = items.children.length;
+      add({});
+      if (items.children.length > before) items.lastElementChild.querySelector('input').focus();
+    }));
+}
+const sectionsBlock = sections => makeCollection('Secciones', sections, s => el('div', { className: 'grid' },
+  inputField('sectionTitle', 'Título (por ejemplo: Programa o Preguntas frecuentes)', s.title, { maxlength: '95' }),
+  inputField('sectionText', 'Texto', s.text, { long: true, maxlength: '3200' }),
+  inputField('sectionImage', 'Imagen (opcional)', s.image, { maxlength: '500' }),
+  inputField('sectionAlt', 'Descripción de imagen', s.alt, { maxlength: '180' })), 10);
+const linesBlock = lines => makeCollection('Ítems', lines, l => el('div', { className: 'grid' },
+  inputField('lineLabel', 'Concepto', l.label, { maxlength: '160' }),
+  inputField('lineQuantity', 'Cantidad', l.quantity ?? 1, { type: 'number', min: '1', max: '10000', step: '1' }),
+  inputField('linePrice', 'Precio unitario (ej. 65000,00)', l.amountMinor == null ? '' : (l.amountMinor / 100).toFixed(2).replace('.', ','),
+    { inputmode: 'decimal' })), 40);
+
+function showEditor(entry) {
+  note();
+  const event = entry.kind === 'event';
+  const data = entry.draft;
+  const sectionFields = sectionsBlock(data.sections || []);
+  const pricing = event ? null : linesBlock(data.lines || []);
+  const form = el('form', { id: 'cms-content-form', autocomplete: 'off', onsubmit: e => {
+    e.preventDefault();
+    void work(() => save('Borrador guardado.'));
+  } },
+    el('fieldset', { className: 'panel' }, el('legend', {}, 'Contenido principal'),
+      inputField('title', 'Título', data.title, { maxlength: '110' }),
+      inputField('slug', 'Identificador interno / URL (no cambia después de crear)', entry.slug, { maxlength: '64', readOnly: !!entry.id }),
+      inputField('intro', 'Introducción', data.intro, { long: true, maxlength: '1800' }),
+      el('div', { className: 'grid' },
+        inputField('image', event ? 'Portada (URL HTTPS o /uploads/...)' : 'Portada (una imagen existente de /uploads/...)', data.image, { maxlength: '500' }),
+        inputField('alt', 'Descripción de portada', data.alt, { maxlength: '180' }))),
+    event
+      ? el('fieldset', { className: 'panel' }, el('legend', {}, 'Evento y agenda'),
+          el('div', { className: 'grid' },
+            inputField('start', 'Fecha de inicio', data.start, { type: 'date' }),
+            inputField('end', 'Fecha de fin (opcional)', data.end, { type: 'date' })),
+          inputField('location', 'Lugar', data.location, { maxlength: '220' }),
+          inputField('ctaLabel', 'Texto del botón', data.ctaLabel, { maxlength: '64' }),
+          inputField('ctaUrl', 'Enlace de WhatsApp o inscripción (HTTPS)', data.ctaUrl, { maxlength: '500' }),
+          el('label', { className: 'check' }, el('input', { name: 'showInAgenda', type: 'checkbox', checked: data.showInAgenda !== false }), 'Mostrar en la agenda'))
+      : el('fieldset', { className: 'panel' }, el('legend', {}, 'Presupuesto'),
+          inputField('client', 'Cliente o grupo', data.client, { maxlength: '180' }),
+          el('div', { className: 'grid' },
+            inputField('dates', 'Fechas del encuentro', data.dates, { maxlength: '180' }),
+            inputField('guests', 'Personas', data.guests, { maxlength: '100' }),
+            inputField('validThrough', 'Válida hasta (inclusive, hora de Córdoba)', data.validThrough, { type: 'date' }),
+            el('label', {}, 'Moneda', el('select', { name: 'currency' },
+              el('option', { value: 'ARS', selected: data.currency !== 'USD' }, 'ARS'),
+              el('option', { value: 'USD', selected: data.currency === 'USD' }, 'USD')))),
+          inputField('includes', 'Qué incluye', data.includes, { long: true, maxlength: '3200' }),
+          inputField('terms', 'Condiciones', data.terms, { long: true, maxlength: '3200' })),
+    pricing, sectionFields);
+  const status = el('p', { className: 'eyebrow' });
+  const links = el('div', { className: 'toolbar' });
+  const previewBox = el('div');
+  const history = el('div');
+  const slug = form.elements.namedItem('slug');
+  const title = form.elements.namedItem('title');
+  title.addEventListener('input', () => { if (!slug.readOnly && !slug.dataset.custom) slug.value = slugify(title.value); });
+  slug.addEventListener('input', () => { slug.dataset.custom = '1'; });
+
+  function values() {
+    const v = n => valueOf(form, n);
+    const rows = (block, prefix) => [...block.querySelectorAll('.collection-row')].map(row => key =>
+      row.querySelector('[name="' + prefix + key + '"]').value.trim());
+    const base = { title: v('title'), intro: v('intro'), image: v('image'), alt: v('alt'),
+      sections: rows(sectionFields, 'section').map(get => ({ title: get('Title'), text: get('Text'), image: get('Image'), alt: get('Alt') })) };
+    if (event) return { ...base, start: v('start'), end: v('end'), location: v('location'),
+      ctaLabel: v('ctaLabel'), ctaUrl: v('ctaUrl'), showInAgenda: form.elements.namedItem('showInAgenda').checked };
+    const lines = rows(pricing, 'line').map(get => {
+      const amount = get('Price').replace(',', '.');
+      if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) throw new Error('Usá un importe como 65000 o 65000,50, sin separador de miles.');
+      return { label: get('Label'), quantity: Number(get('Quantity')), amountMinor: Math.round(Number(amount) * 100) };
+    });
+    return { ...base, lines, client: v('client'), dates: v('dates'), guests: v('guests'),
+      currency: v('currency'), validThrough: v('validThrough'), includes: v('includes'), terms: v('terms') };
+  }
+  async function save(message) {
+    const draft = values();
+    entry = entry.id
+      ? await api('save', { id: entry.id, version: entry.version, draft })
+      : await api('create', { kind: entry.kind, slug: slug.value.trim(), draft });
+    slug.readOnly = true;
+    refresh();
+    if (message) note(message);
+  }
+  function refresh() {
+    status.textContent = !entry.isPublished ? 'Borrador' : entry.hasUnpublishedChanges ? 'Publicado · cambios en borrador' : 'Publicado';
+    links.replaceChildren();
+    if (!entry.id) return;
+    links.append(button('Duplicar como borrador', () => {
+      const copy = { kind: entry.kind, slug: slugify(entry.slug.slice(0, 57) + '-copia'), draft: values() };
+      showEditor(copy);
+      note('Copia nueva. Guardá el borrador para crear la página.');
+    }));
+    links.append(button('Ver historial', () => void work(async () => {
+      const { items } = await api('activity', { id: entry.id });
+      history.replaceChildren(el('h3', {}, 'Historial'),
+        el('ul', {}, ...items.map(item => el('li', {}, (actionLabels[item.action] || item.action) +
+          ' · ' + item.label + ' · ' + new Date(item.occurredAt).toLocaleString('es-AR')))));
+    })));
+    if (!entry.isPublished) return;
+    const link = new URL(entry.link, location.origin).href;
+    links.append(el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Abrir enlace'));
+    links.append(button('Copiar enlace', () => void work(async () => {
+      if (navigator.clipboard) {
+        try { await navigator.clipboard.writeText(link); note('Enlace copiado.'); return; } catch { /* manual fallback */ }
+      }
+      const field = el('input', { value: link, readOnly: true, 'aria-label': 'Enlace para copiar' });
+      links.append(field);
+      field.select();
+    })));
+    links.append(button('Retirar publicación', () => void work(async () => {
+      if (!confirm('¿Querés retirar la página? Su enlace dejará de funcionar.')) return;
+      entry = await api('unpublish', { id: entry.id, version: entry.version });
+      refresh(); note('Publicación retirada.');
+    })));
+    if (!event) links.append(button('Renovar enlace', () => void work(async () => {
+      if (!confirm('¿Querés invalidar el enlace anterior y generar uno nuevo?')) return;
+      entry = await api('rotate-link', { id: entry.id, version: entry.version });
+      refresh(); note('Enlace renovado. El anterior ya no funciona.');
+    })));
+  }
+  root.replaceChildren(
+    el('div', { className: 'toolbar' }, button('Volver a la lista', () => {
+      if (confirm('¿Volver a la lista? Los cambios no guardados se perderán.')) void work(showList);
+    }), status),
+    el('h2', {}, event ? 'Evento' : 'Presupuesto'), form,
+    el('div', { className: 'toolbar' },
+      el('button', { type: 'submit', form: 'cms-content-form' }, 'Guardar borrador'),
+      button('Vista previa', () => void work(async () => {
+        await save();
+        const { markup } = await api('preview', { id: entry.id });
+        previewBox.replaceChildren(el('h3', {}, 'Vista previa del borrador'),
+          el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: '' }));
+        previewBox.scrollIntoView({ behavior: 'smooth' });
+      })),
+      button('Publicar', () => void work(async () => {
+        if (!form.reportValidity() || !confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
+        await save();
+        entry = await api('publish', { id: entry.id, version: entry.version });
+        refresh(); note('Página publicada.');
+      }), 'primary')),
+    links, previewBox, history);
+  refresh();
+}
+void work(async () => {
+  try { await showList(); }
+  catch (error) { if (error.status !== 401) throw error; showLogin(); }
+});

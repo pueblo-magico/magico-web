@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { normalize, publishable, totalMinor } from '../cms/content.ts';
+import { hash } from '../cms/store.ts';
+import * as api from '../functions/api/v1/cms/[action].ts';
+import * as event from '../functions/eventos/[slug].ts';
+import * as proposal from '../functions/presupuestos/cms/[id].ts';
+import * as editor from '../functions/admin/contenido.ts';
+
+const origin = 'https://site.test';
+const liveEvent = {
+  title: 'Caminata de prueba', intro: 'Una jornada en la sierra.', start: '2099-01-02', end: '2099-01-03',
+  location: 'Los Gigantes', image: '/uploads/ladera.webp', alt: 'La ladera',
+  ctaLabel: 'Consultá por WhatsApp', ctaUrl: 'https://wa.me/54912345',
+  sections: [{ title: 'Programa', text: 'Ascenso y pausa para el mate.' }],
+};
+const liveProposal = {
+  title: 'Una propuesta', intro: 'Retiro en Los Gigantes', client: 'Cliente privado de prueba',
+  validThrough: '2099-01-31', currency: 'ARS', lines: [{ label: 'Estadía', quantity: 3, amountMinor: 205050 }],
+};
+
+function fixture() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../cms/migrations/0001_editorial.sql', import.meta.url), 'utf8'));
+  const CMS_DB = { prepare(sql) {
+    const s = sqlite.prepare(sql);
+    const statement = (...args) => ({
+      bind: (...next) => statement(...next),
+      first: async () => s.get(...args) ?? null,
+      all: async () => ({ results: s.all(...args) }),
+      run: async () => ({ meta: s.run(...args) }),
+    });
+    return statement();
+  }};
+  return { sqlite, env: { CMS_DB, CMS_LINK_SECRET: '12'.repeat(32), CMS_PUBLIC_ORIGIN: origin } };
+}
+const context = (env, path, params = {}, options = {}) => ({ request: new Request(origin + path, options), env, params });
+function call(env, action, input = {}, headers = {}) {
+  return api.onRequestPost(context(env, '/api/v1/cms/' + action, { action }, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(input),
+  }));
+}
+async function team(f) {
+  const key = 'pmcms_' + 'de'.repeat(32);
+  const digest = await hash(key);
+  f.sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(digest, 'Editora de prueba');
+  const response = await call(f.env, 'login', { key });
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get('Set-Cookie');
+  assert.match(cookie, /^__Host-pm_cms=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict/);
+  return { Cookie: cookie.split(';')[0], digest };
+}
+const action = (entry) => ({ id: entry.id, version: entry.version });
+
+test('no binding leaves existing site usable and CMS writes disabled', async () => {
+  const response = editor.onRequestGet(context({}, '/admin/contenido'));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await (await call({}, 'calendar')).json(), { cards: [] });
+  assert.equal((await call({}, 'login')).status, 503);
+});
+
+test('session is rejected without auth, across origins, after logout and after key revocation', async () => {
+  const f = fixture();
+  assert.equal((await call(f.env, 'list')).status, 401);
+  assert.equal((await call(f.env, 'list', {}, { Origin: 'https://other.test' })).status, 403);
+  const { digest, Cookie } = await team(f);
+  assert.equal((await call(f.env, 'list', {}, { Cookie })).status, 200);
+  assert.equal((await call(f.env, 'logout', {}, { Cookie })).status, 200);
+  assert.equal((await call(f.env, 'list', {}, { Cookie })).status, 401);
+  f.sqlite.prepare('DELETE FROM cms_keys WHERE digest=?').run(digest);
+  const second = await team(f);
+  f.sqlite.prepare('UPDATE cms_keys SET revoked_at=? WHERE digest=?').run(Date.now(), second.digest);
+  assert.equal((await call(f.env, 'list', {}, { Cookie: second.Cookie })).status, 401);
+});
+
+test('public events see published snapshots only; stale editor saves fail; publication is auditable', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const send = (a, p) => call(f.env, a, p, { Cookie });
+  const landing = () => event.onRequestGet(context(f.env, '/eventos/test', { slug: 'test' }));
+  const list = async () => (await (await call(f.env, 'calendar')).json()).cards;
+  const result = await send('create', { kind: 'event', slug: 'test', draft: liveEvent });
+  assert.equal(result.status, 201);
+  const draft = await result.json();
+  assert.equal((await send('create', { kind: 'event', slug: 'test', draft: liveEvent })).status, 409);
+  assert.equal((await landing()).status, 404);
+  assert.deepEqual(await list(), []);
+  assert.equal(api.onRequestGet().status, 405);
+  assert.equal((await call(f.env, 'preview', { id: draft.id })).status, 401);
+  const privatePreview = await send('preview', { id: draft.id });
+  assert.match(privatePreview.headers.get('X-Robots-Tag'), /noindex/);
+  assert.match((await privatePreview.json()).markup, /Caminata de prueba/);
+  const published = await (await send('publish', action(draft))).json();
+  assert.equal(published.link, '/eventos/test');
+  assert.equal((await list())[0].title, liveEvent.title);
+  const publicPage = await landing();
+  assert.match(await publicPage.text(), /rel="canonical" href="https:\/\/site\.test\/eventos\/test"/);
+  const changed = await (await send('save', { ...action(published), draft: { ...liveEvent, title: 'Cambio sin publicar' } })).json();
+  assert.equal(changed.hasUnpublishedChanges, true);
+  assert.equal((await send('save', { ...action(published), draft: liveEvent })).status, 409);
+  assert.doesNotMatch(await (await landing()).text(), /Cambio sin publicar/);
+  assert.equal((await send('unpublish', action(changed))).status, 200);
+  assert.deepEqual(await list(), []);
+  assert.equal((await landing()).status, 404);
+  const trail = await (await send('activity', action(draft))).json();
+  assert.deepEqual(trail.items.map(i => i.action), ['unpublish', 'save', 'publish', 'create']);
+  assert.ok(trail.items.every(i => i.label === 'Editora de prueba'));
+});
+
+test('proposal access is private, expires, and rejects replaced and withdrawn links', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const send = (a, p) => call(f.env, a, p, { Cookie });
+  const draft = await (await send('create', { kind: 'proposal', slug: 'prueba', draft: liveProposal })).json();
+  const published = await (await send('publish', action(draft))).json();
+  const [path, token] = published.link.split('#');
+  const get = () => proposal.onRequestGet(context(f.env, path, { id: draft.id }));
+  const view = (token) => proposal.onRequestPost(context(f.env, path, { id: draft.id },
+    { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }));
+  const shell = get();
+  assert.doesNotMatch(await shell.text(), /Cliente privado de prueba/);
+  assert.match(shell.headers.get('Cache-Control'), /no-store/);
+  assert.equal(shell.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal((await view('00'.repeat(32))).status, 404);
+  assert.match(await (await view(token)).text(), /Cliente privado de prueba/);
+  assert.match(await (await view(token)).text(), /6\.151,50/);
+  const next = await (await send('rotate-link', action(published))).json();
+  const nextToken = next.link.split('#')[1];
+  assert.equal((await view(token)).status, 404);
+  assert.equal((await view(nextToken)).status, 200);
+  f.sqlite.prepare('UPDATE cms_entries SET published=json_set(published,?,?) WHERE id=?')
+    .run('$.validThrough', '2000-01-01', draft.id);
+  assert.equal((await view(nextToken)).status, 404);
+  assert.equal((await send('unpublish', action(next))).status, 200);
+  assert.equal((await view(nextToken)).status, 404);
+  assert.deepEqual(await (await call(f.env, 'calendar')).json(), { cards: [] });
+});
+
+test('invalid content cannot publish; no raw HTML, mixed currencies or unsafe URLs', async () => {
+  assert.throws(() => normalize('event', { ...liveEvent, start: '2026-02-31' }), /fecha inválida/);
+  assert.throws(() => normalize('event', { ...liveEvent, ctaUrl: 'javascript:alert(1)' }), /HTTPS/);
+  assert.throws(() => normalize('proposal', { ...liveProposal, image: 'https://example.test/foo.jpg' }), /uploads/);
+  assert.throws(() => normalize('proposal', { ...liveProposal, currency: 'BTC' }), /ARS o USD/);
+  assert.throws(() => publishable(normalize('proposal', liveProposal), '2099-02-01'), /vigencia/);
+  assert.equal(totalMinor(normalize('proposal', liveProposal)), 615150);
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const draft = await (await call(f.env, 'create', { kind: 'event', slug: 'escape', draft: {
+    ...liveEvent, intro: '<p>texto</p>',
+  } }, { Cookie })).json();
+  assert.equal((await call(f.env, 'publish', action(draft), { Cookie })).status, 200);
+  const rendered = await event.onRequestGet(context(f.env, '/eventos/escape', { slug: 'escape' }));
+  assert.match(await rendered.text(), /&lt;p&gt;texto&lt;\/p&gt;/);
+});
+
+test('login rate-limit uses an atomic counter and rejects additional attempts', async () => {
+  const f = fixture();
+  for (let i = 1; i <= 16; i++) {
+    const r = await call(f.env, 'login', { key: 'pmcms_' + 'ff'.repeat(32) }, { 'CF-Connecting-IP': '192.0.2.1' });
+    assert.equal(r.status, i === 16 ? 429 : 401);
+  }
+});

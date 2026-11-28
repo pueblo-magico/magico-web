@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import test from 'node:test';
+import * as editor from '../functions/admin/contenido.ts';
+import * as api from '../functions/api/v1/cms/[action].ts';
+import * as event from '../functions/eventos/[slug].ts';
+import * as proposal from '../functions/presupuestos/cms/[id].ts';
+import { hash } from '../cms/store.ts';
+
+const key = 'pmcms_' + 'aa'.repeat(32);
+const origin = 'https://pueblo.test';
+async function serve() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../cms/migrations/0001_editorial.sql', import.meta.url), 'utf8'));
+  sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(await hash(key), 'Equipo de prueba');
+  const env = { CMS_LINK_SECRET: 'cc'.repeat(32), CMS_DB: { prepare(sql) {
+    const statement = sqlite.prepare(sql);
+    function withArgs(...args) {
+      return { bind: withArgs, first: async () => statement.get(...args) ?? null,
+        all: async () => ({ results: statement.all(...args) }), run: async () => ({ meta: statement.run(...args) }) };
+    }
+    return withArgs();
+  } } };
+  return async route => {
+    try {
+      const req = route.request();
+      const url = new URL(req.url());
+      const body = req.postDataBuffer();
+      const request = new Request(url, { method: req.method(), headers: await req.allHeaders(), ...(body ? { body } : {}) });
+      const parts = url.pathname.split('/');
+      const get = req.method() === 'GET';
+      let response;
+      if (url.pathname === '/admin/contenido') response = editor.onRequestGet({ request, env, params: {} });
+      if (url.pathname.startsWith('/api/v1/cms/')) response = await (get ? api.onRequestGet : api.onRequestPost)({ request, env, params: { action: parts[4] } });
+      if (url.pathname.startsWith('/eventos/')) response = await event.onRequestGet({ request, env, params: { slug: parts[2] } });
+      if (url.pathname.startsWith('/presupuestos/cms/')) response = await (get ? proposal.onRequestGet : proposal.onRequestPost)({ request, env, params: { id: parts[3] } });
+      if (/^\/cms-(?:editor|proposal|content)\.v1\.(?:css|js)$/.test(url.pathname)) {
+        const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
+        response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
+      }
+      if (url.pathname === '/uploads/refu.webp') {
+        response = new Response(readFileSync(new URL('../public/uploads/refu.webp', import.meta.url)), { headers: { 'Content-Type': 'image/webp' } });
+      }
+      response ??= new Response('Not found', { status: 404 });
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+    } catch {
+      await route.fulfill({ status: 500 });
+    }
+  };
+}
+
+test('mobile editor: create, preview, publish, and revoke a client link', { timeout: 60_000 }, async t => {
+  const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
+    ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const handler = await serve();
+  const editorContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await editorContext.route(origin + '/**', handler);
+  const page = await editorContext.newPage();
+  page.setDefaultTimeout(6000);
+  page.on('dialog', d => void d.accept());
+  await page.goto(origin + '/admin/contenido');
+  await page.getByLabel('Tu clave personal').fill(key);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('button', { name: 'Nuevo evento' }).click();
+  await page.locator('[name="title"]').fill('Trekking ficticio');
+  await page.getByLabel('Introducción').fill('Una jornada en la sierra.');
+  await page.getByLabel('Portada (URL').fill('/uploads/refu.webp');
+  await page.getByLabel('Descripción de portada').fill('El refugio');
+  await page.getByLabel('Fecha de inicio').fill('2099-03-01');
+  await page.getByLabel('Lugar').fill('Los Gigantes');
+  await page.getByLabel('Texto del botón').fill('Consultar');
+  await page.getByLabel('Enlace de WhatsApp').fill('https://wa.me/54912345');
+  await page.getByRole('button', { name: 'Vista previa' }).click();
+  await page.frameLocator('iframe').getByRole('heading', { name: 'Trekking ficticio' }).waitFor().catch(async error => {
+    throw new Error('Vista previa: ' + await page.locator('#cms-feedback').textContent(), { cause: error });
+  });
+  assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 404);
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Página publicada.').waitFor();
+  assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 200);
+  await page.getByRole('button', { name: 'Volver a la lista' }).click();
+  await page.getByRole('button', { name: 'Nuevo presupuesto' }).click();
+  await page.locator('[name="title"]').fill('Retiro de prueba');
+  await page.getByLabel('Introducción').fill('Un retiro en la sierra.');
+  await page.getByLabel('Cliente o grupo').fill('Cliente de prueba');
+  await page.getByLabel('Válida hasta').fill('2099-03-01');
+  await page.getByRole('button', { name: 'Agregar ítem' }).click();
+  await page.getByLabel('Concepto').fill('Estadía');
+  await page.getByLabel('Cantidad', { exact: true }).fill('2');
+  await page.getByLabel('Precio unitario').fill('65000,50');
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Página publicada.').waitFor();
+  const link = page.getByRole('link', { name: 'Abrir enlace' });
+  const old = await link.getAttribute('href');
+  const clientContext = await browser.newContext();
+  await clientContext.route(origin + '/**', handler);
+  const client = await clientContext.newPage();
+  await client.goto(old);
+  await client.locator('tfoot').getByText('ARS 130.001,00').waitFor();
+  await page.getByRole('button', { name: 'Renovar enlace' }).click();
+  await page.getByText('Enlace renovado.', { exact: false }).waitFor();
+  const current = await link.getAttribute('href');
+  assert.notEqual(current, old);
+  await client.reload();
+  await client.getByText('La propuesta no está disponible', { exact: false }).waitFor();
+  await client.goto(current);
+  await client.getByRole('heading', { name: 'Retiro de prueba' }).waitFor();
+});
