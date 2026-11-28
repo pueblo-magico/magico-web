@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { normalize } from '../cms/content.ts';
+import { draftPreviewPolicy, draftPreviewShell } from '../cms/html.ts';
 import { eventModel } from './fixtures/cms-colibri-layout.mjs';
 
 test('normalizes all fixed event sections, preserves order and keeps older events readable', () => {
@@ -67,29 +68,51 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   assert.doesNotMatch(html, /<img src=x/);
   const preview = await eventDocument(event, env, origin + '/api/v1/cms/preview', true);
   assert.match(await preview.text(), /noindex,nofollow/);
-  const shared = await eventDocument(event, env, origin + '/vista-previa', 'shared');
-  const sharedHtml = await shared.text();
+  const sharedEvent = structuredClone(event);
+  sharedEvent.image = 'https://images.unsplash.com/photo-1548678756-aa5ed92c4796?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D';
+  sharedEvent.sections[0].image.src = 'https://images.unsplash.com/photo-1543269865-cbf427effbad?auto=format&fit=crop&w=1400&q=82';
+  sharedEvent.sections[3].items[0].image = {
+    src: 'https://images.unsplash.com/photo-1645821522738-551e9d46d1e6?auto=format&fit=crop&crop=center&w=420&h=420&q=82',
+    alt: 'Cuaderno de facilitación', caption: '',
+  };
+  sharedEvent.sections[6].items[0].src = 'https://images.unsplash.com/photo-1528605248644-14dd04022da1?auto=format&fit=crop&w=1400&q=82';
+  sharedEvent.sections[6].items[1].src = 'https://unapproved.test/photo.jpg';
+  const shared = await eventDocument(sharedEvent, env, origin + '/vista-previa', 'shared');
+  const sharedHtml = (await shared.text()).replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + draftPreviewPolicy + '">');
   assert.match(sharedHtml, /<h1[^>]*>Colibrí/);
   assert.match(sharedHtml, /Valor sugerido/);
   assert.match(sharedHtml, /<li>Comidas incluidas<\/li>/);
-  assert.match(sharedHtml, /<details><summary>/);
+  assert.match(sharedHtml, /<details[^>]+><summary[^>]+>/);
   assert.match(sharedHtml, /lucide-backpack/);
-  assert.match(sharedHtml, /rel="stylesheet"[^>]*href="\/assets\//);
-  assert.doesNotMatch(sharedHtml, /<script\b|rel="modulepreload"|fonts\.googleapis\.com/);
+  assert.match(sharedHtml, /rel="stylesheet"[^>]*href="\/fonts\/cms-events\/fonts\.css"/);
+  assert.doesNotMatch(sharedHtml, /<script\b|rel="modulepreload"|fonts\.googleapis\.com|unsplash\.com|unapproved\.test/);
+  assert.match(sharedHtml, /src="\/uploads\/events\/brangio-cordoiuzin\/intercambio-cafe\.jpg"/);
+  const shell = draftPreviewShell();
+  const shellHtml = await shell.text();
   const { chromium } = await import('playwright');
   const browser = await chromium.launch({ ...(process.env.CMS_CHROME ? { executablePath: process.env.CMS_CHROME } : {}) });
   try {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport });
       const errors = [];
+      const external = [];
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', async route => {
         const url = new URL(route.request().url());
-        if (url.origin !== origin) return route.abort();
+        if (url.origin !== origin) {
+          external.push(url.hostname);
+          return route.abort();
+        }
         if (url.pathname === '/eventos/composicion') return route.fulfill({ body: html, headers: Object.fromEntries(response.headers) });
-        if (!/^\/(assets|uploads)\//.test(url.pathname)) return route.fulfill({ status: 404, body: '' });
-        const mime = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' }[path.extname(url.pathname)];
-        try { return await route.fulfill({ body: await readFile(new URL('../dist' + url.pathname, import.meta.url)), contentType: mime }); }
+        if (url.pathname === '/vista-previa') return route.request().method() === 'POST'
+          ? route.fulfill({ body: sharedHtml, contentType: 'text/html' })
+          : route.fulfill({ body: shellHtml, headers: Object.fromEntries(shell.headers) });
+        if (!/^\/(assets|uploads|fonts)\//.test(url.pathname) && !/^\/cms-.*\.(css|js)$/.test(url.pathname)) {
+          return route.fulfill({ status: 404, body: '' });
+        }
+        const mime = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }[path.extname(url.pathname)];
+        const headers = url.pathname.startsWith('/fonts/cms-events/') ? { 'Access-Control-Allow-Origin': '*' } : {};
+        try { return await route.fulfill({ body: await readFile(new URL('../dist' + url.pathname, import.meta.url)), contentType: mime, headers }); }
         catch { return route.fulfill({ status: 404, body: '' }); }
       });
       await page.goto(origin + '/eventos/composicion');
@@ -113,6 +136,29 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       const sizing = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).display !== 'none').slice(0, 12).map(el => [el.tagName, el.id, el.getAttribute('class'), Math.round(el.getBoundingClientRect().right)]) }));
       assert.ok(sizing.scrollWidth <= sizing.width + 1, 'no horizontal document overflow: ' + JSON.stringify(sizing));
       assert.deepEqual(errors, []);
+      external.length = 0;
+      await page.goto(origin + '/vista-previa#' + '0'.repeat(36) + '.1.2000000000.' + '0'.repeat(64));
+      const frame = page.frameLocator('iframe[sandbox=""]');
+      const heading = frame.getByRole('heading', { level: 1, name: event.title });
+      await heading.waitFor();
+      const fonts = await heading.evaluate(async el => {
+        const fonts = el.ownerDocument.fonts;
+        await fonts.ready;
+        return [...new Set([...fonts].filter(font => font.status === 'loaded').map(font => font.family.replaceAll('"', '')))].sort();
+      });
+      assert.deepEqual(fonts, ['Gilda Display', 'Jost']);
+      for (const selector of ['.event-hero .event-backdrop', '#programa img', '#equipo img', '#lugar img']) {
+        const image = frame.locator(selector);
+        assert.equal(await image.count(), 1);
+        await image.scrollIntoViewIfNeeded();
+        assert.ok(await image.evaluate(img => img.decode().then(() => img.naturalWidth > 0)));
+      }
+      const staticQuestion = frame.locator('#preguntas summary.pm-accordion__trigger');
+      assert.equal(await staticQuestion.locator('.lucide-backpack').count(), 1);
+      await staticQuestion.focus();
+      await staticQuestion.press('Enter');
+      assert.ok(await frame.getByText('Ropa cómoda y abrigo.').isVisible());
+      assert.deepEqual(external, []);
       await page.close();
     }
   } finally { await browser.close(); }

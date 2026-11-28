@@ -63,7 +63,10 @@ que concede acceso: no registrar ese enlace ni compartirlo salvo con el cliente.
 El enlace de vista previa se resuelve en el mismo origen que lo emitió. Vence
 en 24 horas o cuando cambia la versión de la entrada. Compartir el enlace
 completo únicamente con el destinatario y excluirlo de registros y analítica.
-La vista compartida carga recursos visuales del mismo sitio.
+La vista compartida carga recursos visuales del mismo sitio. Para mostrar una
+foto externa, alojar una imagen aprobada en `/uploads/` y vincularla con la
+URL externa exacta en `cms/event-preview-media.ts`. La vista omite las fotos
+externas que no tienen una imagen local aprobada.
 
 ## Ejemplo (solo backend)
 

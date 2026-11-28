@@ -1,6 +1,7 @@
 import { escape, page } from './html.ts';
 import type { EventContent } from './content.ts';
 import type { Photo } from './event-layout.ts';
+import { eventPreviewMedia } from './event-preview-media.ts';
 import { privateHeaders, type Env } from './store.ts';
 
 const HEAD = '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet" data-cms-event-head>';
@@ -11,10 +12,17 @@ const safeJson = (data: unknown) => JSON.stringify(data).replace(/[<>&\u2028\u20
 
 function withLocalMedia(event: EventContent, origin: string): EventContent {
   const local = (source: string) => {
-    try { return source && new URL(source, origin).origin === origin ? source : ''; }
-    catch { return ''; }
+    if (!source) return '';
+    try {
+      const url = new URL(source, origin);
+      return url.origin === origin ? source : eventPreviewMedia.get(url.href) ?? '';
+    } catch { return ''; }
   };
-  const photo = (image: Photo | null) => image && local(image.src) ? image : null;
+  const photo = (image: Photo | null) => {
+    if (!image) return null;
+    const src = local(image.src);
+    return src ? { ...image, src } : null;
+  };
   const items = <T extends { image: Photo | null }>(rows: T[]) =>
     rows.map(row => ({ ...row, image: photo(row.image) }));
   return {
@@ -25,7 +33,7 @@ function withLocalMedia(event: EventContent, origin: string): EventContent {
       switch (section.type) {
         case 'text':
         case 'cta': return { ...section, image: photo(section.image) };
-        case 'gallery': return { ...section, items: section.items.filter(image => local(image.src)) };
+        case 'gallery': return { ...section, items: section.items.map(photo).filter(image => image !== null) };
         case 'list': return { ...section, items: items(section.items) };
         case 'team': return { ...section, items: items(section.items) };
         case 'testimonials': return { ...section, items: items(section.items) };
@@ -67,6 +75,6 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-Frame-Options', 'DENY');
-  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   return new Response(template.replace(HEAD, () => head).replace(BODY, () => body).replace(DATA, () => payload), { headers });
 }

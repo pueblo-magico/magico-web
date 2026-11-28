@@ -1,7 +1,7 @@
 import React from 'react';
 import { marked, type Token } from 'marked';
 import { Accordion } from '@pueblo-magico/react-ui';
-import { Backpack, BedDouble, CalendarDays, Check, Clock3, Flame, Heart, HelpCircle, Info, Leaf, MapPin, MessageCircle, Mountain, Users, Utensils } from 'lucide-react';
+import { Backpack, BedDouble, CalendarDays, Check, ChevronDown, Clock3, Flame, Heart, HelpCircle, Info, Leaf, MapPin, MessageCircle, Mountain, Users, Utensils } from 'lucide-react';
 import { Header } from '../../components/Header';
 import { Footer } from '../../components/Footer';
 import { PageSectionNav } from '../../components/PageSectionNav';
@@ -152,8 +152,16 @@ function Faq({ section, staticFaq }: { section: Extract<EventSection, { type: 'f
     };
   });
   if (!staticFaq) return <Accordion className="event-faq" headingLevel={3} items={items} />;
-  return <div className="event-faq">{items.map(item =>
-    <details key={item.id}><summary>{item.header}<span aria-hidden="true">+</span></summary>{item.content}</details>
+  return <div className="pm-accordion event-faq event-faq--static">{items.map(item =>
+    <details key={item.id} name={section.id} className="pm-accordion__item">
+      <summary className="pm-accordion__trigger">
+        <span className="pm-accordion__header">{item.header}</span>
+        <span className="pm-accordion__state-icon" aria-hidden="true">
+          <ChevronDown className="pm-accordion__chevron" />
+        </span>
+      </summary>
+      <div className="pm-accordion__panel"><div className="pm-accordion__panel-content">{item.content}</div></div>
+    </details>
   )}</div>;
 }
 function Gallery({ section }: { section: Extract<EventSection, { type: 'gallery' }> }) {
