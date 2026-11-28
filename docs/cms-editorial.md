@@ -24,9 +24,11 @@ se puede reabrir, duplicar, corregir o retirar.
 
 ## Provisionamiento — no ejecutar sin el gate de despliegue
 
-1. Crear bases D1 *nuevas y separadas* para el CMS de preview y producción.
-   No usar ni modificar la base, el binding DB, las migraciones, las variables,
-   los cookies o las rutas de Reservas.
+1. Usar bases D1 separadas para el CMS de DEV y producción. Para la cuenta DEV
+   dedicada, la base existente magico-web-dev está declarada en el [fragmento Wrangler DEV](../config/cloudflare/wrangler.cms-dev.binding.toml).
+   Antes de usarla, verificar en Cloudflare que pertenece a esa cuenta y que su UUID
+   no coincide con el binding DB activo del sitio. No usar ni modificar la base,
+   el binding DB, las migraciones, las variables, las cookies o las rutas de Reservas.
 2. Para cada ambiente, verificar el nombre y UUID de la base CMS antes de aplicar
    exclusivamente cms/migrations/0001_editorial.sql. Con Wrangler instalado:
    npx wrangler d1 execute <NOMBRE-NUEVO-DEL-CMS> --remote --file cms/migrations/0001_editorial.sql.
@@ -37,6 +39,14 @@ se puede reabrir, duplicar, corregir o retirar.
    sustituirla ni cambiar valores de DB; previsualizar la configuración resuelta de
    ambos ambientes y comprobar que la configuración de Reservas queda idéntica.
    Si rige el dashboard, agregarlo allí por ambiente. No mezclar bases o credenciales.
+   El fragmento DEV no es una configuración autónoma: incorporar solo su entrada
+   CMS_DB a la lista activa del proyecto dedicado. Si ahí se usa env.preview,
+   añadirla como env.preview.d1_databases, reteniendo todos los bindings existentes.
+   No añadir ese UUID al wrangler.toml principal ni a la vista previa compartida
+   de la cuenta de producción. El workflow estable actual de la rama dev omite
+   wrangler.toml y despliega en la cuenta de producción: no activa este fragmento.
+   Las tablas cucuru_revisiones_aporte y cucuru_webhook_eventos siguen en DB;
+   cualquier migración de datos activos queda fuera de este cambio.
 4. Guardar un secreto CMS_LINK_SECRET distinto por ambiente en Cloudflare Pages,
    generado con node cms/key.mjs signing-secret, y nunca en Git o en el frontend.
    En producción definir CMS_PUBLIC_ORIGIN con el origen HTTPS canónico, sin
