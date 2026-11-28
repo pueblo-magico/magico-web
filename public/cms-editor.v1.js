@@ -397,15 +397,43 @@ function showEditor(entry, contract = null) {
     if (panel === 'previa') {
       const previewed = { id: entry.id, version: entry.version };
       const { markup, interactive } = await api('preview', previewed);
-      const actions = el('div', { className: 'toolbar' }, routeLink('Cerrar vista previa', editUrl(entry.id)),
-        button('Copiar enlace temporal', () => void work(async () => {
-          const { link } = await api('preview-link', previewed);
-          const copied = await copyLink(new URL(link, location.origin).href, actions, 'Enlace temporal para copiar');
-          note((copied ? 'Enlace copiado. ' : 'Copiá el enlace seleccionado. ') + 'Vence en 24 horas o cuando cambia la versión del borrador.');
-        })));
+      const duration = el('input', { type: 'number', min: 1, step: 1, value: 24, required: true });
+      const unit = el('select', {},
+        el('option', { value: 60 }, 'Minutos'),
+        el('option', { value: 3600, selected: true }, 'Horas'),
+        el('option', { value: 86400 }, 'Días'));
+      const shareLink = el('div');
+      const shareStatus = el('p', { className: 'notice', role: 'status' });
+      const clearShare = () => {
+        shareLink.replaceChildren();
+        shareStatus.replaceChildren();
+      };
+      duration.addEventListener('input', clearShare);
+      unit.addEventListener('change', clearShare);
+      const copy = button('Copiar enlace temporal', () => {
+        if (!duration.reportValidity()) return;
+        void work(async () => {
+          clearShare();
+          note();
+          const ttlSeconds = duration.valueAsNumber * Number(unit.value);
+          duration.disabled = unit.disabled = copy.disabled = true;
+          try {
+            const { link, expiresAt } = await api('preview-link', { ...previewed, ttlSeconds });
+            const copied = await copyLink(new URL(link, location.origin).href, shareLink, 'Enlace temporal para copiar');
+            const expiry = new Date(expiresAt).toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
+            shareStatus.replaceChildren(copied ? 'Enlace copiado. ' : 'Copiá el enlace seleccionado. ',
+              'Vence el ', el('time', { datetime: expiresAt }, expiry), ' o si cambia el borrador.');
+          } finally {
+            duration.disabled = unit.disabled = copy.disabled = false;
+          }
+        });
+      });
       previewBox.replaceChildren(
         el('h3', {}, 'Vista previa del borrador'),
-        actions,
+        routeLink('Cerrar vista previa', editUrl(entry.id)),
+        el('fieldset', { className: 'panel' }, el('legend', {}, 'Enlace temporal'),
+          el('div', { className: 'grid' }, el('label', {}, 'Duración', duration), el('label', {}, 'Unidad', unit)),
+          copy, shareStatus, shareLink),
         el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: interactive ? 'allow-scripts allow-same-origin' : '' }),
       );
       previewBox.scrollIntoView({ behavior: 'smooth' });

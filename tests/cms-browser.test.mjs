@@ -150,12 +150,26 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   assert.equal(await page.getByLabel('Color de acento').inputValue(), 'terracotta');
   assert.equal(await page.getByLabel('Color del botón').inputValue(), 'forest');
   assert.equal(await page.getByLabel('Texto del punto').inputValue(), 'Comidas incluidas');
-  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  const shareControls = page.getByRole('group', { name: 'Enlace temporal' });
+  const duration = shareControls.getByLabel('Duración');
+  const unit = shareControls.getByLabel('Unidad');
+  assert.equal(await duration.inputValue(), '24');
+  assert.equal(await unit.inputValue(), '3600');
+  await duration.fill('0');
+  await shareControls.getByRole('button', { name: 'Copiar enlace temporal' }).click();
+  assert.equal(await duration.evaluate(input => input.validity.rangeUnderflow), true);
+  await duration.fill('2');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  const requested = Date.now();
   await page.getByRole('button', { name: 'Copiar enlace temporal' }).click();
   const shareUrl = new URL(await page.getByRole('textbox', { name: 'Enlace temporal para copiar' }).inputValue());
   assert.equal(shareUrl.pathname, '/vista-previa');
   assert.equal(shareUrl.search, '');
   assert.ok(shareUrl.hash);
+  const expiry = Number(shareUrl.hash.split('.')[2]) * 1000;
+  assert.ok(expiry >= Math.floor(requested / 1000) * 1000 + 7_200_000);
+  assert.ok(expiry <= Date.now() + 7_200_000);
+  assert.equal(Date.parse(await shareControls.locator('time').getAttribute('datetime')), expiry);
   const recipientContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const redemptionHeaders = [];
   await recipientContext.route(origin + '/**', async route => {
@@ -173,6 +187,22 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   assert.equal(redemptionHeaders.length, 1);
   assert.equal(redemptionHeaders[0].cookie, undefined);
   assert.equal(await draftVersion(), savedVersion, 'sharing and opening the preview do not save');
+  await unit.selectOption('60');
+  await duration.fill('30');
+  assert.equal(await shareControls.getByRole('textbox', { name: 'Enlace temporal para copiar' }).count(), 0);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
+    value: { async writeText(value) { window.copiedPreviewUrl = value; } },
+  }));
+  const requestedMinutes = Date.now();
+  await shareControls.getByRole('button', { name: 'Copiar enlace temporal' }).click();
+  await shareControls.locator('time').waitFor();
+  assert.match(await shareControls.getByRole('status').textContent(), /Enlace copiado/);
+  const copiedUrl = new URL(await page.evaluate(() => window.copiedPreviewUrl));
+  assert.equal(copiedUrl.origin + copiedUrl.pathname, origin + '/vista-previa');
+  const copiedExpiry = Number(copiedUrl.hash.split('.')[2]) * 1000;
+  assert.ok(copiedExpiry >= Math.floor(requestedMinutes / 1000) * 1000 + 1_800_000);
+  assert.ok(copiedExpiry <= Date.now() + 1_800_000);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
   const foreignRequests = [];
   recipient.on('request', request => {
     if (new URL(request.url()).origin !== origin) foreignRequests.push(request.url());
