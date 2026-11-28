@@ -13,6 +13,7 @@ export type CmsContext = { request: Request; env: Env; params: Record<string, st
 export type Entry = {
   id: string; kind: Kind; slug: string; draft: string; published: string | null;
   share_nonce: string | null; version: number; updated_at: number;
+  slug_locked?: number;
 };
 type Actor = { digest: string; label: string };
 const COOKIE = '__Host-pm_cms';
@@ -152,9 +153,14 @@ export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
   return crypto.subtle.verify('HMAC', await hmacKey(env), bytes(token), shareMessage(entry));
 }
 
+const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at';
+const CONFLICT = 'Otra persona cambió esta página. Reabrila para ver la última versión.';
+const SLUG_USED = 'Ese identificador ya está en uso. Elegí otro para guardar esta página.';
 export async function loadEntry(db: Db, id: unknown): Promise<Entry | null> {
   if (typeof id !== 'string' || !ID.test(id)) return null;
-  return db.prepare('SELECT id,kind,slug,draft,published,share_nonce,version,updated_at FROM cms_entries WHERE id=?')
+  return db.prepare('SELECT ' + ENTRY_COLUMNS +
+    ", EXISTS(SELECT 1 FROM cms_activity WHERE entry_id=cms_entries.id AND action='publish') AS slug_locked " +
+    'FROM cms_entries WHERE id=?')
     .bind(id).first<Entry>();
 }
 
@@ -189,7 +195,18 @@ export async function entryDetails(env: Env, entry: Entry) {
     } else if (entry.kind === 'event') link = '/eventos/' + entry.slug;
   }
   return { id: entry.id, kind: entry.kind, slug: entry.slug, draft, version: entry.version,
-    isPublished: !!entry.published, hasUnpublishedChanges: !!entry.published && entry.draft !== entry.published, link };
+    isPublished: !!entry.published, slugLocked: !!(entry.slug_locked || entry.published),
+    hasUnpublishedChanges: !!entry.published && entry.draft !== entry.published, link };
+}
+
+async function suggestCopySlug(db: Db, kind: Kind, source: string) {
+  const base = source.slice(0, 55).replace(/-+$/, '');
+  const options = Array.from({ length: 25 }, (_, i) => base + '-copia' + (i ? '-' + (i + 1) : ''));
+  const { results } = await db.prepare(
+    'SELECT slug FROM cms_entries WHERE kind=? AND slug IN (' + options.map(() => '?').join(',') + ')',
+  ).bind(kind, ...options).all<{ slug: string }>();
+  const taken = new Set(results.map(row => row.slug));
+  return options.find(slug => !taken.has(slug)) ?? base.slice(0, 49).replace(/-+$/, '') + '-copia-' + random().slice(0, 8);
 }
 
 export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>) {
@@ -200,17 +217,24 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     ).all();
     return json({ entries: results, actor: who.label });
   }
+  if (action === 'suggest-copy-slug') {
+    return json({ slug: await suggestCopySlug(db, parseKind(input.kind), parseSlug(input.slug)) });
+  }
   if (action === 'create') {
     const kind = parseKind(input.kind);
     const slug = parseSlug(input.slug);
-    const draft = normalize(kind, input.draft);
-    const id = crypto.randomUUID();
+    const content = normalize(kind, input.draft);
+    const publish = input.publish === true;
+    if (publish) publishable(content);
+    const draft = JSON.stringify(content);
+    // D1 counts trigger writes in meta.changes. RETURNING reports the entry itself.
     const result = await db.prepare(
-      "INSERT INTO cms_entries(id,kind,slug,draft,updated_at,actor,action) VALUES(?,?,?,?,?,?,'create') " +
-      'ON CONFLICT(kind,slug) DO NOTHING',
-    ).bind(id, kind, slug, JSON.stringify(draft), Date.now(), who.digest).run();
-    if (result.meta.changes !== 1) throw new CmsError(409, 'Ya existe una página con ese identificador.');
-    return json(await entryDetails(env, (await loadEntry(db, id))!), 201);
+      'INSERT INTO cms_entries(id,kind,slug,draft,published,share_nonce,updated_at,actor,action) VALUES(?,?,?,?,?,?,?,?,?) ' +
+      'ON CONFLICT(kind,slug) DO NOTHING RETURNING ' + ENTRY_COLUMNS,
+    ).bind(crypto.randomUUID(), kind, slug, draft, publish ? draft : null,
+      publish && kind === 'proposal' ? random() : null, Date.now(), who.digest, publish ? 'publish' : 'create').first<Entry>();
+    if (!result) throw new CmsError(409, SLUG_USED);
+    return json(await entryDetails(env, result), 201);
   }
   if (!['open', 'save', 'publish', 'unpublish', 'rotate-link', 'activity'].includes(action)) {
     throw new CmsError(404, 'No encontramos esa acción.');
@@ -226,9 +250,16 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     return json({ items: results });
   }
 
-  if (input.version !== entry.version) throw new CmsError(409, 'Otra persona cambió esta página. Reabrila para ver la última versión.');
-  let { draft, published, share_nonce } = entry;
-  if (action === 'save') draft = JSON.stringify(normalize(entry.kind, input.draft));
+  if (input.version !== entry.version) throw new CmsError(409, CONFLICT);
+  const locked = !!(entry.slug_locked || entry.published);
+  let { slug, draft, published, share_nonce } = entry;
+  if (action === 'save' || action === 'publish') {
+    if (input.slug !== undefined) {
+      slug = parseSlug(input.slug);
+      if (locked && slug !== entry.slug) throw new CmsError(400, 'La URL no puede cambiar después de la primera publicación.');
+    }
+    if (action === 'save' || input.draft !== undefined) draft = JSON.stringify(normalize(entry.kind, input.draft));
+  }
   if (action === 'publish') {
     publishable(JSON.parse(draft));
     published = draft;
@@ -244,8 +275,14 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     share_nonce = random();
   }
   const result = await db.prepare(
-    'UPDATE cms_entries SET draft=?, published=?, share_nonce=?, version=version+1, updated_at=?, actor=?, action=? WHERE id=? AND version=?',
-  ).bind(draft, published, share_nonce, Date.now(), who.digest, action, entry.id, entry.version).run();
-  if (result.meta.changes !== 1) throw new CmsError(409, 'Otra persona cambió esta página. Reabrila para ver la última versión.');
-  return json(await entryDetails(env, { ...entry, draft, published, share_nonce, version: entry.version + 1 }));
+    'UPDATE cms_entries SET slug=?, draft=?, published=?, share_nonce=?, version=version+1, updated_at=?, actor=?, action=? ' +
+    'WHERE id=? AND version=? AND NOT EXISTS(SELECT 1 FROM cms_entries AS other WHERE other.kind=? AND other.slug=? AND other.id<>?) ' +
+    'RETURNING ' + ENTRY_COLUMNS,
+  ).bind(slug, draft, published, share_nonce, Date.now(), who.digest, action, entry.id, entry.version,
+    entry.kind, slug, entry.id).first<Entry>();
+  if (!result) {
+    const current = await loadEntry(db, entry.id);
+    throw new CmsError(409, current?.version === entry.version ? SLUG_USED : CONFLICT);
+  }
+  return json(await entryDetails(env, { ...result, slug_locked: locked || action === 'publish' ? 1 : 0 }));
 }

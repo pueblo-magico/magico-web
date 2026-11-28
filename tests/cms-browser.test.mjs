@@ -19,7 +19,12 @@ async function serve() {
     const statement = sqlite.prepare(sql);
     function withArgs(...args) {
       return { bind: withArgs, first: async () => statement.get(...args) ?? null,
-        all: async () => ({ results: statement.all(...args) }), run: async () => ({ meta: statement.run(...args) }) };
+        all: async () => ({ results: statement.all(...args) }), run: async () => {
+          const count = () => sqlite.prepare('SELECT total_changes() AS n').get().n;
+          const before = count();
+          statement.run(...args);
+          return { meta: { changes: count() - before } };
+        } };
     }
     return withArgs();
   } } };
@@ -67,6 +72,14 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await page.getByRole('button', { name: 'Nuevo evento' }).click();
   await page.locator('[name="title"]').fill('Trekking ficticio');
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Para publicar, completá:', { exact: false }).waitFor();
+  assert.equal(await page.evaluate(async () => {
+    const result = await fetch('/api/v1/cms/list', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    return (await result.json()).entries.length;
+  }), 0);
   await page.getByLabel('Introducción').fill('Una jornada en la sierra.');
   await page.getByLabel('Portada (URL').fill('/uploads/refu.webp');
   await page.getByLabel('Descripción de portada').fill('El refugio');
@@ -79,9 +92,22 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
     throw new Error('Vista previa: ' + await page.locator('#cms-feedback').textContent(), { cause: error });
   });
   assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 404);
+  await page.getByLabel('Identificador de la página').fill('trekking-ficticio-renombrado');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   await page.getByText('Página publicada.').waitFor();
-  assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 200);
+  assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio-renombrado')).status), 200);
+  assert.equal(await page.getByLabel('Identificador de la página').evaluate(el => el.readOnly), true);
+  await page.getByRole('button', { name: 'Duplicar como borrador' }).click();
+  await page.getByText('Copia nueva.', { exact: false }).waitFor();
+  assert.equal(await page.getByLabel('Identificador de la página').inputValue(), 'trekking-ficticio-renombrado-copia');
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  await page.getByText('Borrador guardado.').waitFor();
+  await page.getByRole('button', { name: 'Volver a la lista' }).click();
+  await page.locator('li').filter({ hasText: 'Trekking ficticio' }).filter({ hasText: 'Publicado' })
+    .getByRole('button', { name: 'Editar' }).click();
+  await page.getByRole('button', { name: 'Duplicar como borrador' }).click();
+  await page.getByText('Copia nueva.', { exact: false }).waitFor();
+  assert.equal(await page.getByLabel('Identificador de la página').inputValue(), 'trekking-ficticio-renombrado-copia-2');
   await page.getByRole('button', { name: 'Volver a la lista' }).click();
   await page.getByRole('button', { name: 'Nuevo presupuesto' }).click();
   await page.locator('[name="title"]').fill('Retiro de prueba');
