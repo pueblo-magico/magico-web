@@ -1,7 +1,6 @@
 import { escape, page } from './html.ts';
 import type { EventContent } from './content.ts';
-import type { Photo } from './event-layout.ts';
-import { eventPreviewMedia } from './event-preview-media.ts';
+import { eventPreviewMedia, mapEventImages } from './event-preview-media.ts';
 import { privateHeaders, type Env } from './store.ts';
 
 const HEAD = '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet" data-cms-event-head>';
@@ -10,42 +9,16 @@ const DATA = '<!-- CMS_EVENT_DATA -->';
 const safeJson = (data: unknown) => JSON.stringify(data).replace(/[<>&\u2028\u2029]/g,
   c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
-function withLocalMedia(event: EventContent, origin: string): EventContent {
-  const local = (source: string) => {
+export async function eventDocument(content: EventContent, env: Env, requestUrl: string,
+    preview: boolean | 'shared' = false, copies?: ReadonlyMap<string, string>) {
+  const url = new URL(requestUrl);
+  const event = preview === 'shared' ? mapEventImages(content, source => {
     if (!source) return '';
     try {
-      const url = new URL(source, origin);
-      return url.origin === origin ? source : eventPreviewMedia.get(url.href) ?? '';
+      const image = new URL(source, url);
+      return image.origin === url.origin ? source : copies?.get(image.href) ?? eventPreviewMedia.get(image.href) ?? '';
     } catch { return ''; }
-  };
-  const photo = (image: Photo | null) => {
-    if (!image) return null;
-    const src = local(image.src);
-    return src ? { ...image, src } : null;
-  };
-  const items = <T extends { image: Photo | null }>(rows: T[]) =>
-    rows.map(row => ({ ...row, image: photo(row.image) }));
-  return {
-    ...event,
-    image: local(event.image),
-    sections: event.sections.map(section => {
-      if (!('type' in section)) return { ...section, image: local(section.image) };
-      switch (section.type) {
-        case 'text':
-        case 'cta': return { ...section, image: photo(section.image) };
-        case 'gallery': return { ...section, items: section.items.map(photo).filter(image => image !== null) };
-        case 'list': return { ...section, items: items(section.items) };
-        case 'team': return { ...section, items: items(section.items) };
-        case 'testimonials': return { ...section, items: items(section.items) };
-        default: return section;
-      }
-    }),
-  };
-}
-
-export async function eventDocument(content: EventContent, env: Env, requestUrl: string, preview: boolean | 'shared' = false) {
-  const url = new URL(requestUrl);
-  const event = preview === 'shared' ? withLocalMedia(content, url.origin) : content;
+  }) : content;
   const canonical = !preview && url.origin === env.CMS_PUBLIC_ORIGIN ? url.origin + url.pathname.replace(/\/$/, '') : undefined;
   const description = event.intro.slice(0, 155);
   // Tests without a Pages asset binding and pre-build fixtures can still exercise the route.

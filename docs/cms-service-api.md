@@ -65,10 +65,14 @@ El enlace de vista previa se resuelve en el mismo origen que lo emitió. Usá
 para dos horas). Si se omite, la duración es de 24 horas. El enlace también
 vence cuando cambia la versión de la entrada. Compartir el enlace
 completo únicamente con el destinatario y excluirlo de registros y analítica.
-La vista compartida carga recursos visuales del mismo sitio. Para mostrar una
-foto externa, alojar una imagen aprobada en `/uploads/` y vincularla con la
-URL externa exacta en `cms/event-preview-media.ts`. La vista omite las fotos
-externas que no tienen una imagen local aprobada.
+La vista compartida carga las imágenes del mismo sitio. Cuando se genera un
+enlace para un evento en un entorno con `CMS_PREVIEW_MEDIA`, la API guarda una
+copia privada de cada imagen externa del borrador. Puede importar JPEG, PNG,
+WebP, GIF y AVIF de direcciones públicas HTTPS, hasta 5 MB por imagen. Si una
+imagen no se puede importar, la API devuelve `422 image_import_failed` con los
+campos afectados. Las copias se reutilizan al emitir otro enlace para la
+misma versión. Los enlaces de las imágenes vencen junto con el enlace que las
+mostró. Este proceso no modifica el borrador ni la publicación.
 
 ## Ejemplo (solo backend)
 

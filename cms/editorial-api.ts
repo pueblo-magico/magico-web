@@ -3,7 +3,8 @@ import { CmsError } from './content.ts';
 import { eventLayoutContract } from './event-layout-schema.ts';
 import { eventDocument } from './event-document.ts';
 import { page } from './html.ts';
-import { adminAction, draftPreviewLink, json, loadEntry, type Actor, type Db, type Env } from './store.ts';
+import { preparePreviewMedia } from './preview-media.ts';
+import { adminAction, draftPreviewDuration, draftPreviewLink, json, loadEntry, type Actor, type Db, type Env } from './store.ts';
 
 export async function editorialAction(
   action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, requestUrl: string,
@@ -16,10 +17,18 @@ export async function editorialAction(
     if ((action === 'preview-link' || input.version !== undefined) && input.version !== entry.version) {
       throw new CmsError(409, 'El borrador cambió. Volvé a abrirlo para ver la versión actual.', 'version_conflict');
     }
-    if (action === 'preview-link') {
-      return json(await draftPreviewLink(env, entry, new URL(requestUrl).origin, input.ttlSeconds));
-    }
     const content = JSON.parse(entry.draft);
+    if (action === 'preview-link') {
+      const ttl = draftPreviewDuration(input.ttlSeconds);
+      const origin = new URL(requestUrl).origin;
+      if (content.kind === 'event' && env.CMS_PREVIEW_MEDIA) {
+        await preparePreviewMedia(env.CMS_PREVIEW_MEDIA, entry, content, origin);
+        if ((await loadEntry(db, entry.id))?.version !== entry.version) {
+          throw new CmsError(409, 'El borrador cambió. Volvé a abrirlo para ver la versión actual.', 'version_conflict');
+        }
+      }
+      return json(await draftPreviewLink(env, entry, origin, ttl));
+    }
     const preview = entry.kind === 'event' ? await eventDocument(content, env, requestUrl, true) : page(content);
     return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !!env.ASSETS });
   }

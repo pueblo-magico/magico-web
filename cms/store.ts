@@ -1,5 +1,6 @@
 import { optionTotals } from './proposal-layout.ts';
 import { CmsError, cordobaDay, eventDateLabel, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
+import type { PreviewMediaBucket } from './preview-media.ts';
 
 type Statement = {
   bind(...args: (string | number | null)[]): Statement;
@@ -8,7 +9,7 @@ type Statement = {
   run(): Promise<{ meta: { changes?: number } }>;
 };
 export type Db = { prepare(sql: string): Statement };
-export type Env = { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string;
+export type Env = { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
 
@@ -159,15 +160,20 @@ export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
 const DRAFT_PREVIEW_SECONDS = 24 * 60 * 60;
 const DRAFT_PREVIEW_LAST_EXPIRY = 9_999_999_999;
 const draftPreviewMessage = (origin: string, claims: string) => encoder.encode('pm-cms:draft-preview:v1:' + origin + ':' + claims);
+const previewImageMessage = (origin: string, claims: string) => encoder.encode('pm-cms:draft-preview-image:v1:' + origin + ':' + claims);
 
-export async function draftPreviewLink(env: Env, entry: Entry, origin: string, ttlSeconds: unknown = DRAFT_PREVIEW_SECONDS) {
+export function draftPreviewDuration(ttlSeconds: unknown = DRAFT_PREVIEW_SECONDS) {
   const now = Math.floor(Date.now() / 1000);
   if (typeof ttlSeconds !== 'number' || !Number.isSafeInteger(ttlSeconds) ||
       ttlSeconds < 1 || ttlSeconds > DRAFT_PREVIEW_LAST_EXPIRY - now) {
     const message = 'Ingresá una duración válida en segundos enteros positivos.';
     throw new CmsError(400, message, 'invalid_input', { ttlSeconds: message });
   }
-  const expires = now + ttlSeconds;
+  return ttlSeconds;
+}
+
+export async function draftPreviewLink(env: Env, entry: Entry, origin: string, ttlSeconds: number) {
+  const expires = Math.floor(Date.now() / 1000) + draftPreviewDuration(ttlSeconds);
   const claims = [entry.id, entry.version, expires].join('.');
   const signature = hex(await crypto.subtle.sign('HMAC', await hmacKey(env), draftPreviewMessage(origin, claims)));
   return { link: '/vista-previa#' + claims + '.' + signature, expiresAt: new Date(expires * 1000).toISOString() };
@@ -183,7 +189,29 @@ export async function readDraftPreview(env: Env, db: Db, origin: string, token: 
   const claims = fields.slice(0, 3).join('.');
   if (!(await crypto.subtle.verify('HMAC', await hmacKey(env), bytes(signature), draftPreviewMessage(origin, claims)))) return null;
   const entry = await loadEntry(db, id);
-  return entry && String(entry.version) === version ? entry : null;
+  return entry && String(entry.version) === version ? { entry, expires: Number(expiry) } : null;
+}
+
+export async function previewImageSigner(env: Env, entry: Entry, origin: string, expires: number) {
+  const key = await hmacKey(env);
+  return async (digest: string) => {
+    const claims = [entry.id, entry.version, expires, digest].join('.');
+    const signature = hex(await crypto.subtle.sign('HMAC', key, previewImageMessage(origin, claims)));
+    return '/vista-previa/media/' + claims + '.' + signature;
+  };
+}
+
+export async function readPreviewImage(env: Env, db: Db, origin: string, ticket: string) {
+  if (ticket.length > 195) return null;
+  const fields = ticket.split('.');
+  const [id, version, expiry, digest, signature] = fields;
+  if (fields.length !== 5 || !ID.test(id) || !/^[1-9]\d{0,15}$/.test(version) ||
+      !/^\d{10}$/.test(expiry) || !TOKEN.test(digest) || !TOKEN.test(signature)) return null;
+  if (Number(expiry) <= Math.floor(Date.now() / 1000)) return null;
+  const claims = fields.slice(0, 4).join('.');
+  if (!(await crypto.subtle.verify('HMAC', await hmacKey(env), bytes(signature), previewImageMessage(origin, claims)))) return null;
+  const entry = await loadEntry(db, id);
+  return entry && String(entry.version) === version ? { entry, digest } : null;
 }
 
 const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at';

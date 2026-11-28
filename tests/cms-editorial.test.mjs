@@ -11,6 +11,7 @@ import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as editor from '../functions/admin/contenido.ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
+import * as previewImage from '../functions/vista-previa/media/[ticket].ts';
 
 const origin = 'https://site.test';
 const liveEvent = {
@@ -219,6 +220,83 @@ test('service API rejects browser origins, cookies, personal keys, unknown keys,
   assert.equal((await allowed.json()).actor, 'API: Staff Panel');
   f.sqlite.prepare('UPDATE cms_keys SET revoked_at=? WHERE digest=?').run(Date.now(), digest);
   assert.equal((await serviceCall(f.env, 'list', {}, { Authorization })).status, 401);
+});
+
+test('preview links snapshot public event images in private storage and bind each copy to the link lifetime', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, input) => serviceCall(f.env, name, input, { Authorization });
+  const bytes = Uint8Array.of(255, 216, 255, 224, 42);
+  const objects = new Map();
+  f.env.CMS_PREVIEW_MEDIA = {
+    head: async key => objects.get(key),
+    list: async ({ prefix }) => ({ objects: [...objects.keys()].filter(key => key.startsWith(prefix)).map(key => ({ key })) }),
+    put: async (key, body, options) => {
+      assert.equal(options.onlyIf.etagDoesNotMatch, '*');
+      if (!objects.has(key)) objects.set(key, { bytes: body, httpMetadata: options.httpMetadata });
+    },
+    get: async key => {
+      const object = objects.get(key);
+      return object ? { body: new Response(object.bytes).body, httpMetadata: object.httpMetadata } : null;
+    },
+  };
+  const outbound = [];
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    assert.equal(new Headers(options.headers).has('Authorization'), false);
+    if (url.hostname === 'cloudflare-dns.com') {
+      const host = url.searchParams.get('name');
+      const Answer = url.searchParams.get('type') === 'AAAA' ? [] : [
+        { type: 1, data: host === 'private-origin.example.com' ? '10.0.0.1' : '93.184.215.14' },
+      ];
+      return Response.json({ Status: 0, Answer });
+    }
+    assert.equal(options.redirect, 'manual');
+    outbound.push(url.hostname);
+    if (url.hostname === 'photos.example.com') return Response.redirect('https://cdn.example.com/photo');
+    if (url.hostname === 'cdn.example.com') return new Response(bytes);
+    if (url.hostname === 'redirect.example.com') return Response.redirect('https://private-origin.example.com/photo');
+    throw new Error('The importer reached an unexpected destination.');
+  });
+
+  const photo = 'https://photos.example.com/photo';
+  const draft = { ...liveEvent, image: photo, sections: [{ ...liveEvent.sections[0], image: photo }] };
+  const entry = await (await invoke('create', { kind: 'event', slug: 'foto-privada', draft })).json();
+  const issue = () => invoke('preview-link', { ...action(entry), ttlSeconds: 7200 });
+  const issued = await issue();
+  assert.equal(issued.status, 200);
+  assert.equal((await issue()).status, 200);
+  assert.equal(objects.size, 1);
+  assert.deepEqual(outbound, ['photos.example.com', 'cdn.example.com']);
+  const token = new URL((await issued.json()).link, origin).hash.slice(1);
+  const shared = await sharedPreview.onRequestPost(context(f.env, '/vista-previa', {}, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+  }));
+  assert.equal(shared.status, 200);
+  const markup = await shared.text();
+  assert.doesNotMatch(markup, /photos\.example\.com/);
+  const path = markup.match(/src="(\/vista-previa\/media\/[^"]+)"/)?.[1];
+  assert.ok(path);
+  assert.ok(!path.includes(token));
+  const ticket = path.split('/').at(-1);
+  const image = await previewImage.onRequestGet(context(f.env, path, { ticket }));
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get('Content-Type'), 'image/jpeg');
+  assert.match(image.headers.get('Cache-Control'), /private, no-store/);
+  assert.deepEqual(new Uint8Array(await image.arrayBuffer()), bytes);
+  assert.equal((await previewImage.onRequestGet(context(f.env, path, { ticket: token }))).status, 404);
+  assert.equal((await previewImage.onRequestGet({ ...context(f.env, path, { ticket }),
+    request: new Request('https://other.test' + path) })).status, 404);
+
+  const bad = await (await invoke('create', { kind: 'event', slug: 'foto-restringida',
+    draft: { ...liveEvent, image: 'https://redirect.example.com/photo' } })).json();
+  const rejected = await invoke('preview-link', action(bad));
+  assert.equal(rejected.status, 422);
+  assert.equal((await rejected.json()).code, 'image_import_failed');
+  assert.deepEqual(outbound, ['photos.example.com', 'cdn.example.com', 'redirect.example.com']);
+  t.mock.timers.tick(7_200_000);
+  assert.equal((await previewImage.onRequestGet(context(f.env, path, { ticket }))).status, 404);
 });
 
 test('service API exposes the editorial lifecycle, retry lookup, and audit actor', async () => {
