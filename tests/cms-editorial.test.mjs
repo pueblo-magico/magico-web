@@ -151,6 +151,24 @@ test('issuer registers only the hash of a distinct service key and marks the aud
   assert.equal(lines[2].includes(key), false);
 });
 
+test('service API returns machine-readable field paths for validation and collisions', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const payload = { kind: 'event', slug: 'fields-test', draft: { ...liveEvent, location: '', ctaUrl: 'http://example.test' } };
+  const invalid = await serviceCall(f.env, 'validate', payload, { Authorization });
+  assert.equal(invalid.status, 400);
+  const body = await invalid.json();
+  assert.equal(body.code, 'invalid_input');
+  assert.match(body.fields.ctaUrl, /HTTPS/);
+  assert.match(body.fields.location, /dónde/);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_entries').get().n, 0);
+  const fixed = { ...payload, draft: liveEvent };
+  assert.equal((await serviceCall(f.env, 'create', fixed, { Authorization })).status, 201);
+  const collision = await (await serviceCall(f.env, 'create', fixed, { Authorization })).json();
+  assert.equal(collision.code, 'slug_in_use');
+  assert.match(collision.fields.slug, /en uso/);
+});
+
 test('no binding leaves existing site usable and CMS writes disabled', async () => {
   const response = editor.onRequestGet(context({}, '/admin/contenido'));
   assert.equal(response.status, 503);
@@ -305,7 +323,8 @@ test('invalid content cannot publish; no raw HTML, mixed currencies or unsafe UR
   assert.throws(() => normalize('event', { ...liveEvent, ctaUrl: 'javascript:alert(1)' }), /HTTPS/);
   assert.throws(() => normalize('proposal', { ...liveProposal, image: 'https://example.test/foo.jpg' }), /uploads/);
   assert.throws(() => normalize('proposal', { ...liveProposal, currency: 'BTC' }), /ARS o USD/);
-  assert.throws(() => publishable(normalize('proposal', liveProposal), '2099-02-01'), /vigencia/);
+  assert.throws(() => publishable(normalize('proposal', liveProposal), '2099-02-01'),
+    error => /vigencia/.test(error.fields?.validThrough ?? ''));
   assert.equal(totalMinor(normalize('proposal', liveProposal)), 615150);
   const f = fixture();
   const { Cookie } = await team(f);
@@ -315,6 +334,37 @@ test('invalid content cannot publish; no raw HTML, mixed currencies or unsafe UR
   assert.equal((await call(f.env, 'publish', action(draft), { Cookie })).status, 200);
   const rendered = await event.onRequestGet(context(f.env, '/eventos/escape', { slug: 'escape' }));
   assert.match(await rendered.text(), /&lt;p&gt;texto&lt;\/p&gt;/);
+});
+
+test('validation reports all fields by name and row without changing editorial data', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const check = (input) => call(f.env, 'validate', input, { Cookie });
+  const eventResponse = await check({ kind: 'event', slug: 'camino', draft: {
+    title: '', intro: 'Introducción', start: '2099-02-10', end: '2099-02-09',
+    ctaUrl: 'http://example.test/form', sections: [{ title: 'Programa', image: '/uploads/mapa.webp' }, {}],
+  } });
+  assert.equal(eventResponse.status, 400);
+  const { fields: eventFields } = await eventResponse.json();
+  assert.deepEqual(Object.keys(eventFields).sort(),
+    ['ctaLabel', 'ctaUrl', 'end', 'image', 'location', 'sections.0.alt', 'sections.1.text', 'sections.1.title', 'title']);
+  assert.match(eventFields.ctaUrl, /HTTPS/);
+  const proposal = await check({ kind: 'proposal', slug: 'presupuesto', draft: {
+    ...liveProposal, validThrough: '2001-01-01',
+    lines: [{ label: 'Estadía', quantity: 0, amountMinor: null }, { label: '', quantity: 1, amountMinor: 0 }],
+  } });
+  assert.equal(proposal.status, 400);
+  const { fields: proposalFields } = await proposal.json();
+  assert.deepEqual(Object.keys(proposalFields).sort(),
+    ['lines.0.amountMinor', 'lines.0.quantity', 'lines.1.label', 'validThrough']);
+  assert.equal((await check({ kind: 'event', slug: 'URL Inválida', draft: liveEvent })).status, 400);
+  const collision = { kind: 'event', slug: 'camino', draft: liveEvent };
+  assert.equal((await check(collision)).status, 200);
+  assert.equal(f.sqlite.prepare('SELECT count(*) AS count FROM cms_entries').get().count, 0);
+  assert.equal((await call(f.env, 'create', collision, { Cookie })).status, 201);
+  const duplicate = await call(f.env, 'create', collision, { Cookie });
+  assert.equal(duplicate.status, 409);
+  assert.match((await duplicate.json()).fields.slug, /ya está en uso/);
 });
 
 test('login rate-limit uses an atomic counter and rejects additional attempts', async () => {

@@ -39,6 +39,7 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 | create | {kind, slug, draft, publish?} | 201, nueva entrada; borrador por defecto |
 | save | {id, version, draft, slug?} | Guarda solo el borrador |
 | preview | {id} | {markup}, HTML del borrador guardado |
+| validate | {kind, slug, draft} | Comprueba requisitos de publicación sin guardar nada |
 | publish | {id, version, draft?, slug?} | Publica el borrador, o valida y guarda/publica el formulario nuevo en un paso |
 | unpublish | {id, version} | Retira la publicación; conserva el borrador |
 | rotate-link | {id, version} | Solo presupuesto publicado; revoca el enlace anterior |
@@ -72,7 +73,9 @@ Ante un timeout de create, recuperar con lookup usando el mismo kind y slug
 antes de decidir si se reintenta. Un identificador duplicado responde 409
 slug_in_use; una versión anterior responde 409 version_conflict. Ante un timeout
 de save, publish, unpublish o rotate-link, reabrir la entrada y consultar el
-historial; no repetir a ciegas. Una clave ausente o revocada devuelve 401.
+historial; no repetir a ciegas. Una clave ausente o revocada devuelve 401. Los errores de campos incluyen
+`fields`, un objeto que mapea identificadores estables (por ejemplo `ctaUrl`,
+`sections.0.alt`, `lines.1.amountMinor` o `slug`) a mensajes en español.
 
 La API estará disponible una vez desplegada esta rama. Verificar primero el
 arreglo de guardado/publicación del piloto y usar datos ficticios en la primera

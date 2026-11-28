@@ -4,7 +4,7 @@ import { body, entryDetails, hash, json, loadEntryBySlug, ready, type Actor, typ
 
 const SERVICE_AUTH = /^Bearer (pmcms_api_[a-f0-9]{64})$/i;
 const ACTIONS = new Set(['list', 'open', 'lookup', 'create', 'save', 'preview', 'publish',
-  'unpublish', 'rotate-link', 'activity', 'suggest-copy-slug']);
+  'unpublish', 'rotate-link', 'activity', 'suggest-copy-slug', 'validate']);
 
 function unauthorized() {
   return json({ code: 'unauthorized', error: 'Se requiere una clave de servicio CMS válida.' }, 401,
@@ -43,7 +43,7 @@ export async function onRequest({ request, env, params }: CmsContext) {
     if (error instanceof CmsError) {
       const code = error.code ?? ({ 400: 'invalid_input', 404: 'entry_not_found', 409: 'conflict',
         413: 'body_too_large', 415: 'unsupported_content_type', 503: 'unavailable' } as Record<number, string>)[error.status] ?? 'request_failed';
-      return json({ code, error: error.message }, error.status);
+      return json({ code, error: error.message, ...(error.fields ? { fields: error.fields } : {}) }, error.status);
     }
     console.error('CMS service request failed');
     return json({ code: 'unavailable', error: 'La API editorial no está disponible en este momento.' }, 503);
