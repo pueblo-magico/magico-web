@@ -16,7 +16,10 @@ se puede reabrir, duplicar, corregir o retirar.
   en Córdoba. Quien tenga el enlace completo puede abrirlo: no es autenticación de
   cliente. No usar para DNI, datos de pago ni otra información sensible.
 - Los cambios guardados en borrador no alteran la versión publicada. La acción
-  Publicar reemplaza esa versión. Historial de acciones por clave personal.
+  Publicar valida el formulario antes de guardar y publica los cambios juntos.
+  El identificador puede editarse hasta la primera publicación y luego queda fijo,
+  incluso si retirás y volvés a publicar la página. Al duplicar una página el editor
+  sugiere un identificador que no esté en uso. Historial de acciones por clave personal.
 - Las imágenes se ingresan como URL: los eventos admiten HTTPS; los presupuestos
   solo imágenes del sitio ya disponibles en /uploads/. No hay biblioteca de subida ni
   editor HTML. El contenido es español en v1. Los formularios/inscripciones son

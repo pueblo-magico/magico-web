@@ -30,7 +30,12 @@ function fixture() {
       bind: (...next) => statement(...next),
       first: async () => s.get(...args) ?? null,
       all: async () => ({ results: s.all(...args) }),
-      run: async () => ({ meta: s.run(...args) }),
+      run: async () => {
+        const count = () => sqlite.prepare('SELECT total_changes() AS n').get().n;
+        const before = count();
+        s.run(...args);
+        return { meta: { changes: count() - before } };
+      },
     });
     return statement();
   }};
@@ -136,6 +141,71 @@ test('proposal access is private, expires, and rejects replaced and withdrawn li
   assert.equal((await send('unpublish', action(next))).status, 200);
   assert.equal((await view(nextToken)).status, 404);
   assert.deepEqual(await (await call(f.env, 'calendar')).json(), { cards: [] });
+});
+
+test('D1 audit changes are not conflicts; duplicate suggestions and draft URLs are safe', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const send = (a, p) => call(f.env, a, p, { Cookie });
+  const create = slug => send('create', { kind: 'event', slug, draft: liveEvent });
+  const start = await create('original');
+  assert.equal(start.status, 201);
+  const original = await start.json();
+  assert.equal(original.slugLocked, false);
+  assert.equal((await create('original')).status, 409);
+  const first = await (await send('suggest-copy-slug', { kind: 'event', slug: 'original' })).json();
+  assert.equal(first.slug, 'original-copia');
+  const copy = await (await create(first.slug)).json();
+  const second = await (await send('suggest-copy-slug', { kind: 'event', slug: 'original' })).json();
+  assert.equal(second.slug, 'original-copia-2');
+  const collision = await send('save', { ...action(copy), slug: 'original', draft: liveEvent });
+  assert.equal(collision.status, 409);
+  assert.match((await collision.json()).error, /ya está en uso/);
+  const renamed = await (await send('save', { ...action(copy), slug: 'nueva-url', draft: liveEvent })).json();
+  assert.equal(renamed.slug, 'nueva-url');
+  const stale = await send('save', { ...action(copy), slug: 'otra-url', draft: liveEvent });
+  assert.equal(stale.status, 409);
+  assert.match((await stale.json()).error, /Otra persona cambió/);
+  const published = await (await send('publish', action(renamed))).json();
+  assert.equal(published.slugLocked, true);
+  const withdrawn = await (await send('unpublish', action(published))).json();
+  assert.equal(withdrawn.slugLocked, true);
+  const reopened = await (await send('open', { id: copy.id })).json();
+  assert.equal(reopened.slugLocked, true);
+  assert.equal((await send('save', { ...action(reopened), slug: 'no-romper-enlace', draft: liveEvent })).status, 400);
+});
+
+test('publishing validates the current form before writing new or existing entries', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const send = (a, p) => call(f.env, a, p, { Cookie });
+  const invalid = { ...liveEvent, location: '' };
+  const newEvent = await send('create', { kind: 'event', slug: 'checked', draft: invalid, publish: true });
+  assert.equal(newEvent.status, 400);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_entries').get().n, 0);
+  const created = await (await send('create', { kind: 'event', slug: 'checked', draft: liveEvent })).json();
+  assert.equal((await send('publish', { ...action(created), slug: 'renamed', draft: invalid })).status, 400);
+  const untouched = await (await send('open', { id: created.id })).json();
+  assert.equal(untouched.version, created.version);
+  assert.equal(untouched.slug, 'checked');
+  assert.equal(untouched.isPublished, false);
+  const published = await (await send('publish', { ...action(created), slug: 'renamed', draft: liveEvent })).json();
+  assert.equal(published.link, '/eventos/renamed');
+  const direct = await (await send('create', { kind: 'event', slug: 'directo', draft: liveEvent, publish: true })).json();
+  assert.equal(direct.link, '/eventos/directo');
+  assert.equal(direct.slugLocked, true);
+});
+
+test('two simultaneous saves of the same version produce one real conflict', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const send = (a, p) => call(f.env, a, p, { Cookie });
+  const entry = await (await send('create', { kind: 'event', slug: 'simultaneo', draft: liveEvent })).json();
+  const saves = await Promise.all(['Uno', 'Dos'].map(title =>
+    send('save', { ...action(entry), draft: { ...liveEvent, title } })));
+  assert.deepEqual(saves.map(r => r.status).sort(), [200, 409]);
+  const opened = await (await send('open', { id: entry.id })).json();
+  assert.equal(opened.version, entry.version + 1);
 });
 
 test('invalid content cannot publish; no raw HTML, mixed currencies or unsafe URLs', async () => {

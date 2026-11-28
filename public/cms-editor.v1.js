@@ -132,7 +132,8 @@ function showEditor(entry) {
   } },
     el('fieldset', { className: 'panel' }, el('legend', {}, 'Contenido principal'),
       inputField('title', 'Título', data.title, { maxlength: '110' }),
-      inputField('slug', 'Identificador interno / URL (no cambia después de crear)', entry.slug, { maxlength: '64', readOnly: !!entry.id }),
+      inputField('slug', 'Identificador de la página', entry.slug, { maxlength: '64', readOnly: !!entry.slugLocked }),
+      el('p', { className: 'facts' }, event ? 'Podés cambiar la URL hasta la primera publicación.' : 'Podés cambiar el identificador hasta la primera publicación.'),
       inputField('intro', 'Introducción', data.intro, { long: true, maxlength: '1800' }),
       el('div', { className: 'grid' },
         inputField('image', event ? 'Portada (URL HTTPS o /uploads/...)' : 'Portada (una imagen existente de /uploads/...)', data.image, { maxlength: '500' }),
@@ -164,6 +165,7 @@ function showEditor(entry) {
   const history = el('div');
   const slug = form.elements.namedItem('slug');
   const title = form.elements.namedItem('title');
+  if (entry.slug) slug.dataset.custom = '1';
   title.addEventListener('input', () => { if (!slug.readOnly && !slug.dataset.custom) slug.value = slugify(title.value); });
   slug.addEventListener('input', () => { slug.dataset.custom = '1'; });
 
@@ -183,24 +185,57 @@ function showEditor(entry) {
     return { ...base, lines, client: v('client'), dates: v('dates'), guests: v('guests'),
       currency: v('currency'), validThrough: v('validThrough'), includes: v('includes'), terms: v('terms') };
   }
-  async function save(message) {
-    const draft = values();
+  async function save(message, publish = false, draft = values()) {
+    const id = slug.value.trim();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
+      slug.focus();
+      throw new Error('Completá el identificador con letras minúsculas, números y guiones.');
+    }
     entry = entry.id
-      ? await api('save', { id: entry.id, version: entry.version, draft })
-      : await api('create', { kind: entry.kind, slug: slug.value.trim(), draft });
-    slug.readOnly = true;
+      ? await api(publish ? 'publish' : 'save', { id: entry.id, version: entry.version, slug: id, draft })
+      : await api('create', { kind: entry.kind, slug: id, draft, publish });
+    slug.value = entry.slug;
+    slug.dataset.custom = '1';
     refresh();
     if (message) note(message);
   }
+  function checkPublish(draft) {
+    const missing = [];
+    if (!draft.title) missing.push('título');
+    if (!draft.intro) missing.push('introducción');
+    if (event) {
+      if (!draft.start) missing.push('fecha de inicio');
+      if (!draft.location) missing.push('lugar');
+      if (!draft.ctaLabel) missing.push('texto del botón');
+      if (!draft.ctaUrl) missing.push('enlace de inscripción');
+      if (draft.showInAgenda && !draft.image) missing.push('portada (para aparecer en la agenda)');
+    } else {
+      if (!draft.client) missing.push('cliente o grupo');
+      if (!draft.validThrough) missing.push('vigencia');
+      if (!draft.lines.length || draft.lines.some(line => !line.label)) missing.push('al menos un ítem y todos los conceptos');
+    }
+    if (missing.length) throw new Error('Para publicar, completá: ' + missing.join(', ') + '.');
+    if (event && !/^https:\/\//i.test(draft.ctaUrl)) throw new Error('El enlace de inscripción debe empezar con https://.');
+    if (event && draft.end && draft.end < draft.start) throw new Error('La fecha de fin no puede ser anterior al inicio.');
+    if ((draft.image && !draft.alt) || draft.sections.some(s => s.image && !s.alt)) {
+      throw new Error('Para publicar, agregá una descripción a cada imagen.');
+    }
+    if (draft.sections.some(s => !s.title || (!s.text && !s.image))) {
+      throw new Error('Cada sección necesita un título y un texto o imagen.');
+    }
+  }
   function refresh() {
+    slug.readOnly = !!entry.slugLocked;
     status.textContent = !entry.isPublished ? 'Borrador' : entry.hasUnpublishedChanges ? 'Publicado · cambios en borrador' : 'Publicado';
     links.replaceChildren();
     if (!entry.id) return;
-    links.append(button('Duplicar como borrador', () => {
-      const copy = { kind: entry.kind, slug: slugify(entry.slug.slice(0, 57) + '-copia'), draft: values() };
+    links.append(button('Duplicar como borrador', () => void work(async () => {
+      const draft = values();
+      const { slug } = await api('suggest-copy-slug', { kind: entry.kind, slug: entry.slug });
+      const copy = { kind: entry.kind, slug, draft };
       showEditor(copy);
       note('Copia nueva. Guardá el borrador para crear la página.');
-    }));
+    })));
     links.append(button('Ver historial', () => void work(async () => {
       const { items } = await api('activity', { id: entry.id });
       history.replaceChildren(el('h3', {}, 'Historial'),
@@ -244,10 +279,11 @@ function showEditor(entry) {
         previewBox.scrollIntoView({ behavior: 'smooth' });
       })),
       button('Publicar', () => void work(async () => {
-        if (!form.reportValidity() || !confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
-        await save();
-        entry = await api('publish', { id: entry.id, version: entry.version });
-        refresh(); note('Página publicada.');
+        if (!form.reportValidity()) return;
+        const draft = values();
+        checkPublish(draft);
+        if (!confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
+        await save('Página publicada.', true, draft);
       }), 'primary')),
     links, previewBox, history);
   refresh();
