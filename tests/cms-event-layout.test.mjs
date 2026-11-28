@@ -67,6 +67,15 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   assert.doesNotMatch(html, /<img src=x/);
   const preview = await eventDocument(event, env, origin + '/api/v1/cms/preview', true);
   assert.match(await preview.text(), /noindex,nofollow/);
+  const shared = await eventDocument(event, env, origin + '/vista-previa', 'shared');
+  const sharedHtml = await shared.text();
+  assert.match(sharedHtml, /<h1[^>]*>Colibrí/);
+  assert.match(sharedHtml, /Valor sugerido/);
+  assert.match(sharedHtml, /<li>Comidas incluidas<\/li>/);
+  assert.match(sharedHtml, /<details><summary>/);
+  assert.match(sharedHtml, /lucide-backpack/);
+  assert.match(sharedHtml, /rel="stylesheet"[^>]*href="\/assets\//);
+  assert.doesNotMatch(sharedHtml, /<script\b|rel="modulepreload"|fonts\.googleapis\.com/);
   const { chromium } = await import('playwright');
   const browser = await chromium.launch({ ...(process.env.CMS_CHROME ? { executablePath: process.env.CMS_CHROME } : {}) });
   try {

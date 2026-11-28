@@ -156,6 +156,29 @@ export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
   return crypto.subtle.verify('HMAC', await hmacKey(env), bytes(token), shareMessage(entry));
 }
 
+const DRAFT_PREVIEW_SECONDS = 24 * 60 * 60;
+const draftPreviewMessage = (origin: string, claims: string) => encoder.encode('pm-cms:draft-preview:v1:' + origin + ':' + claims);
+
+export async function draftPreviewLink(env: Env, entry: Entry, origin: string) {
+  const expires = Math.floor(Date.now() / 1000) + DRAFT_PREVIEW_SECONDS;
+  const claims = [entry.id, entry.version, expires].join('.');
+  const signature = hex(await crypto.subtle.sign('HMAC', await hmacKey(env), draftPreviewMessage(origin, claims)));
+  return { link: '/vista-previa#' + claims + '.' + signature, expiresAt: new Date(expires * 1000).toISOString() };
+}
+
+export async function readDraftPreview(env: Env, db: Db, origin: string, token: unknown) {
+  if (typeof token !== 'string' || token.length > 140) return null;
+  const fields = token.split('.');
+  const [id, version, expiry, signature] = fields;
+  if (fields.length !== 4 || !ID.test(id) || !/^[1-9]\d{0,15}$/.test(version) ||
+      !/^\d{10}$/.test(expiry) || !TOKEN.test(signature)) return null;
+  if (Number(expiry) <= Math.floor(Date.now() / 1000)) return null;
+  const claims = fields.slice(0, 3).join('.');
+  if (!(await crypto.subtle.verify('HMAC', await hmacKey(env), bytes(signature), draftPreviewMessage(origin, claims)))) return null;
+  const entry = await loadEntry(db, id);
+  return entry && String(entry.version) === version ? entry : null;
+}
+
 const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at';
 const CONFLICT = 'Otra persona cambió esta página. Reabrila para ver la última versión.';
 const SLUG_USED = 'Ese identificador ya está en uso. Elegí otro para guardar esta página.';

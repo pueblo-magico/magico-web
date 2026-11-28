@@ -7,6 +7,7 @@ import * as editor from '../functions/admin/contenido.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
+import * as sharedPreview from '../functions/vista-previa.ts';
 import { hash } from '../cms/store.ts';
 
 const key = 'pmcms_' + 'aa'.repeat(32);
@@ -39,9 +40,10 @@ async function serve() {
       let response;
       if (url.pathname === '/admin/contenido') response = editor.onRequestGet({ request, env, params: {} });
       if (url.pathname.startsWith('/api/v1/cms/')) response = await (get ? api.onRequestGet : api.onRequestPost)({ request, env, params: { action: parts[4] } });
+      if (url.pathname === '/vista-previa') response = get ? sharedPreview.onRequestGet() : await sharedPreview.onRequestPost({ request, env, params: {} });
       if (url.pathname.startsWith('/eventos/')) response = await event.onRequestGet({ request, env, params: { slug: parts[2] } });
       if (url.pathname.startsWith('/presupuestos/cms/')) response = await (get ? proposal.onRequestGet : proposal.onRequestPost)({ request, env, params: { id: parts[3] } });
-      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content)\.v1\.(?:css|js)$/.test(url.pathname)) {
+      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview)\.v1\.(?:css|js)$/.test(url.pathname)) {
         const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
         response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
       }
@@ -148,6 +150,45 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   assert.equal(await page.getByLabel('Color de acento').inputValue(), 'terracotta');
   assert.equal(await page.getByLabel('Color del botón').inputValue(), 'forest');
   assert.equal(await page.getByLabel('Texto del punto').inputValue(), 'Comidas incluidas');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.getByRole('button', { name: 'Copiar enlace temporal' }).click();
+  const shareUrl = new URL(await page.getByRole('textbox', { name: 'Enlace temporal para copiar' }).inputValue());
+  assert.equal(shareUrl.pathname, '/vista-previa');
+  assert.equal(shareUrl.search, '');
+  assert.ok(shareUrl.hash);
+  const recipientContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const redemptionHeaders = [];
+  await recipientContext.route(origin + '/**', async route => {
+    if (new URL(route.request().url()).pathname === '/vista-previa') {
+      assert.equal(new URL(route.request().url()).hash, '');
+      if (route.request().method() === 'POST') redemptionHeaders.push(await route.request().allHeaders());
+    }
+    await handler(route);
+  });
+  const recipient = await recipientContext.newPage();
+  await recipient.goto(shareUrl.href);
+  const view = recipient.frameLocator('iframe[title="Vista previa privada del borrador"]');
+  await view.getByRole('heading', { name: 'Trekking ficticio' }).waitFor();
+  await view.getByRole('img', { name: 'El refugio' }).evaluate(img => img.decode());
+  assert.equal(redemptionHeaders.length, 1);
+  assert.equal(redemptionHeaders[0].cookie, undefined);
+  assert.equal(await draftVersion(), savedVersion, 'sharing and opening the preview do not save');
+  const foreignRequests = [];
+  recipient.on('request', request => {
+    if (new URL(request.url()).origin !== origin) foreignRequests.push(request.url());
+  });
+  await recipientContext.route('https://outside.test/**', route => route.abort());
+  const externalCover = 'https://outside.test/cover.webp';
+  await page.getByLabel('Portada (URL').fill(externalCover);
+  await page.getByRole('button', { name: 'Vista previa' }).click();
+  await page.frameLocator('iframe').locator('img[src="' + externalCover + '"]').waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Copiar enlace temporal' }).click();
+  const externalCoverPreview = await page.getByRole('textbox', { name: 'Enlace temporal para copiar' }).inputValue();
+  await recipient.goto(externalCoverPreview);
+  await view.getByRole('heading', { name: 'Trekking ficticio' }).waitFor();
+  assert.equal(await view.locator('img[src="' + externalCover + '"]').count(), 0);
+  assert.deepEqual(foreignRequests, [], 'shared preview made no third-party requests');
+  await recipientContext.close();
   await page.getByLabel('Lugar', { exact: true }).fill('Ubicación sin guardar');
   await page.getByRole('link', { name: 'Ver historial' }).click();
   await page.getByRole('heading', { name: 'Historial' }).waitFor();
@@ -161,6 +202,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByRole('link', { name: 'Cerrar historial' }).click();
   assert.equal(new URL(page.url()).searchParams.get('vista'), null);
   await page.getByLabel('Lugar', { exact: true }).fill('Los Gigantes');
+  await page.getByLabel('Portada (URL').fill('/uploads/refu.webp');
   assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 404);
   await page.getByLabel('Identificador de la página').fill('trekking-ficticio-renombrado');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();

@@ -3,7 +3,7 @@ import { editorialAction } from '../../../../../cms/editorial-api.ts';
 import { body, entryDetails, hash, json, loadEntryBySlug, ready, type Actor, type CmsContext } from '../../../../../cms/store.ts';
 
 const SERVICE_AUTH = /^Bearer (pmcms_api_[a-f0-9]{64})$/i;
-const ACTIONS = new Set(['list', 'open', 'lookup', 'create', 'save', 'preview', 'publish',
+const ACTIONS = new Set(['list', 'open', 'lookup', 'create', 'save', 'preview', 'preview-link', 'publish',
   'unpublish', 'rotate-link', 'activity', 'suggest-copy-slug', 'validate', 'proposal-schema', 'event-layout-schema']);
 
 function unauthorized() {

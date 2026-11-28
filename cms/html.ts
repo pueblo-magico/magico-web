@@ -5,9 +5,11 @@ import { privateHeaders } from './store.ts';
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escape = (s: string) => s.replace(/[&<>"']/g, c => entities[c]);
 
-type Options = { script?: 'editor' | 'proposal'; canonical?: string; description?: string; shareImage?: string };
+export const draftPreviewPolicy = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'";
+type Options = { script?: 'editor' | 'proposal' | 'draft-preview'; canonical?: string; description?: string; shareImage?: string };
 export function html(title: string, markup: string, options: Options = {}, status = 200) {
   const { script, canonical, description, shareImage } = options;
+  const nonce = script === 'draft-preview' ? crypto.randomUUID() : undefined;
   const tags = canonical ? [
     '<link rel="canonical" href="' + escape(canonical) + '">',
     '<meta name="description" content="' + escape(description || '') + '">',
@@ -23,13 +25,16 @@ export function html(title: string, markup: string, options: Options = {}, statu
     "form-action 'self'; frame-ancestors 'none'";
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Content-Security-Policy', security);
+  headers.set('Content-Security-Policy', nonce
+    ? draftPreviewPolicy + "; script-src 'nonce-" + nonce + "'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"
+    : security);
   headers.set('X-Frame-Options', 'DENY');
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
-    (script ? '<script type="module" src="/cms-' + script + '.v1.js?v=' + (script === 'editor' ? '8' : '5') + '"></script>' : '') +
+    (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
+      '.v1.js?v=' + (script === 'editor' ? '9' : '5') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -87,6 +92,11 @@ export function proposalShell() {
 export function notFound(message = 'Esta página no está disponible.', status = 404) {
   return html('Pueblo Mágico', shellTop + '<main><div class="hero"><h1>' + escape(message) +
     '</h1><a href="/">Volver al inicio</a></div></main>', {}, status);
+}
+export function draftPreviewShell() {
+  return html('Vista previa privada · Pueblo Mágico',
+    '<main id="cms-draft-preview"><p class="notice" role="status">Abriendo la vista previa…</p>' +
+    '<noscript>Activá JavaScript para abrir este enlace.</noscript></main>', { script: 'draft-preview' });
 }
 export function editorShell() {
   return html('Contenido · Pueblo Mágico', shellTop +

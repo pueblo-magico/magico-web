@@ -40,7 +40,8 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 | lookup | {kind, slug} | Lo mismo, por tipo e identificador |
 | create | {kind, slug, draft, publish?} | 201, nueva entrada; borrador por defecto |
 | save | {id, version, draft, slug?} | Guarda solo el borrador |
-| preview | {id} | {markup, interactive}, HTML del borrador guardado |
+| preview | {id, version?} | {markup, interactive}, HTML del borrador guardado |
+| preview-link | {id, version} | {link, expiresAt}, enlace temporal para la versión del borrador |
 | validate | {kind, slug, draft} | Comprueba requisitos de publicación sin guardar nada |
 | publish | {id, version, draft?, slug?} | Publica el borrador, o valida y guarda/publica el formulario nuevo en un paso |
 | unpublish | {id, version} | Retira la publicación; conserva el borrador |
@@ -58,6 +59,11 @@ menores enteras (65000,50 → 6500050); la moneda es ARS o USD. Las fechas ISO d
 evento y de vigencia se interpretan en la zona de Córdoba. Los enlaces
 devueltos son relativos al origen del CMS. Los presupuestos incluyen un fragmento
 que concede acceso: no registrar ese enlace ni compartirlo salvo con el cliente.
+
+El enlace de vista previa se resuelve en el mismo origen que lo emitió. Vence
+en 24 horas o cuando cambia la versión de la entrada. Compartir el enlace
+completo únicamente con el destinatario y excluirlo de registros y analítica.
+La vista compartida carga recursos visuales del mismo sitio.
 
 ## Ejemplo (solo backend)
 

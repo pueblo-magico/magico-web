@@ -55,6 +55,17 @@ function requestRoute() {
   if (pending) routeQueued = true;
   else void work(renderRoute);
 }
+async function copyLink(link, destination, label) {
+  if (navigator.clipboard) {
+    try { await navigator.clipboard.writeText(link); return true; } catch { /* manual fallback */ }
+  }
+  const field = destination.querySelector('input[aria-label="' + label + '"]')
+    || el('input', { readOnly: true, 'aria-label': label });
+  field.value = link;
+  destination.append(field);
+  field.select();
+  return false;
+}
 function note(message = '', error = false) {
   feedback.className = error ? 'notice error' : 'notice';
   feedback.textContent = message;
@@ -384,10 +395,17 @@ function showEditor(entry, contract = null) {
     previewBox.replaceChildren();
     historyBox.replaceChildren();
     if (panel === 'previa') {
-      const { markup, interactive } = await api('preview', { id: entry.id });
+      const previewed = { id: entry.id, version: entry.version };
+      const { markup, interactive } = await api('preview', previewed);
+      const actions = el('div', { className: 'toolbar' }, routeLink('Cerrar vista previa', editUrl(entry.id)),
+        button('Copiar enlace temporal', () => void work(async () => {
+          const { link } = await api('preview-link', previewed);
+          const copied = await copyLink(new URL(link, location.origin).href, actions, 'Enlace temporal para copiar');
+          note((copied ? 'Enlace copiado. ' : 'Copiá el enlace seleccionado. ') + 'Vence en 24 horas o cuando cambia la versión del borrador.');
+        })));
       previewBox.replaceChildren(
         el('h3', {}, 'Vista previa del borrador'),
-        routeLink('Cerrar vista previa', editUrl(entry.id)),
+        actions,
         el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: interactive ? 'allow-scripts allow-same-origin' : '' }),
       );
       previewBox.scrollIntoView({ behavior: 'smooth' });
@@ -417,12 +435,7 @@ function showEditor(entry, contract = null) {
     const link = new URL(entry.link, location.origin).href;
     links.append(el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Abrir enlace'));
     links.append(button('Copiar enlace', () => void work(async () => {
-      if (navigator.clipboard) {
-        try { await navigator.clipboard.writeText(link); note('Enlace copiado.'); return; } catch { /* manual fallback */ }
-      }
-      const field = el('input', { value: link, readOnly: true, 'aria-label': 'Enlace para copiar' });
-      links.append(field);
-      field.select();
+      if (await copyLink(link, links, 'Enlace para copiar')) note('Enlace copiado.');
     })));
     links.append(button('Retirar publicación', () => void work(async () => {
       if (!confirm('¿Querés retirar la página? Su enlace dejará de funcionar.')) return;

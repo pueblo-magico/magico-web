@@ -10,6 +10,7 @@ import * as service from '../functions/api/v1/cms/service/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as editor from '../functions/admin/contenido.ts';
+import * as sharedPreview from '../functions/vista-previa.ts';
 
 const origin = 'https://site.test';
 const liveEvent = {
@@ -116,6 +117,59 @@ test('service API exposes and saves event pricing colors, lists, badges, and FAQ
   assert.deepEqual(opened.draft.sections[0].items[0].features, price.features);
   assert.equal(opened.draft.sections[0].items[0].badge, price.badge);
   assert.equal(opened.draft.sections[1].items[0].icon, 'help');
+});
+
+test('shared draft previews are private, version-bound, and expire after 24 hours', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const { Authorization } = await serviceKey(f);
+  const send = (name, data) => call(f.env, name, data, { Cookie });
+  const redeem = (token, { home = origin, requestOrigin = home } = {}) => sharedPreview.onRequestPost({
+    env: f.env, params: {}, request: new Request(home + '/vista-previa', {
+      method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    }),
+  });
+  const draft = await (await send('create', { kind: 'event', slug: 'sendero', draft: liveEvent })).json();
+  const quote = await (await send('create', { kind: 'proposal', slug: 'retiro', draft: liveProposal })).json();
+
+  assert.equal((await call(f.env, 'preview-link', action(draft))).status, 401);
+  assert.equal((await serviceCall(f.env, 'preview-link', action(draft))).status, 401);
+  assert.equal((await send('preview-link', { id: draft.id, version: draft.version + 1 })).status, 409);
+  const issued = await send('preview-link', action(draft));
+  assert.equal(issued.status, 200);
+  const { link, expiresAt } = await issued.json();
+  assert.equal(new Date(expiresAt).getTime(), Math.floor(Date.now() / 1000) * 1000 + 86_400_000);
+  const url = new URL(link, origin);
+  assert.equal(url.pathname, '/vista-previa');
+  assert.equal(url.search, '');
+  const token = url.hash.slice(1);
+  const shell = sharedPreview.onRequestGet();
+  assert.equal(shell.status, 200);
+  assert.match(shell.headers.get('X-Robots-Tag'), /noindex/);
+  assert.doesNotMatch(await shell.text(), /Caminata de prueba/);
+  assert.equal((await redeem('')).status, 404);
+  assert.equal((await redeem(token.slice(0, -1) + (token.endsWith('0') ? '1' : '0'))).status, 404);
+  assert.equal((await redeem(token, { home: 'https://other.test' })).status, 404);
+  assert.equal((await redeem(token, { requestOrigin: 'https://other.test' })).status, 404);
+  const preview = await redeem(token);
+  assert.equal(preview.status, 200);
+  assert.match(preview.headers.get('Cache-Control'), /private, no-store/);
+  assert.match(preview.headers.get('Content-Security-Policy'), /img-src 'self' data:/);
+  assert.equal(preview.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.match(await preview.text(), /Caminata de prueba/);
+  assert.equal((await event.onRequestGet(context(f.env, '/eventos/sendero', { slug: 'sendero' }))).status, 404);
+
+  const quoteShare = await serviceCall(f.env, 'preview-link', action(quote), { Authorization });
+  assert.equal(quoteShare.status, 200);
+  const quoteToken = new URL((await quoteShare.json()).link, origin).hash.slice(1);
+  assert.match(await (await redeem(quoteToken)).text(), /Cliente privado de prueba/);
+
+  const saved = await send('save', { ...action(draft), draft: { ...liveEvent, title: 'Borrador nuevo' } });
+  assert.equal(saved.status, 200);
+  assert.equal((await redeem(token)).status, 404);
+  t.mock.timers.tick(86_400_000);
+  assert.equal((await redeem(quoteToken)).status, 404);
 });
 
 test('service API rejects browser origins, cookies, personal keys, unknown keys, and revoked keys', async () => {
