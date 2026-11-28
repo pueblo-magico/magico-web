@@ -45,6 +45,8 @@ textarea { resize: vertical; }
 .collection-row { background: var(--paper); border-radius: 8px; padding: .8rem; margin: .5rem 0; }
 .notice:not(:empty) { padding: .7rem; background: var(--paper); border-left: 3px solid var(--forest); }
 .notice.error { border-left-color: #a14211; }
+.field-error { display: block; margin: .2rem 0 .4rem; color: #8d2e16; font-size: .875rem; font-weight: 650; }
+[aria-invalid="true"] { border-color: #a14211; }
 .entries { padding: 0; list-style: none; }
 .entries li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
 .entries small { display: block; color: var(--muted); }

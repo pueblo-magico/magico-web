@@ -26,8 +26,8 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css">' +
-    (script ? '<script type="module" src="/cms-' + script + '.v1.js' + (script === 'editor' ? '?v=2' : '') + '"></script>' : '') +
+    '<link rel="stylesheet" href="/cms-content.v1.css' + (script === 'editor' ? '?v=3' : '') + '">' +
+    (script ? '<script type="module" src="/cms-' + script + '.v1.js' + (script === 'editor' ? '?v=3' : '') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 

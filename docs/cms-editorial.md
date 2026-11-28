@@ -20,6 +20,9 @@ se puede reabrir, duplicar, corregir o retirar.
   El identificador puede editarse hasta la primera publicación y luego queda fijo,
   incluso si retirás y volvés a publicar la página. Al duplicar una página el editor
   sugiere un identificador que no esté en uso. Historial de acciones por clave personal.
+- Si falta un dato o tiene un formato inválido, el editor muestra cómo corregirlo
+  junto al campo o ítem correspondiente y conserva los valores ingresados. La
+  validación previa a publicar no guarda ni publica nada.
 - Las imágenes se ingresan como URL: los eventos admiten HTTPS; los presupuestos
   solo imágenes del sitio ya disponibles en /uploads/. No hay biblioteca de subida ni
   editor HTML. El contenido es español en v1. Los formularios/inscripciones son
