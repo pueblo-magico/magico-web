@@ -16,7 +16,9 @@ export async function editorialAction(
     if ((action === 'preview-link' || input.version !== undefined) && input.version !== entry.version) {
       throw new CmsError(409, 'El borrador cambió. Volvé a abrirlo para ver la versión actual.', 'version_conflict');
     }
-    if (action === 'preview-link') return json(await draftPreviewLink(env, entry, new URL(requestUrl).origin));
+    if (action === 'preview-link') {
+      return json(await draftPreviewLink(env, entry, new URL(requestUrl).origin, input.ttlSeconds));
+    }
     const content = JSON.parse(entry.draft);
     const preview = entry.kind === 'event' ? await eventDocument(content, env, requestUrl, true) : page(content);
     return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !!env.ASSETS });

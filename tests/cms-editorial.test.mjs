@@ -119,7 +119,7 @@ test('service API exposes and saves event pricing colors, lists, badges, and FAQ
   assert.equal(opened.draft.sections[1].items[0].icon, 'help');
 });
 
-test('shared draft previews are private, version-bound, and expire after 24 hours', async t => {
+test('shared draft previews are private, version-bound, and expire at the requested time', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const f = fixture();
   const { Cookie } = await team(f);
@@ -165,10 +165,28 @@ test('shared draft previews are private, version-bound, and expire after 24 hour
   const quoteToken = new URL((await quoteShare.json()).link, origin).hash.slice(1);
   assert.match(await (await redeem(quoteToken)).text(), /Cliente privado de prueba/);
 
+  const shareFor = ttlSeconds => serviceCall(f.env, 'preview-link', { ...action(quote), ttlSeconds }, { Authorization });
+  for (const invalid of [0, -10, 0.5, '60', null, Number.MAX_SAFE_INTEGER]) {
+    const rejected = await shareFor(invalid);
+    assert.equal(rejected.status, 400);
+    assert.ok((await rejected.json()).fields.ttlSeconds);
+  }
+  const seconds = 7_200;
+  const custom = await shareFor(seconds);
+  assert.equal(custom.status, 200);
+  const customLink = await custom.json();
+  const shortToken = new URL(customLink.link, origin).hash.slice(1);
+  assert.equal(Date.parse(customLink.expiresAt), Math.floor(Date.now() / 1000) * 1000 + seconds * 1000);
+  t.mock.timers.tick((seconds - 1) * 1000);
+  assert.equal((await redeem(shortToken)).status, 200);
+  t.mock.timers.tick(1000);
+  assert.equal((await redeem(shortToken)).status, 404);
+  assert.equal((await redeem(quoteToken)).status, 200);
+
   const saved = await send('save', { ...action(draft), draft: { ...liveEvent, title: 'Borrador nuevo' } });
   assert.equal(saved.status, 200);
   assert.equal((await redeem(token)).status, 404);
-  t.mock.timers.tick(86_400_000);
+  t.mock.timers.tick((86_400 - seconds) * 1000);
   assert.equal((await redeem(quoteToken)).status, 404);
 });
 

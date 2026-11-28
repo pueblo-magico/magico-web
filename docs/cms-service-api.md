@@ -41,7 +41,7 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 | create | {kind, slug, draft, publish?} | 201, nueva entrada; borrador por defecto |
 | save | {id, version, draft, slug?} | Guarda solo el borrador |
 | preview | {id, version?} | {markup, interactive}, HTML del borrador guardado |
-| preview-link | {id, version} | {link, expiresAt}, enlace temporal para la versión del borrador |
+| preview-link | {id, version, ttlSeconds?} | {link, expiresAt}, enlace temporal para la versión del borrador |
 | validate | {kind, slug, draft} | Comprueba requisitos de publicación sin guardar nada |
 | publish | {id, version, draft?, slug?} | Publica el borrador, o valida y guarda/publica el formulario nuevo en un paso |
 | unpublish | {id, version} | Retira la publicación; conserva el borrador |
@@ -60,8 +60,10 @@ evento y de vigencia se interpretan en la zona de Córdoba. Los enlaces
 devueltos son relativos al origen del CMS. Los presupuestos incluyen un fragmento
 que concede acceso: no registrar ese enlace ni compartirlo salvo con el cliente.
 
-El enlace de vista previa se resuelve en el mismo origen que lo emitió. Vence
-en 24 horas o cuando cambia la versión de la entrada. Compartir el enlace
+El enlace de vista previa se resuelve en el mismo origen que lo emitió. Usá
+`ttlSeconds` como entero positivo para elegir la duración (por ejemplo, `7200`
+para dos horas). Si se omite, la duración es de 24 horas. El enlace también
+vence cuando cambia la versión de la entrada. Compartir el enlace
 completo únicamente con el destinatario y excluirlo de registros y analítica.
 La vista compartida carga recursos visuales del mismo sitio. Para mostrar una
 foto externa, alojar una imagen aprobada en `/uploads/` y vincularla con la

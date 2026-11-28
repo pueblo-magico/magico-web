@@ -157,10 +157,17 @@ export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
 }
 
 const DRAFT_PREVIEW_SECONDS = 24 * 60 * 60;
+const DRAFT_PREVIEW_LAST_EXPIRY = 9_999_999_999;
 const draftPreviewMessage = (origin: string, claims: string) => encoder.encode('pm-cms:draft-preview:v1:' + origin + ':' + claims);
 
-export async function draftPreviewLink(env: Env, entry: Entry, origin: string) {
-  const expires = Math.floor(Date.now() / 1000) + DRAFT_PREVIEW_SECONDS;
+export async function draftPreviewLink(env: Env, entry: Entry, origin: string, ttlSeconds: unknown = DRAFT_PREVIEW_SECONDS) {
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof ttlSeconds !== 'number' || !Number.isSafeInteger(ttlSeconds) ||
+      ttlSeconds < 1 || ttlSeconds > DRAFT_PREVIEW_LAST_EXPIRY - now) {
+    const message = 'Ingresá una duración válida en segundos enteros positivos.';
+    throw new CmsError(400, message, 'invalid_input', { ttlSeconds: message });
+  }
+  const expires = now + ttlSeconds;
   const claims = [entry.id, entry.version, expires].join('.');
   const signature = hex(await crypto.subtle.sign('HMAC', await hmacKey(env), draftPreviewMessage(origin, claims)));
   return { link: '/vista-previa#' + claims + '.' + signature, expiresAt: new Date(expires * 1000).toISOString() };
