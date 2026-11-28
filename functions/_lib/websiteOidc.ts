@@ -18,6 +18,7 @@ interface WebsiteAuthTransaction {
   readonly createdAt: number;
   readonly nonce: string;
   readonly state: string;
+  readonly returnTo?: string;
 }
 
 export interface WebsiteSession {
@@ -141,6 +142,7 @@ function parseTransaction(value: unknown): WebsiteAuthTransaction {
     createdAt: value.createdAt,
     nonce: value.nonce,
     state: value.state,
+    ...(typeof value.returnTo === 'string' ? { returnTo: value.returnTo } : {}),
   };
 }
 
@@ -173,7 +175,20 @@ function redirect(location: string, cookies: readonly string[] = []): Response {
   return new Response(null, { headers, status: 302 });
 }
 
-export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'select_account'): Promise<Response> {
+function cmsReturnTo(value: string | undefined, appBaseUrl: URL): string | undefined {
+  if (!value?.startsWith('/admin/contenido') || /[\\\u0000-\u0020\u007f]/.test(value)) return;
+  const url = new URL(value, appBaseUrl);
+  if (url.origin === appBaseUrl.origin && url.pathname === '/admin/contenido' && !url.hash) {
+    return url.pathname + url.search;
+  }
+}
+
+export function cmsLoginDestination(request: Request, cmsOrigin?: string) {
+  const url = new URL(request.url);
+  return url.origin === cmsOrigin ? cmsReturnTo(url.searchParams.get('returnTo') ?? undefined, url) : undefined;
+}
+
+export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'select_account', returnTo?: string): Promise<Response> {
   const discovery = await discoverWebsiteOidc(config.issuer);
   const state = randomBase64Url();
   const nonce = randomBase64Url();
@@ -183,6 +198,7 @@ export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'sel
     createdAt: Math.floor(Date.now() / 1_000),
     nonce,
     state,
+    returnTo: cmsReturnTo(returnTo, config.appBaseUrl),
   };
   const callbackUrl = new URL('/api/v1/auth/callback', config.appBaseUrl).toString();
   const authorizationUrl = new URL(discovery.authorizationEndpoint);
@@ -277,7 +293,7 @@ export async function completeWebsiteCallback(request: Request, config: WebsiteA
     ...(profile.pictureUrl ? { pictureUrl: profile.pictureUrl } : {}),
     subject: verification.payload.sub,
   };
-  return redirect(new URL('/cuenta', config.appBaseUrl).toString(), [
+  return redirect(new URL(cmsReturnTo(transaction.returnTo, config.appBaseUrl) ?? '/cuenta', config.appBaseUrl).toString(), [
     clearWebsiteCookie(transactionName, config.appBaseUrl),
     serializeWebsiteCookie({
       appBaseUrl: config.appBaseUrl,
@@ -293,7 +309,7 @@ export async function readWebsiteSession(request: Request, config: WebsiteAuthCo
   if (!sealedSession) return null;
   try {
     const session = parseSession(await unsealWebsiteValue(sealedSession, config.sessionSecret));
-    if (session.expiresAt <= Math.floor(Date.now() / 1_000)) return null;
+    if (session.issuer !== config.issuer || !session.subject || session.expiresAt <= Math.floor(Date.now() / 1_000)) return null;
     return session;
   } catch {
     return null;

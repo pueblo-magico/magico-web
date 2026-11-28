@@ -1,6 +1,7 @@
 import { optionTotals } from './proposal-layout.ts';
 import { CmsError, cordobaDay, eventDateLabel, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
 import type { PreviewMediaBucket } from './preview-media.ts';
+import type { WebsiteAuthEnv } from '../functions/_lib/websiteAuthConfig.ts';
 
 type Statement = {
   bind(...args: (string | number | null)[]): Statement;
@@ -9,7 +10,8 @@ type Statement = {
   run(): Promise<{ meta: { changes?: number } }>;
 };
 export type Db = { prepare(sql: string): Statement };
-export type Env = { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
+export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
+  CMS_AUTH_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
 

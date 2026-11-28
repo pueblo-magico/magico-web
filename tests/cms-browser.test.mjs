@@ -9,10 +9,13 @@ import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
 import { hash } from '../cms/store.ts';
+import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 
 const key = 'pmcms_' + 'aa'.repeat(32);
 const origin = 'https://pueblo.test';
-async function serve() {
+const websiteSecret = 'cms-test-website-session-secret-32';
+const websiteIssuer = 'https://auth.example.com';
+async function serve({ oidc = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../cms/migrations/0001_editorial.sql', import.meta.url), 'utf8'));
   sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(await hash(key), 'Equipo de prueba');
@@ -29,6 +32,8 @@ async function serve() {
     }
     return withArgs();
   } } };
+  if (oidc) Object.assign(env, { CMS_AUTH_ORIGIN: origin, WEBSITE_BASE_URL: origin,
+    MAGICO_AUTH_CLIENT_ID: 'cms-browser-test', MAGICO_AUTH_ISSUER: websiteIssuer, WEBSITE_SESSION_SECRET: websiteSecret });
   return async route => {
     try {
       const req = route.request();
@@ -57,6 +62,32 @@ async function serve() {
     }
   };
 }
+
+test('the CMS sign-in and account switch keep the editor page as the return destination', { timeout: 30_000 }, async t => {
+  const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
+    ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.route(origin + '/**', await serve({ oidc: true }));
+  const page = await context.newPage();
+  const path = '/admin/contenido?editar=00000000-0000-0000-0000-000000000001&vista=previa';
+  await page.goto(origin + path);
+  const signIn = page.getByRole('link', { name: 'Ingresar con Mágico Auth' });
+  const loginUrl = new URL(await signIn.getAttribute('href'), origin);
+  assert.equal(loginUrl.pathname, '/api/v1/auth/login');
+  assert.equal(loginUrl.searchParams.get('returnTo'), path);
+  assert.equal(await page.getByLabel('Tu clave personal').count(), 0);
+  await context.addCookies([{ name: '__Host-magico_web_session', url: origin, httpOnly: true, secure: true, sameSite: 'Lax',
+    value: await sealWebsiteValue({ issuer: websiteIssuer, subject: 'without-cms-access', displayName: 'Visitante',
+      expiresAt: Math.floor(Date.now() / 1_000) + 600 }, websiteSecret) }]);
+  await page.reload();
+  const switchAccount = page.getByRole('link', { name: 'Cambiar de cuenta' });
+  const switchUrl = new URL(await switchAccount.getAttribute('href'), origin);
+  assert.equal(switchUrl.pathname, '/api/v1/auth/switch');
+  assert.equal(switchUrl.searchParams.get('returnTo'), path);
+  await page.getByText('Tu cuenta no tiene acceso editorial.').waitFor();
+});
 
 test('mobile editor: create, preview, publish, and revoke a client link', { timeout: 60_000 }, async t => {
   const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT

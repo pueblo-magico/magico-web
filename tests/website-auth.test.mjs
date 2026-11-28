@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 import { readWebsiteAuthConfig } from '../functions/_lib/websiteAuthConfig.ts';
 import { serializeWebsiteCookie, websiteCookieName } from '../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue, unsealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 import {
   beginWebsiteLogin,
+  cmsLoginDestination,
+  completeWebsiteCallback,
   fetchWebsiteOidcUserInfo,
   parseWebsiteOidcProfile,
   readWebsiteSession,
@@ -75,6 +78,51 @@ test('account switching requests provider account selection', async (context) =>
   }), { status: 200 });
   const response = await beginWebsiteLogin(config, 'select_account');
   assert.equal(new URL(response.headers.get('Location')).searchParams.get('prompt'), 'select_account');
+});
+
+test('OIDC returns the editor to its original CMS page and rejects outside destinations', async t => {
+  const { publicKey, privateKey } = await generateKeyPair('ES256');
+  const jwk = { ...await exportJWK(publicKey), kid: 'local-key', alg: 'ES256' };
+  const appOrigin = config.appBaseUrl.origin;
+  const entry = '/admin/contenido?editar=333&vista=previa';
+  const login = value => new Request(appOrigin + '/api/v1/auth/login?' + new URLSearchParams({ returnTo: value }));
+  const destination = cmsLoginDestination(login(entry), appOrigin);
+  assert.equal(destination, entry);
+  assert.equal(cmsLoginDestination(login(entry), 'https://other.test'), undefined);
+  assert.equal(cmsLoginDestination(login('//other.test/admin/contenido'), appOrigin), undefined);
+  assert.equal(cmsLoginDestination(login('/admin/contenido/../../cuenta'), appOrigin), undefined);
+  let idToken;
+  t.mock.method(globalThis, 'fetch', async input => {
+    const url = new URL(input);
+    assert.equal(url.origin, config.issuer);
+    switch (url.pathname) {
+      case '/.well-known/openid-configuration': return Response.json({
+        issuer: config.issuer,
+        authorization_endpoint: config.issuer + '/authorize',
+        token_endpoint: config.issuer + '/token',
+        jwks_uri: config.issuer + '/keys',
+        userinfo_endpoint: config.issuer + '/userinfo',
+      });
+      case '/token': return Response.json({ id_token: idToken, access_token: 'local-access-token', expires_in: 3600 });
+      case '/keys': return Response.json({ keys: [jwk] });
+      case '/userinfo': return Response.json({ sub: 'editor-1', name: 'Test Editor' });
+      default: throw new Error('Unexpected authorization endpoint.');
+    }
+  });
+  const start = await beginWebsiteLogin(config, undefined, destination);
+  const parameters = new URL(start.headers.get('Location')).searchParams;
+  idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })
+    .setIssuer(config.issuer).setSubject('editor-1').setAudience(config.clientId).setExpirationTime('5m').sign(privateKey);
+  const cookie = start.headers.get('Set-Cookie').split(';')[0];
+  const callback = new Request(appOrigin + '/api/v1/auth/callback?' + new URLSearchParams({
+    state: parameters.get('state'), code: 'local-code',
+  }), { headers: { Cookie: cookie } });
+  const completed = await completeWebsiteCallback(callback, config);
+  assert.equal(completed.status, 302);
+  assert.equal(completed.headers.get('Location'), appOrigin + entry);
+  const sessionCookie = completed.headers.getSetCookie().find(value => value.startsWith('__Host-magico_web_session=')).split(';')[0];
+  const session = await readWebsiteSession(new Request(appOrigin + entry, { headers: { Cookie: sessionCookie } }), config);
+  assert.equal(session.subject, 'editor-1');
 });
 
 test('website session rejects expired and modified cookies', async () => {

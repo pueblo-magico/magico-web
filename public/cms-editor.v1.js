@@ -78,7 +78,7 @@ async function api(action, params = {}) {
   });
   const result = await response.json().catch(() => ({ error: 'No pudimos conectar con el editor.' }));
   if (!response.ok) throw Object.assign(new Error(result.error || 'No pudimos completar la acción.'),
-    { status: response.status, fields: result.fields });
+    { status: response.status, code: result.code, fields: result.fields });
   return result;
 }
 async function work(action, keepViewOn401 = false) {
@@ -88,7 +88,8 @@ async function work(action, keepViewOn401 = false) {
   clearFieldErrors();
   try { await action(); }
   catch (error) {
-    if (error.status === 401 && !keepViewOn401) showLogin();
+    if (error.code === 'cms_access_denied') showLogin(true);
+    else if (error.status === 401 && !keepViewOn401) showLogin();
     const marked = error.fields && showFieldErrors(error.fields);
     note(marked ? 'Revisá los campos marcados.' : error.message || 'No pudimos completar la acción.', true);
   } finally {
@@ -149,12 +150,21 @@ function showFieldErrors(fields) {
   controls[0]?.focus();
   return controls.length;
 }
-function showLogin() {
+function showLogin(accessDenied = false) {
   signedIn = false;
   activeEditor = null;
   duplicateSource = null;
   proposalContract = null;
   eventLayoutContract = null;
+  if (root.dataset.auth === 'magico') {
+    const params = new URLSearchParams({ returnTo: location.pathname + location.search });
+    const action = accessDenied ? 'switch' : 'login';
+    root.replaceChildren(el('div', { className: 'panel login' }, el('h2', {}, 'Acceso del equipo'),
+      el('a', { href: '/api/v1/auth/' + action + '?' + params, className: 'button' },
+        accessDenied ? 'Cambiar de cuenta' : 'Ingresar con Mágico Auth')));
+    root.querySelector('a').focus();
+    return;
+  }
   const input = el('input', {
     type: 'password', autocomplete: 'current-password', required: true, maxlength: '70', spellcheck: false,
   });

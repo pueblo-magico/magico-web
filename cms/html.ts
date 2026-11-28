@@ -34,7 +34,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '10' : '5') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '11' : '5') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -98,9 +98,10 @@ export function draftPreviewShell() {
     '<main id="cms-draft-preview"><p class="notice" role="status">Abriendo la vista previa…</p>' +
     '<noscript>Activá JavaScript para abrir este enlace.</noscript></main>', { script: 'draft-preview' });
 }
-export function editorShell() {
+export function editorShell(magicoAuth = false) {
   return html('Contenido · Pueblo Mágico', shellTop +
     '<main class="editor"><h1>Contenido</h1><p id="cms-feedback" role="status" aria-live="polite"></p>' +
-    '<div id="cms-editor"><p>Cargando el editor…</p><noscript>Activá JavaScript para usar el editor.</noscript></div></main>',
+    '<div id="cms-editor"' + (magicoAuth ? ' data-auth="magico"' : '') +
+    '><p>Cargando el editor…</p><noscript>Activá JavaScript para usar el editor.</noscript></div></main>',
     { script: 'editor' });
 }

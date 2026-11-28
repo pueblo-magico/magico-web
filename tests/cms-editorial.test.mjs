@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { normalize, publishable, totalMinor } from '../cms/content.ts';
 import { hash } from '../cms/store.ts';
+import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
 import * as service from '../functions/api/v1/cms/service/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
@@ -74,6 +75,54 @@ async function serviceKey(f) {
   f.sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(digest, 'API: Staff Panel');
   return { key, digest, Authorization: 'Bearer ' + key };
 }
+
+test('Mágico Auth CMS access requires a current grant for the verified identity', async () => {
+  const f = fixture();
+  const issuer = 'https://auth.example.com';
+  const sessionSecret = 'example-website-session-secret-for-tests';
+  const { Cookie: legacyCookie } = await team(f);
+  const { Authorization } = await serviceKey(f);
+  Object.assign(f.env, {
+    WEBSITE_BASE_URL: origin, MAGICO_AUTH_ISSUER: issuer, MAGICO_AUTH_CLIENT_ID: 'test-client',
+    WEBSITE_SESSION_SECRET: sessionSecret, CMS_AUTH_ORIGIN: origin,
+  });
+  const grant = execFileSync(process.execPath, ['cms/key.mjs', 'grant-oidc', issuer, 'editor-1', 'CMS Test Editor'],
+    { encoding: 'utf8' });
+  f.sqlite.exec(grant);
+  const cookie = async (subject, override = {}) => '__Host-magico_web_session=' + await sealWebsiteValue({
+    issuer, subject, displayName: 'OIDC profile',
+    email: 'editor@example.com', expiresAt: Math.floor(Date.now() / 1000) + 500,
+    ...override,
+  }, sessionSecret);
+  const allowed = await cookie('editor-1');
+  const wrongPerson = await cookie('different-person');
+  const shell = editor.onRequestGet(context(f.env, '/admin/contenido'));
+  assert.equal(shell.status, 200);
+  assert.match(await shell.text(), /data-auth="magico"/);
+  assert.equal(editor.onRequestGet({ ...context(f.env, '/admin/contenido'),
+    request: new Request('https://other.test/admin/contenido') }).status, 503);
+  assert.equal((await call(f.env, 'list', {}, { Cookie: legacyCookie })).status, 401);
+  assert.equal((await call(f.env, 'login', { key: 'pmcms_' + 'de'.repeat(32) })).status, 403);
+  assert.equal((await call(f.env, 'list', {}, { Cookie: allowed, Origin: 'https://other.test' })).status, 403);
+  assert.equal((await call(f.env, 'list', {}, { Cookie: await cookie('editor-1', { issuer: 'https://other.test' }) })).status, 401);
+  const denied = await call(f.env, 'list', {}, { Cookie: wrongPerson });
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).code, 'cms_access_denied');
+  const listed = await call(f.env, 'list', {}, { Cookie: allowed });
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).actor, 'CMS Test Editor');
+  const created = await call(f.env, 'create', { kind: 'event', slug: 'editor-oidc', draft: liveEvent }, { Cookie: allowed });
+  assert.equal(created.status, 201);
+  const entry = await created.json();
+  const audit = await (await call(f.env, 'activity', { id: entry.id }, { Cookie: allowed })).json();
+  assert.equal(audit.items[0].label, 'CMS Test Editor');
+  const signedOut = await call(f.env, 'logout', {}, { Cookie: allowed });
+  assert.match(signedOut.headers.get('Set-Cookie'), /^__Host-magico_web_session=;.*Max-Age=0/);
+  const row = f.sqlite.prepare("SELECT digest FROM cms_keys WHERE digest LIKE 'oidc:%'").get();
+  f.sqlite.exec(execFileSync(process.execPath, ['cms/key.mjs', 'revoke', row.digest], { encoding: 'utf8' }));
+  assert.equal((await call(f.env, 'list', {}, { Cookie: allowed })).status, 403);
+  assert.equal((await serviceCall(f.env, 'list', {}, { Authorization })).status, 200);
+});
 
 test('service API exposes and saves event pricing colors, lists, badges, and FAQ icons', async () => {
   const f = fixture();

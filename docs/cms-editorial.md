@@ -21,7 +21,7 @@ Para integraciones backend con claves propias, ver la [API editorial v1](cms-ser
   Publicar valida el formulario antes de guardar y publica los cambios juntos.
   El identificador puede editarse hasta la primera publicación y luego queda fijo,
   incluso si retirás y volvés a publicar la página. Al duplicar una página el editor
-  sugiere un identificador que no esté en uso. Historial de acciones por clave personal.
+  sugiere un identificador que no esté en uso. Historial de acciones por persona o integración.
 - Si falta un dato o tiene un formato inválido, el editor muestra cómo corregirlo
   junto al campo o ítem correspondiente y conserva los valores ingresados. La
   validación previa a publicar no guarda ni publica nada.
@@ -77,6 +77,27 @@ Para integraciones backend con claves propias, ver la [API editorial v1](cms-ser
    gates. Rotar CMS_LINK_SECRET revoca **todos** los enlaces vigentes de ese ambiente.
    Para deshabilitar el CMS, retirar su binding (según el procedimiento de despliegue)
    conservando su base; no tocar DB.
+
+## Ingreso con Mágico Auth
+
+El editor usa el cliente web OIDC de Pueblo Mágico y su sesión del mismo
+origen. En el ambiente habilitado, la API del navegador exige esa sesión y un
+permiso editorial activo. El permiso se verifica por emisor e identificador
+estable `sub` en cada solicitud. Las claves de servicio siguen en
+`/api/v1/cms/service/`.
+
+Registrar `<origen>/api/v1/auth/callback` como URI exacta de un cliente web
+Authorization Code con PKCE. Configurar `WEBSITE_BASE_URL`,
+`MAGICO_AUTH_ISSUER`, `MAGICO_AUTH_CLIENT_ID` y el secreto propio
+`WEBSITE_SESSION_SECRET`. Activar `CMS_AUTH_ORIGIN` con el mismo origen HTTPS
+de `WEBSITE_BASE_URL`, sin barra final.
+
+Antes de activar, otorgar acceso a los editores del ambiente. Verificar el
+emisor y el `sub` de cada cuenta y generar el SQL con
+`node cms/key.mjs grant-oidc ISSUER SUB "Nombre"`. Aplicar el INSERT en
+`CMS_DB`. El historial usa el nombre del permiso. Para revocarlo, usar
+`node cms/key.mjs revoke DIGEST` con el identificador `oidc:…` impreso por
+el comando de alta.
 
 ## Verificación local
 
