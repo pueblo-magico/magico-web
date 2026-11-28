@@ -70,7 +70,8 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.goto(origin + '/admin/contenido');
   await page.getByLabel('Tu clave personal').fill(key);
   await page.getByRole('button', { name: 'Ingresar' }).click();
-  await page.getByRole('button', { name: 'Nuevo evento' }).click();
+  await page.getByRole('link', { name: 'Nuevo evento' }).click();
+  assert.equal(new URL(page.url()).searchParams.get('nuevo'), 'evento');
   await page.locator('[name="title"]').fill('Trekking ficticio');
   await page.getByLabel('Destino del botón').fill('http://example.test');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
@@ -113,25 +114,54 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.frameLocator('iframe').getByRole('heading', { name: 'Trekking ficticio' }).waitFor().catch(async error => {
     throw new Error('Vista previa: ' + await page.locator('#cms-feedback').textContent(), { cause: error });
   });
+  const previewUrl = page.url();
+  const previewParams = new URL(previewUrl).searchParams;
+  assert.ok(previewParams.get('editar'));
+  assert.equal(previewParams.get('vista'), 'previa');
+  const draftVersion = () => page.evaluate(async id => {
+    const response = await fetch('/api/v1/cms/open', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }),
+    });
+    return (await response.json()).version;
+  }, previewParams.get('editar'));
+  const savedVersion = await draftVersion();
+  await page.reload();
+  await page.frameLocator('iframe').getByRole('heading', { name: 'Trekking ficticio' }).waitFor();
+  assert.equal(await draftVersion(), savedVersion, 'opening a preview URL does not save');
+  await page.getByLabel('Lugar', { exact: true }).fill('Ubicación sin guardar');
+  await page.getByRole('link', { name: 'Ver historial' }).click();
+  await page.getByRole('heading', { name: 'Historial' }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('vista'), 'historial');
+  assert.equal(await page.getByLabel('Lugar', { exact: true }).inputValue(), 'Ubicación sin guardar');
+  await page.goBack();
+  await page.frameLocator('iframe').getByRole('heading', { name: 'Trekking ficticio' }).waitFor();
+  assert.equal(page.url(), previewUrl);
+  await page.goForward();
+  await page.getByRole('heading', { name: 'Historial' }).waitFor();
+  await page.getByRole('link', { name: 'Cerrar historial' }).click();
+  assert.equal(new URL(page.url()).searchParams.get('vista'), null);
+  await page.getByLabel('Lugar', { exact: true }).fill('Los Gigantes');
   assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 404);
   await page.getByLabel('Identificador de la página').fill('trekking-ficticio-renombrado');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   await page.getByText('Página publicada.').waitFor();
   assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio-renombrado')).status), 200);
   assert.equal(await page.getByLabel('Identificador de la página').evaluate(el => el.readOnly), true);
-  await page.getByRole('button', { name: 'Duplicar como borrador' }).click();
+  await page.getByRole('link', { name: 'Duplicar como borrador' }).click();
   await page.getByText('Copia nueva.', { exact: false }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('duplicar'), previewParams.get('editar'));
   assert.equal(await page.getByLabel('Identificador de la página').inputValue(), 'trekking-ficticio-renombrado-copia');
   await page.getByRole('button', { name: 'Guardar borrador' }).click();
   await page.getByText('Borrador guardado.').waitFor();
-  await page.getByRole('button', { name: 'Volver a la lista' }).click();
+  await page.getByRole('link', { name: 'Volver a la lista' }).click();
   await page.locator('li').filter({ hasText: 'Trekking ficticio' }).filter({ hasText: 'Publicado' })
-    .getByRole('button', { name: 'Editar' }).click();
-  await page.getByRole('button', { name: 'Duplicar como borrador' }).click();
+    .getByRole('link', { name: 'Editar' }).click();
+  await page.getByRole('link', { name: 'Duplicar como borrador' }).click();
   await page.getByText('Copia nueva.', { exact: false }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('duplicar'), previewParams.get('editar'));
   assert.equal(await page.getByLabel('Identificador de la página').inputValue(), 'trekking-ficticio-renombrado-copia-2');
-  await page.getByRole('button', { name: 'Volver a la lista' }).click();
-  await page.getByRole('button', { name: 'Nuevo presupuesto', exact: true }).click();
+  await page.getByRole('link', { name: 'Volver a la lista' }).click();
+  await page.getByRole('link', { name: 'Nuevo presupuesto', exact: true }).click();
   await page.locator('[name="title"]').fill('Retiro de prueba');
   await page.getByLabel('Introducción').fill('Un retiro en la sierra.');
   await page.getByLabel('Cliente o grupo').fill('Cliente de prueba');
@@ -176,10 +206,11 @@ test('mobile composed proposal previews, publishes and navigates without overwri
   await page.route(origin + '/**', handler);
   page.setDefaultTimeout(6000);
   page.on('dialog', d => void d.accept());
-  await page.goto(origin + '/admin/contenido');
+  const newProposalUrl = origin + '/admin/contenido?nuevo=presupuesto-compuesto';
+  await page.goto(newProposalUrl);
   await page.getByLabel('Tu clave personal').fill(key);
   await page.getByRole('button', { name: 'Ingresar' }).click();
-  await page.getByRole('button', { name: 'Nuevo presupuesto compuesto' }).click();
+  assert.equal(page.url(), newProposalUrl);
   await page.getByLabel('Plantilla de presupuesto').selectOption('corporate');
   await page.getByRole('button', { name: 'Agregar secciones de la plantilla' }).click();
   assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 3);

@@ -4,6 +4,16 @@ import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 const root = document.querySelector('#cms-editor');
 const feedback = document.querySelector('#cms-feedback');
 const API = '/api/v1/cms/';
+const editorPath = '/admin/contenido';
+const newEntryFormats = new Map([
+  ['evento', 'event'],
+  ['presupuesto', 'proposal'],
+  ['presupuesto-compuesto', 'proposal'],
+]);
+let signedIn = false;
+let activeEditor = null;
+let duplicateSource = null;
+let routeQueued = false;
 let pending = false;
 let nextErrorId = 0;
 let nextLabelId = 0;
@@ -20,6 +30,31 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 const button = (label, click, className = 'secondary') => el('button', { type: 'button', onclick: click, className }, label);
+function editorUrl(params) {
+  const query = new URLSearchParams(params).toString();
+  return query ? editorPath + '?' + query : editorPath;
+}
+function editUrl(id, panel) {
+  return editorUrl(panel ? { editar: id, vista: panel } : { editar: id });
+}
+function setRoute(href, replace = false) {
+  if (location.pathname + location.search + location.hash === href) return;
+  if (replace) history.replaceState(null, '', href);
+  else history.pushState(null, '', href);
+}
+function routeLink(label, href, className = 'secondary', beforeNavigate) {
+  return el('a', { href, className: 'button ' + className, onclick: event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (pending || beforeNavigate?.() === false) return;
+    setRoute(href);
+    requestRoute();
+  } }, label);
+}
+function requestRoute() {
+  if (pending) routeQueued = true;
+  else void work(renderRoute);
+}
 function note(message = '', error = false) {
   feedback.className = error ? 'notice error' : 'notice';
   feedback.textContent = message;
@@ -45,7 +80,14 @@ async function work(action, keepViewOn401 = false) {
     if (error.status === 401 && !keepViewOn401) showLogin();
     const marked = error.fields && showFieldErrors(error.fields);
     note(marked ? 'Revisá los campos marcados.' : error.message || 'No pudimos completar la acción.', true);
-  } finally { pending = false; root.removeAttribute('aria-busy'); }
+  } finally {
+    pending = false;
+    root.removeAttribute('aria-busy');
+    if (routeQueued) {
+      routeQueued = false;
+      requestRoute();
+    }
+  }
 }
 function clearFieldError(control) {
   const id = control.dataset.cmsErrorId;
@@ -97,6 +139,10 @@ function showFieldErrors(fields) {
   return controls.length;
 }
 function showLogin() {
+  signedIn = false;
+  activeEditor = null;
+  duplicateSource = null;
+  proposalContract = null;
   const input = el('input', {
     type: 'password', autocomplete: 'current-password', required: true, maxlength: '70', spellcheck: false,
   });
@@ -106,7 +152,8 @@ function showLogin() {
       const key = input.value.trim();
       input.value = '';
       await api('login', { key });
-      await showList();
+      signedIn = true;
+      await renderRoute();
     }, true);
   } }, el('h2', {}, 'Acceso del equipo'), el('label', {}, 'Tu clave personal', input),
   el('button', { type: 'submit' }, 'Ingresar'));
@@ -118,6 +165,7 @@ const actionLabels = { create: 'Creó el borrador', save: 'Guardó el borrador',
 
 async function showList() {
   const { entries, actor } = await api('list');
+  signedIn = true;
   note();
   const list = el('ul', { className: 'entries' });
   for (const entry of entries) {
@@ -125,22 +173,15 @@ async function showList() {
     list.append(el('li', {},
       el('div', {}, el('strong', {}, entry.title || entry.slug),
         el('small', {}, label + ' · ' + (entry.isPublished ? 'Publicado' : 'Borrador'))),
-      button('Editar', () => void work(async () => {
-        const item = await api('open', { id: entry.id });
-        showEditor(item, item.draft.composer ? await getProposalContract() : null);
-      }))));
+      routeLink('Editar', editUrl(entry.id))));
   }
   root.replaceChildren(
     el('div', { className: 'toolbar' }, el('p', {}, 'Ingresaste como ', el('strong', {}, actor)),
       button('Cerrar sesión', () => void work(async () => { await api('logout'); note(); showLogin(); }))),
     el('div', { className: 'toolbar' },
-      button('Nuevo evento', () => showEditor(blank('event')), 'primary'),
-      button('Nuevo presupuesto', () => showEditor(blank('proposal'))),
-      button('Nuevo presupuesto compuesto', () => void work(async () => {
-        const entry = blank('proposal');
-        entry.draft.composer = {};
-        showEditor(entry, await getProposalContract());
-      }), 'primary')),
+      routeLink('Nuevo evento', editorUrl({ nuevo: 'evento' }), 'primary'),
+      routeLink('Nuevo presupuesto', editorUrl({ nuevo: 'presupuesto' })),
+      routeLink('Nuevo presupuesto compuesto', editorUrl({ nuevo: 'presupuesto-compuesto' }), 'primary')),
     entries.length ? list : el('p', {}, 'Todavía no hay páginas. Creá un evento o un presupuesto para empezar.'));
 }
 
@@ -150,6 +191,54 @@ async function getProposalContract() {
   return proposalContract;
 }
 const blank = kind => ({ kind, slug: '', draft: { kind, sections: [], lines: [], currency: 'ARS', showInAgenda: true } });
+async function openForRoute(id) {
+  try {
+    const entry = await api('open', { id });
+    signedIn = true;
+    return entry;
+  } catch (error) {
+    if (error.status === 404) root.replaceChildren(routeLink('Volver a la lista', editorPath));
+    throw error;
+  }
+}
+async function renderEditor(entry) {
+  activeEditor = showEditor(entry, entry.draft.composer ? await getProposalContract() : null);
+}
+async function renderRoute() {
+  const params = new URLSearchParams(location.search);
+  const editId = params.get('editar');
+  const copyId = params.get('duplicar');
+  const format = params.get('nuevo');
+  const sourceForCopy = duplicateSource;
+  duplicateSource = null;
+  if (editId) {
+    if (activeEditor?.id() !== editId) {
+      activeEditor = null;
+      await renderEditor(await openForRoute(editId));
+    }
+    await activeEditor.showPanel(params.get('vista'));
+    return;
+  }
+  activeEditor = null;
+  if (copyId) {
+    const source = sourceForCopy?.id === copyId ? sourceForCopy : await openForRoute(copyId);
+    const { slug } = await api('suggest-copy-slug', { kind: source.kind, slug: source.slug });
+    await renderEditor({ kind: source.kind, slug, draft: source.draft });
+    note('Copia nueva. Guardá el borrador para crear la página.');
+    return;
+  }
+  if (newEntryFormats.has(format)) {
+    if (!signedIn) {
+      await api('list');
+      signedIn = true;
+    }
+    const entry = blank(newEntryFormats.get(format));
+    if (format === 'presupuesto-compuesto') entry.draft.composer = {};
+    await renderEditor(entry);
+    return;
+  }
+  await showList();
+}
 const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64).replace(/-$/, '');
 const valueOf = (form, name) => form.elements.namedItem(name).value.trim();
@@ -240,7 +329,7 @@ function showEditor(entry, contract = null) {
   const status = el('p', { className: 'eyebrow' });
   const links = el('div', { className: 'toolbar' });
   const previewBox = el('div');
-  const history = el('div');
+  const historyBox = el('div');
   const slug = form.elements.namedItem('slug');
   form.addEventListener('input', e => clearFieldError(e.target));
   form.addEventListener('change', e => clearFieldError(e.target));
@@ -269,33 +358,53 @@ function showEditor(entry, contract = null) {
       currency: v('currency'), validThrough: v('validThrough'), includes: v('includes'), terms: v('terms') };
   }
   async function save(message, publish = false, draft = values()) {
-    const id = slug.value.trim();
-    entry = entry.id
-      ? await api(publish ? 'publish' : 'save', { id: entry.id, version: entry.version, slug: id, draft })
-      : await api('create', { kind: entry.kind, slug: id, draft, publish });
+    const currentUrl = location.href;
+    const isNew = !entry.id;
+    const nextSlug = slug.value.trim();
+    entry = isNew
+      ? await api('create', { kind: entry.kind, slug: nextSlug, draft, publish })
+      : await api(publish ? 'publish' : 'save', { id: entry.id, version: entry.version, slug: nextSlug, draft });
+    const stayedOnPage = location.href === currentUrl;
+    if (isNew && stayedOnPage) setRoute(editUrl(entry.id), true);
     slug.value = entry.slug;
     slug.dataset.custom = '1';
     refresh();
     if (message) note(message);
+    return stayedOnPage;
+  }
+  async function showPanel(panel) {
+    previewBox.replaceChildren();
+    historyBox.replaceChildren();
+    if (panel === 'previa') {
+      const { markup, interactive } = await api('preview', { id: entry.id });
+      previewBox.replaceChildren(
+        el('h3', {}, 'Vista previa del borrador'),
+        routeLink('Cerrar vista previa', editUrl(entry.id)),
+        el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: interactive ? 'allow-scripts allow-same-origin' : '' }),
+      );
+      previewBox.scrollIntoView({ behavior: 'smooth' });
+    } else if (panel === 'historial') {
+      const { items } = await api('activity', { id: entry.id });
+      historyBox.replaceChildren(
+        el('h3', {}, 'Historial'),
+        routeLink('Cerrar historial', editUrl(entry.id)),
+        el('ul', {}, ...items.map(item => el('li', {}, (actionLabels[item.action] || item.action) + ' · '
+          + item.label + ' · ' + new Date(item.occurredAt).toLocaleString('es-AR')))),
+      );
+      historyBox.scrollIntoView({ behavior: 'smooth' });
+    }
   }
   function refresh() {
     slug.readOnly = !!entry.slugLocked;
     status.textContent = !entry.isPublished ? 'Borrador' : entry.hasUnpublishedChanges ? 'Publicado · cambios en borrador' : 'Publicado';
     links.replaceChildren();
     if (!entry.id) return;
-    links.append(button('Duplicar como borrador', () => void work(async () => {
-      const draft = values();
-      const { slug } = await api('suggest-copy-slug', { kind: entry.kind, slug: entry.slug });
-      const copy = { kind: entry.kind, slug, draft };
-      showEditor(copy, contract);
-      note('Copia nueva. Guardá el borrador para crear la página.');
-    })));
-    links.append(button('Ver historial', () => void work(async () => {
-      const { items } = await api('activity', { id: entry.id });
-      history.replaceChildren(el('h3', {}, 'Historial'),
-        el('ul', {}, ...items.map(item => el('li', {}, (actionLabels[item.action] || item.action) +
-          ' · ' + item.label + ' · ' + new Date(item.occurredAt).toLocaleString('es-AR')))));
-    })));
+    links.append(
+      routeLink('Duplicar como borrador', editorUrl({ duplicar: entry.id }), 'secondary', () => {
+        duplicateSource = { ...entry, draft: values() };
+      }),
+      routeLink('Ver historial', editUrl(entry.id, 'historial')),
+    );
     if (!entry.isPublished) return;
     const link = new URL(entry.link, location.origin).href;
     links.append(el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Abrir enlace'));
@@ -319,18 +428,15 @@ function showEditor(entry, contract = null) {
     })));
   }
   root.replaceChildren(
-    el('div', { className: 'toolbar' }, button('Volver a la lista', () => {
-      if (confirm('¿Volver a la lista? Los cambios no guardados se perderán.')) void work(showList);
-    }), status),
+    el('div', { className: 'toolbar' }, routeLink('Volver a la lista', editorPath, 'secondary',
+      () => confirm('¿Volver a la lista? Los cambios no guardados se perderán.')), status),
     el('h2', {}, event ? 'Evento' : 'Presupuesto'), form,
     el('div', { className: 'toolbar' },
       el('button', { type: 'submit', form: 'cms-content-form' }, 'Guardar borrador'),
       button('Vista previa', () => void work(async () => {
-        await save();
-        const { markup, interactive } = await api('preview', { id: entry.id });
-        previewBox.replaceChildren(el('h3', {}, 'Vista previa del borrador'),
-          el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: interactive ? 'allow-scripts allow-same-origin' : '' }));
-        previewBox.scrollIntoView({ behavior: 'smooth' });
+        if (!(await save())) return;
+        setRoute(editUrl(entry.id, 'previa'));
+        await showPanel('previa');
       })),
       button('Publicar', () => void work(async () => {
         const draft = values();
@@ -338,10 +444,12 @@ function showEditor(entry, contract = null) {
         if (!confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
         await save('Página publicada.', true, draft);
       }), 'primary')),
-    links, previewBox, history);
+    links, previewBox, historyBox);
   refresh();
+  return { id: () => entry.id, showPanel };
 }
+window.addEventListener('popstate', requestRoute);
 void work(async () => {
-  try { await showList(); }
+  try { await renderRoute(); }
   catch (error) { if (error.status !== 401) throw error; showLogin(); }
 });
