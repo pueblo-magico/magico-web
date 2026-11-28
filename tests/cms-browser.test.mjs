@@ -72,8 +72,17 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await page.getByRole('button', { name: 'Nuevo evento' }).click();
   await page.locator('[name="title"]').fill('Trekking ficticio');
+  await page.getByLabel('Enlace de WhatsApp').fill('http://example.test');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
-  await page.getByText('Para publicar, completá:', { exact: false }).waitFor();
+  const location = page.getByLabel('Lugar', { exact: true });
+  const signup = page.getByLabel('Enlace de WhatsApp');
+  await page.getByText('Indicá dónde se realiza el evento.', { exact: true }).waitFor();
+  assert.equal(await location.getAttribute('aria-invalid'), 'true');
+  assert.equal(await signup.getAttribute('aria-invalid'), 'true');
+  assert.equal(await signup.inputValue(), 'http://example.test');
+  await location.fill('Los Gigantes');
+  assert.equal(await location.getAttribute('aria-invalid'), null);
+  assert.equal(await signup.getAttribute('aria-invalid'), 'true');
   assert.equal(await page.evaluate(async () => {
     const result = await fetch('/api/v1/cms/list', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
@@ -114,8 +123,15 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByLabel('Introducción').fill('Un retiro en la sierra.');
   await page.getByLabel('Cliente o grupo').fill('Cliente de prueba');
   await page.getByLabel('Válida hasta').fill('2099-03-01');
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Agregá al menos un ítem al presupuesto.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Agregar ítem' }).click();
   await page.getByLabel('Concepto').fill('Estadía');
+  await page.getByLabel('Cantidad', { exact: true }).fill('0');
+  await page.getByLabel('Precio unitario').fill('65.000,50');
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByText('Ingresá una cantidad entera entre 1 y 10.000.').waitFor();
+  assert.equal(await page.getByLabel('Precio unitario').getAttribute('aria-invalid'), 'true');
   await page.getByLabel('Cantidad', { exact: true }).fill('2');
   await page.getByLabel('Precio unitario').fill('65000,50');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();

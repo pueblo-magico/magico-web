@@ -16,7 +16,29 @@ export type Content = EventContent | ProposalContent;
 
 export class CmsError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  readonly code?: string;
+  readonly fields?: Record<string, string>;
+  constructor(status: number, message: string, code?: string, fields?: Record<string, string>) {
+    super(message); this.status = status; this.code = code; this.fields = fields;
+  }
+}
+
+function fieldIssues(fields: Record<string, string>): never {
+  const messages = Object.values(fields);
+  throw new CmsError(400, messages.length === 1 ? messages[0] : 'Revisá los campos marcados.', 'invalid_input', fields);
+}
+
+function validation() {
+  const fields: Record<string, string> = {};
+  const take = <T>(path: string, fallback: T, parse: () => T): T => {
+    try { return parse(); }
+    catch (error) {
+      if (!(error instanceof CmsError)) throw error;
+      fields[path] = error.message;
+      return fallback;
+    }
+  };
+  return { fields, take, done: () => { if (Object.keys(fields).length) fieldIssues(fields); } };
 }
 
 type RecordValue = Record<string, unknown>;
@@ -29,9 +51,8 @@ function object(value: unknown): RecordValue {
 
 function field(value: unknown, max: number, label: string): string {
   if (value == null) return '';
-  if (typeof value !== 'string' || value.length > max) {
-    throw new CmsError(400, label + ': máximo ' + max + ' caracteres.');
-  }
+  if (typeof value !== 'string') throw new CmsError(400, label + ': ingresá un texto.');
+  if (value.length > max) throw new CmsError(400, label + ': máximo ' + max + ' caracteres.');
   return value.trim();
 }
 
@@ -41,26 +62,36 @@ export function parseKind(value: unknown): Kind {
 }
 
 export function parseSlug(value: unknown) {
-  const slug = field(value, 64, 'Identificador');
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-    throw new CmsError(400, 'El identificador solo admite letras minúsculas, números y guiones.');
-  }
+  const v = validation();
+  const slug = v.take('slug', '', () => {
+    const s = field(value, 64, 'Identificador');
+    if (!s) throw new CmsError(400, 'Escribí un identificador para la página.');
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)) {
+      throw new CmsError(400, 'Usá letras minúsculas, números y guiones entre palabras (ej.: trekking-cerro).');
+    }
+    return s;
+  });
+  v.done();
   return slug;
 }
 
-function url(value: unknown, label: string, localOnly = false): string {
+function url(value: unknown, label: string, mode: 'local' | 'image' | 'https' = 'image'): string {
   const raw = field(value, 500, label);
   if (!raw) return '';
-  if (/^\/uploads\/[a-z0-9_.% ()/-]+$/i.test(raw)
+  if (mode !== 'https' && /^\/uploads\/[a-z0-9_.% ()/-]+$/i.test(raw)
     && !raw.split('/').some(part => part === '..' || part === '.')
     && !/%(?:00|2e|2f|5c|25)/i.test(raw)) return raw;
-  if (!localOnly && !/[\u0000-\u0020\u007f\\]/.test(raw)) {
+  if (mode !== 'local' && /^https:\/\//i.test(raw) && !/[\u0000-\u0020\u007f\\]/.test(raw)) {
     try {
       const parsed = new URL(raw);
       if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) return parsed.href;
     } catch { /* report a field error below */ }
   }
-  throw new CmsError(400, label + (localOnly ? ': usá una imagen de /uploads/.' : ': usá una URL HTTPS o una imagen de /uploads/.'));
+  throw new CmsError(400, label + ({
+    local: ': usá la ruta de una imagen existente en /uploads/.',
+    image: ': usá una URL HTTPS válida o la ruta de una imagen en /uploads/.',
+    https: ': ingresá una URL HTTPS completa (ej.: https://wa.me/549…).',
+  }[mode]));
 }
 
 export function dateField(value: unknown, label: string): string {
@@ -84,76 +115,115 @@ export function cordobaDay(now = new Date()) {
 
 function readList(value: unknown, max: number, label: string): unknown[] {
   if (value == null) return [];
-  if (!Array.isArray(value) || value.length > max) throw new CmsError(400, label + ': máximo ' + max + '.');
+  if (!Array.isArray(value)) throw new CmsError(400, label + ': se esperaba una lista.');
+  if (value.length > max) throw new CmsError(400, label + ': máximo ' + max + '.');
   return value;
 }
 
-export function normalize(kind: Kind, input: unknown): Content {
-  const v = object(input);
-  const localOnly = kind === 'proposal';
+export function normalize(kind: Kind, input: unknown, forPublish = false): Content {
+  const check = validation();
+  const v = check.take('draft', {} as RecordValue, () => object(input));
+  const text = (path: string, value: unknown, max: number, label: string) =>
+    check.take(path, '', () => field(value, max, label));
+  const image = (path: string, value: unknown, label: string) =>
+    check.take(path, '', () => url(value, label, kind === 'proposal' ? 'local' : 'image'));
+  const date = (path: string, value: unknown, label: string) =>
+    check.take(path, '', () => dateField(value, label));
   const base = {
-    title: field(v.title, 110, 'Título'),
-    intro: field(v.intro, 1800, 'Introducción'),
-    image: url(v.image, 'Imagen de portada', localOnly),
-    alt: field(v.alt, 180, 'Descripción de imagen'),
-    sections: readList(v.sections, 10, 'Secciones').map(entry => {
-      const s = object(entry);
+    title: text('title', v.title, 110, 'Título'),
+    intro: text('intro', v.intro, 1800, 'Introducción'),
+    image: image('image', v.image, 'Portada'),
+    alt: text('alt', v.alt, 180, 'Descripción de portada'),
+    sections: check.take('sections', [], () => readList(v.sections, 10, 'Secciones')).map((entry, index) => {
+      const path = 'sections.' + index;
+      const s = check.take(path, {} as RecordValue, () => object(entry));
       return {
-        title: field(s.title, 95, 'Título de sección'), text: field(s.text, 3200, 'Texto de sección'),
-        image: url(s.image, 'Imagen de sección', localOnly), alt: field(s.alt, 180, 'Descripción de imagen'),
+        title: text(path + '.title', s.title, 95, 'Título de sección'),
+        text: text(path + '.text', s.text, 3200, 'Texto de sección'),
+        image: image(path + '.image', s.image, 'Imagen de sección'),
+        alt: text(path + '.alt', s.alt, 180, 'Descripción de imagen'),
       };
     }),
   };
   if (kind === 'event') {
-    const start = dateField(v.start, 'Inicio');
-    const end = dateField(v.end, 'Fin');
-    if (start && end && end < start) throw new CmsError(400, 'El fin no puede ser anterior al inicio.');
-    const ctaUrl = url(v.ctaUrl, 'Enlace de inscripción');
-    if (ctaUrl && !ctaUrl.startsWith('https://')) throw new CmsError(400, 'El enlace de inscripción debe ser HTTPS.');
-    return {
-      ...base, kind, start, end, location: field(v.location, 220, 'Lugar'),
-      showInAgenda: v.showInAgenda !== false, ctaLabel: field(v.ctaLabel, 64, 'Texto del botón'), ctaUrl,
+    const start = date('start', v.start, 'Inicio');
+    const end = date('end', v.end, 'Fin');
+    if (start && end && end < start) check.fields.end = 'Elegí una fecha de fin igual o posterior al inicio.';
+    if (v.showInAgenda != null && typeof v.showInAgenda !== 'boolean') check.fields.showInAgenda = 'Indicá si el evento debe aparecer en la agenda.';
+    const result = {
+      ...base, kind, start, end, location: text('location', v.location, 220, 'Lugar'),
+      showInAgenda: v.showInAgenda !== false, ctaLabel: text('ctaLabel', v.ctaLabel, 64, 'Texto del botón'),
+      ctaUrl: check.take('ctaUrl', '', () => url(v.ctaUrl, 'Enlace de inscripción', 'https')),
     };
+    if (forPublish) addPublishIssues(result, check.fields);
+    check.done();
+    return result;
   }
   if (v.currency != null && v.currency !== 'ARS' && v.currency !== 'USD') {
-    throw new CmsError(400, 'Elegí ARS o USD.');
+    check.fields.currency = 'Elegí ARS o USD.';
   }
-  return {
+  const result: ProposalContent = {
     ...base, kind, currency: v.currency === 'USD' ? 'USD' : 'ARS',
-    client: field(v.client, 180, 'Cliente o grupo'),
-    dates: field(v.dates, 180, 'Fechas del encuentro'),
-    guests: field(v.guests, 100, 'Cantidad de personas'),
-    validThrough: dateField(v.validThrough, 'Vigencia'),
-    includes: field(v.includes, 3200, 'Incluye'),
-    terms: field(v.terms, 3200, 'Condiciones'),
-    lines: readList(v.lines, 40, 'Ítems').map(entry => {
-      const line = object(entry);
-      if (typeof line.quantity !== 'number' || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 10000
-        || typeof line.amountMinor !== 'number' || !Number.isSafeInteger(line.amountMinor)
-        || line.amountMinor < 0 || line.amountMinor > 1_000_000_000) {
-        throw new CmsError(400, 'Revisá la cantidad y el importe unitario de los ítems.');
-      }
-      return { label: field(line.label, 160, 'Concepto'), quantity: line.quantity, amountMinor: line.amountMinor };
+    client: text('client', v.client, 180, 'Cliente o grupo'),
+    dates: text('dates', v.dates, 180, 'Fechas del encuentro'),
+    guests: text('guests', v.guests, 100, 'Cantidad de personas'),
+    validThrough: date('validThrough', v.validThrough, 'Vigencia'),
+    includes: text('includes', v.includes, 3200, 'Incluye'),
+    terms: text('terms', v.terms, 3200, 'Condiciones'),
+    lines: check.take('lines', [], () => readList(v.lines, 40, 'Ítems')).map((entry, index) => {
+      const path = 'lines.' + index;
+      const line = check.take(path, {} as RecordValue, () => object(entry));
+      const quantity = check.take(path + '.quantity', 1, () => {
+        if (typeof line.quantity !== 'number' || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 10000) {
+          throw new CmsError(400, 'Ingresá una cantidad entera entre 1 y 10.000.');
+        }
+        return line.quantity;
+      });
+      const amountMinor = check.take(path + '.amountMinor', 0, () => {
+        if (typeof line.amountMinor !== 'number' || !Number.isSafeInteger(line.amountMinor)
+            || line.amountMinor < 0 || line.amountMinor > 1_000_000_000) {
+          throw new CmsError(400, 'Ingresá un precio entre 0 y 10.000.000, con hasta dos decimales y sin separador de miles (ej.: 65000,50).');
+        }
+        return line.amountMinor;
+      });
+      return { label: text(path + '.label', line.label, 160, 'Concepto'), quantity, amountMinor };
     }),
   };
+  if (forPublish) addPublishIssues(result, check.fields);
+  check.done();
+  return result;
 }
 
 export function publishable(content: Content, today = cordobaDay()) {
-  if (!content.title || !content.intro) throw new CmsError(400, 'Completá el título y la introducción.');
-  if ((content.image && !content.alt) || content.sections.some(s => s.image && !s.alt)) {
-    throw new CmsError(400, 'Agregá una descripción a cada imagen.');
-  }
-  if (content.sections.some(s => !s.title || (!s.text && !s.image))) {
-    throw new CmsError(400, 'Cada sección necesita título y texto o imagen.');
-  }
+  const { fields, done } = validation();
+  addPublishIssues(content, fields, today);
+  done();
+}
+
+function addPublishIssues(content: Content, fields: Record<string, string>, today = cordobaDay()) {
+  if (!content.title) fields.title ??= 'Escribí el título de la página.';
+  if (!content.intro) fields.intro ??= 'Escribí una introducción breve.';
+  if (content.image && !content.alt) fields.alt ??= 'Describí la imagen de portada.';
+  content.sections.forEach((section, index) => {
+    const path = 'sections.' + index;
+    if (!section.title) fields[path + '.title'] ??= 'Escribí el título de esta sección.';
+    if (!section.text && !section.image && !fields[path + '.image']) fields[path + '.text'] ??= 'Agregá un texto o una imagen en esta sección.';
+    if (section.image && !section.alt) fields[path + '.alt'] ??= 'Describí la imagen de esta sección.';
+  });
   if (content.kind === 'event') {
-    if (!content.start || !content.location || !content.ctaLabel || !content.ctaUrl) {
-      throw new CmsError(400, 'Completá el inicio, lugar y botón de inscripción.');
-    }
-    if (content.showInAgenda && !content.image) throw new CmsError(400, 'Agregá una portada para mostrar el evento en la agenda.');
-  } else if (!content.client || !content.validThrough || content.validThrough < today
-    || !content.lines.length || content.lines.some(l => !l.label)) {
-    throw new CmsError(400, 'Completá el cliente, una vigencia actual y al menos un ítem con concepto.');
+    if (!content.start) fields.start ??= 'Elegí la fecha de inicio del evento.';
+    if (!content.location) fields.location ??= 'Indicá dónde se realiza el evento.';
+    if (!content.ctaLabel) fields.ctaLabel ??= 'Escribí el texto del botón (ej.: Inscribirme).';
+    if (!content.ctaUrl) fields.ctaUrl ??= 'Agregá un enlace HTTPS de WhatsApp o inscripción.';
+    if (content.showInAgenda && !content.image) fields.image ??= 'Agregá una portada para mostrar el evento en la agenda.';
+  } else {
+    if (!content.client) fields.client ??= 'Ingresá el nombre del cliente o del grupo.';
+    if (!content.validThrough) fields.validThrough ??= 'Elegí hasta qué fecha es válido el presupuesto.';
+    else if (content.validThrough < today) fields.validThrough ??= 'Elegí una fecha de vigencia de hoy o posterior (hora de Córdoba).';
+    if (!content.lines.length) fields.lines ??= 'Agregá al menos un ítem al presupuesto.';
+    content.lines.forEach((line, index) => {
+      if (!line.label) fields['lines.' + index + '.label'] ??= 'Describí qué incluye este ítem.';
+    });
   }
 }
 

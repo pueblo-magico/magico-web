@@ -156,12 +156,13 @@ export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
 const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at';
 const CONFLICT = 'Otra persona cambió esta página. Reabrila para ver la última versión.';
 const SLUG_USED = 'Ese identificador ya está en uso. Elegí otro para guardar esta página.';
+const slugInUse = () => new CmsError(409, SLUG_USED, 'slug_in_use', { slug: SLUG_USED });
+const SELECT_ENTRY = 'SELECT ' + ENTRY_COLUMNS +
+  ", EXISTS(SELECT 1 FROM cms_activity WHERE entry_id=cms_entries.id AND action='publish') AS slug_locked " +
+  'FROM cms_entries ';
 export async function loadEntry(db: Db, id: unknown): Promise<Entry | null> {
   if (typeof id !== 'string' || !ID.test(id)) return null;
-  return db.prepare('SELECT ' + ENTRY_COLUMNS +
-    ", EXISTS(SELECT 1 FROM cms_activity WHERE entry_id=cms_entries.id AND action='publish') AS slug_locked " +
-    'FROM cms_entries WHERE id=?')
-    .bind(id).first<Entry>();
+  return db.prepare(SELECT_ENTRY + 'WHERE id=?').bind(id).first<Entry>();
 }
 
 export async function publicEntry(db: Db, slug: string, kind: Kind) {
@@ -220,12 +221,16 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
   if (action === 'suggest-copy-slug') {
     return json({ slug: await suggestCopySlug(db, parseKind(input.kind), parseSlug(input.slug)) });
   }
+  if (action === 'validate') {
+    parseSlug(input.slug);
+    normalize(parseKind(input.kind), input.draft, true);
+    return json({ ok: true });
+  }
   if (action === 'create') {
     const kind = parseKind(input.kind);
     const slug = parseSlug(input.slug);
-    const content = normalize(kind, input.draft);
     const publish = input.publish === true;
-    if (publish) publishable(content);
+    const content = normalize(kind, input.draft, publish);
     const draft = JSON.stringify(content);
     // D1 counts trigger writes in meta.changes. RETURNING reports the entry itself.
     const result = await db.prepare(
@@ -233,7 +238,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
       'ON CONFLICT(kind,slug) DO NOTHING RETURNING ' + ENTRY_COLUMNS,
     ).bind(crypto.randomUUID(), kind, slug, draft, publish ? draft : null,
       publish && kind === 'proposal' ? random() : null, Date.now(), who.digest, publish ? 'publish' : 'create').first<Entry>();
-    if (!result) throw new CmsError(409, SLUG_USED);
+    if (!result) throw slugInUse();
     return json(await entryDetails(env, result), 201);
   }
   if (!['open', 'save', 'publish', 'unpublish', 'rotate-link', 'activity'].includes(action)) {
@@ -250,18 +255,23 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     return json({ items: results });
   }
 
-  if (input.version !== entry.version) throw new CmsError(409, CONFLICT);
+  if (input.version !== entry.version) throw new CmsError(409, CONFLICT, 'version_conflict');
   const locked = !!(entry.slug_locked || entry.published);
   let { slug, draft, published, share_nonce } = entry;
   if (action === 'save' || action === 'publish') {
     if (input.slug !== undefined) {
       slug = parseSlug(input.slug);
-      if (locked && slug !== entry.slug) throw new CmsError(400, 'La URL no puede cambiar después de la primera publicación.');
+      if (locked && slug !== entry.slug) {
+        const error = 'La URL no puede cambiar después de la primera publicación.';
+        throw new CmsError(400, error, 'invalid_input', { slug: error });
+      }
     }
-    if (action === 'save' || input.draft !== undefined) draft = JSON.stringify(normalize(entry.kind, input.draft));
+    if (action === 'save' || input.draft !== undefined) {
+      draft = JSON.stringify(normalize(entry.kind, input.draft, action === 'publish'));
+    }
   }
   if (action === 'publish') {
-    publishable(JSON.parse(draft));
+    if (input.draft === undefined) publishable(JSON.parse(draft));
     published = draft;
     if (entry.kind === 'proposal' && !share_nonce) share_nonce = random();
   }
@@ -282,7 +292,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     entry.kind, slug, entry.id).first<Entry>();
   if (!result) {
     const current = await loadEntry(db, entry.id);
-    throw new CmsError(409, current?.version === entry.version ? SLUG_USED : CONFLICT);
+    throw current?.version === entry.version ? slugInUse() : new CmsError(409, CONFLICT, 'version_conflict');
   }
   return json(await entryDetails(env, { ...result, slug_locked: locked || action === 'publish' ? 1 : 0 }));
 }

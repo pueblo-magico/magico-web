@@ -29,7 +29,9 @@ export function onRequestGet() {
 }
 
 function errorResponse(error: unknown) {
-  if (error instanceof CmsError) return json({ error: error.message }, error.status);
+  if (error instanceof CmsError) return json({
+    error: error.message, ...(error.fields ? { fields: error.fields } : {}),
+  }, error.status);
   console.error('CMS request failed');
   return json({ error: 'El editor no está disponible en este momento.' }, 503);
 }

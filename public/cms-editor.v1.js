@@ -2,6 +2,8 @@ const root = document.querySelector('#cms-editor');
 const feedback = document.querySelector('#cms-feedback');
 const API = '/api/v1/cms/';
 let pending = false;
+let nextErrorId = 0;
+let nextLabelId = 0;
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -26,18 +28,70 @@ async function api(action, params = {}) {
     body: JSON.stringify(params),
   });
   const result = await response.json().catch(() => ({ error: 'No pudimos conectar con el editor.' }));
-  if (!response.ok) throw Object.assign(new Error(result.error || 'No pudimos completar la acción.'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(result.error || 'No pudimos completar la acción.'),
+    { status: response.status, fields: result.fields });
   return result;
 }
 async function work(action, keepViewOn401 = false) {
   if (pending) return;
   pending = true;
   root.setAttribute('aria-busy', 'true');
+  clearFieldErrors();
   try { await action(); }
   catch (error) {
     if (error.status === 401 && !keepViewOn401) showLogin();
-    note(error.message || 'No pudimos completar la acción.', true);
+    const marked = error.fields && showFieldErrors(error.fields);
+    note(marked ? 'Revisá los campos marcados.' : error.message || 'No pudimos completar la acción.', true);
   } finally { pending = false; root.removeAttribute('aria-busy'); }
+}
+function clearFieldError(control) {
+  const id = control.dataset.cmsErrorId;
+  if (!id) return;
+  document.getElementById(id)?.remove();
+  const descriptions = (control.getAttribute('aria-describedby') || '').split(' ').filter(x => x && x !== id);
+  if (descriptions.length) control.setAttribute('aria-describedby', descriptions.join(' '));
+  else control.removeAttribute('aria-describedby');
+  control.removeAttribute('aria-invalid');
+  delete control.dataset.cmsErrorId;
+}
+function clearFieldErrors() {
+  root.querySelectorAll('[data-cms-error-id]').forEach(clearFieldError);
+}
+function showFieldErrors(fields) {
+  const form = root.querySelector('#cms-content-form');
+  if (!form) return;
+  const nestedNames = {
+    sections: { title: 'sectionTitle', text: 'sectionText', image: 'sectionImage', alt: 'sectionAlt' },
+    lines: { label: 'lineLabel', quantity: 'lineQuantity', amountMinor: 'linePrice' },
+  };
+  const controls = [];
+  for (const [path, message] of Object.entries(fields)) {
+    const parts = path.split('.');
+    const kind = parts[0];
+    let control;
+    if (Object.hasOwn(nestedNames, kind)) {
+      const collection = form.querySelector('[data-cms-collection="' + kind + '"]');
+      if (parts.length === 1) control = collection?.querySelector('[data-cms-add]');
+      else if (/^\d+$/.test(parts[1]) && Object.hasOwn(nestedNames[kind], parts[2])) {
+        control = collection?.querySelectorAll('.collection-row')[Number(parts[1])]
+          ?.querySelector('[name="' + nestedNames[kind][parts[2]] + '"]');
+      }
+    } else if (parts.length === 1) control = form.elements.namedItem(path);
+    if (!(control instanceof HTMLElement) || typeof message !== 'string') continue;
+    clearFieldError(control);
+    const id = 'cms-error-' + (++nextErrorId);
+    const description = el('span', { id, className: 'field-error' }, message);
+    const label = control.closest('label');
+    if (label?.querySelector('.field-label')) label.append(description);
+    else (label || control).after(description);
+    control.dataset.cmsErrorId = id;
+    if (control.tagName !== 'BUTTON') control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), id].filter(Boolean).join(' '));
+    controls.push(control);
+  }
+  controls.sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  controls[0]?.focus();
+  return controls.length;
 }
 function showLogin() {
   const input = el('input', {
@@ -85,9 +139,11 @@ const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerC
 const valueOf = (form, name) => form.elements.namedItem(name).value.trim();
 function inputField(name, label, value = '', opts = {}) {
   const { long, type = 'text', ...attrs } = opts;
+  const labelId = 'cms-label-' + (++nextLabelId);
   const field = long ? el('textarea', { name, rows: '4', ...attrs }, value)
     : el('input', { name, type, value, ...attrs });
-  return el('label', {}, label, field);
+  field.setAttribute('aria-labelledby', labelId);
+  return el('label', {}, el('span', { id: labelId, className: 'field-label' }, label), field);
 }
 function makeCollection(title, rows, renderRow, max) {
   const items = el('div', { className: 'collection-items' });
@@ -102,12 +158,18 @@ function makeCollection(title, rows, renderRow, max) {
     items.append(row);
   };
   rows.forEach(add);
-  return el('fieldset', { className: 'panel' }, el('legend', {}, title), items,
-    button('Agregar ' + (title === 'Secciones' ? 'sección' : 'ítem'), () => {
-      const before = items.children.length;
-      add({});
-      if (items.children.length > before) items.lastElementChild.querySelector('input').focus();
-    }));
+  const section = title === 'Secciones';
+  const addButton = button('Agregar ' + (section ? 'sección' : 'ítem'), () => {
+    const before = items.children.length;
+    add({});
+    if (items.children.length > before) {
+      clearFieldError(addButton);
+      items.lastElementChild.querySelector('input').focus();
+    }
+  });
+  addButton.dataset.cmsAdd = '1';
+  return el('fieldset', { className: 'panel', 'data-cms-collection': section ? 'sections' : 'lines' },
+    el('legend', {}, title), items, addButton);
 }
 const sectionsBlock = sections => makeCollection('Secciones', sections, s => el('div', { className: 'grid' },
   inputField('sectionTitle', 'Título (por ejemplo: Programa o Preguntas frecuentes)', s.title, { maxlength: '95' }),
@@ -126,7 +188,7 @@ function showEditor(entry) {
   const data = entry.draft;
   const sectionFields = sectionsBlock(data.sections || []);
   const pricing = event ? null : linesBlock(data.lines || []);
-  const form = el('form', { id: 'cms-content-form', autocomplete: 'off', onsubmit: e => {
+  const form = el('form', { id: 'cms-content-form', autocomplete: 'off', noValidate: true, onsubmit: e => {
     e.preventDefault();
     void work(() => save('Borrador guardado.'));
   } },
@@ -164,6 +226,8 @@ function showEditor(entry) {
   const previewBox = el('div');
   const history = el('div');
   const slug = form.elements.namedItem('slug');
+  form.addEventListener('input', e => clearFieldError(e.target));
+  form.addEventListener('change', e => clearFieldError(e.target));
   const title = form.elements.namedItem('title');
   if (entry.slug) slug.dataset.custom = '1';
   title.addEventListener('input', () => { if (!slug.readOnly && !slug.dataset.custom) slug.value = slugify(title.value); });
@@ -179,18 +243,14 @@ function showEditor(entry) {
       ctaLabel: v('ctaLabel'), ctaUrl: v('ctaUrl'), showInAgenda: form.elements.namedItem('showInAgenda').checked };
     const lines = rows(pricing, 'line').map(get => {
       const amount = get('Price').replace(',', '.');
-      if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(amount)) throw new Error('Usá un importe como 65000 o 65000,50, sin separador de miles.');
-      return { label: get('Label'), quantity: Number(get('Quantity')), amountMinor: Math.round(Number(amount) * 100) };
+      return { label: get('Label'), quantity: /^\d+$/.test(get('Quantity')) ? Number(get('Quantity')) : null,
+        amountMinor: /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : null };
     });
     return { ...base, lines, client: v('client'), dates: v('dates'), guests: v('guests'),
       currency: v('currency'), validThrough: v('validThrough'), includes: v('includes'), terms: v('terms') };
   }
   async function save(message, publish = false, draft = values()) {
     const id = slug.value.trim();
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
-      slug.focus();
-      throw new Error('Completá el identificador con letras minúsculas, números y guiones.');
-    }
     entry = entry.id
       ? await api(publish ? 'publish' : 'save', { id: entry.id, version: entry.version, slug: id, draft })
       : await api('create', { kind: entry.kind, slug: id, draft, publish });
@@ -198,31 +258,6 @@ function showEditor(entry) {
     slug.dataset.custom = '1';
     refresh();
     if (message) note(message);
-  }
-  function checkPublish(draft) {
-    const missing = [];
-    if (!draft.title) missing.push('título');
-    if (!draft.intro) missing.push('introducción');
-    if (event) {
-      if (!draft.start) missing.push('fecha de inicio');
-      if (!draft.location) missing.push('lugar');
-      if (!draft.ctaLabel) missing.push('texto del botón');
-      if (!draft.ctaUrl) missing.push('enlace de inscripción');
-      if (draft.showInAgenda && !draft.image) missing.push('portada (para aparecer en la agenda)');
-    } else {
-      if (!draft.client) missing.push('cliente o grupo');
-      if (!draft.validThrough) missing.push('vigencia');
-      if (!draft.lines.length || draft.lines.some(line => !line.label)) missing.push('al menos un ítem y todos los conceptos');
-    }
-    if (missing.length) throw new Error('Para publicar, completá: ' + missing.join(', ') + '.');
-    if (event && !/^https:\/\//i.test(draft.ctaUrl)) throw new Error('El enlace de inscripción debe empezar con https://.');
-    if (event && draft.end && draft.end < draft.start) throw new Error('La fecha de fin no puede ser anterior al inicio.');
-    if ((draft.image && !draft.alt) || draft.sections.some(s => s.image && !s.alt)) {
-      throw new Error('Para publicar, agregá una descripción a cada imagen.');
-    }
-    if (draft.sections.some(s => !s.title || (!s.text && !s.image))) {
-      throw new Error('Cada sección necesita un título y un texto o imagen.');
-    }
   }
   function refresh() {
     slug.readOnly = !!entry.slugLocked;
@@ -279,9 +314,8 @@ function showEditor(entry) {
         previewBox.scrollIntoView({ behavior: 'smooth' });
       })),
       button('Publicar', () => void work(async () => {
-        if (!form.reportValidity()) return;
         const draft = values();
-        checkPublish(draft);
+        await api('validate', { kind: entry.kind, slug: slug.value.trim(), draft });
         if (!confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
         await save('Página publicada.', true, draft);
       }), 'primary')),
