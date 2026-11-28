@@ -245,6 +245,7 @@ test('preview links snapshot public event images in private storage and bind eac
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(new Headers(options.headers).has('Authorization'), false);
+    assert.equal(options.redirect, 'manual');
     if (url.hostname === 'cloudflare-dns.com' || url.hostname === 'dns.google') {
       const host = url.searchParams.get('name');
       if (host === 'photos.example.com' && url.hostname === 'cloudflare-dns.com') return new Response(null, { status: 503 });
@@ -253,7 +254,6 @@ test('preview links snapshot public event images in private storage and bind eac
       ];
       return Response.json({ Status: 0, Answer });
     }
-    assert.equal(options.redirect, 'manual');
     outbound.push(url.hostname);
     if (url.hostname === 'photos.example.com') return Response.redirect('https://cdn.example.com/photo');
     if (url.hostname === 'cdn.example.com') return new Response(bytes);

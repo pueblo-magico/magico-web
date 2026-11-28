@@ -31,7 +31,7 @@ async function publicDestination(url: URL, signal: AbortSignal) {
       dns.searchParams.set('name', url.hostname);
       dns.searchParams.set('type', type);
       try {
-        const response = await fetch(dns, { headers: { Accept: 'application/dns-json' }, redirect: 'error', signal });
+        const response = await fetch(dns.href, { headers: { Accept: 'application/dns-json' }, redirect: 'manual', signal });
         if (response.ok) {
           const { Status, Answer } = await response.json() as { Status: number; Answer?: { type: number; data: string }[] };
           if (Status === 0) return (Answer ?? []).filter(record => record.type === 1 || record.type === 28);
@@ -99,7 +99,7 @@ export async function downloadPreviewImage(source: string) {
     let url = new URL(source);
     for (let redirects = 0; redirects <= 3; redirects++) {
       await publicDestination(url, signal);
-      const response = await fetch(url, { headers: { Accept: mimeTypes, 'User-Agent': 'PuebloMagico-CMS/1.0' },
+      const response = await fetch(url.href, { headers: { Accept: mimeTypes, 'User-Agent': 'PuebloMagico-CMS/1.0' },
         redirect: 'manual', signal });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get('Location');
