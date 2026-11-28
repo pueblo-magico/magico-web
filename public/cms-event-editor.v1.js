@@ -1,0 +1,155 @@
+const types = {
+  text: 'Texto', list: 'Lista', pricing: 'Precios', team: 'Equipo', testimonials: 'Testimonios',
+  faq: 'Preguntas frecuentes', gallery: 'Galería', cta: 'Invitación final',
+};
+const icons = { '': 'Sin ícono', mountain: 'Montaña', calendar: 'Calendario', pin: 'Lugar',
+  bed: 'Alojamiento', food: 'Comidas', fire: 'Fuego', users: 'Personas', leaf: 'Naturaleza', heart: 'Corazón', check: 'Incluido' };
+const txt = (key, label) => [key, label];
+const rich = (key, label) => [key, label, 'rich'];
+const sel = (key, label, choices, fallback) => [key, label, choices, fallback];
+const bool = (key, label, fallback = false) => [key, label, 'boolean', fallback];
+const price = ['amountMinor', 'Precio (ej. 65000,50; vacío para Consultar)', 'price'];
+const photoFields = [txt('src', 'Imagen (URL HTTPS o ruta /uploads/…)'), txt('alt', 'Descripción de la imagen'),
+  txt('caption', 'Epígrafe (opcional)')];
+const actionFields = [txt('label', 'Texto del botón'), txt('href', 'Destino del botón (HTTPS, ruta del sitio o #sección)')];
+
+export function createEventFields(data, ui) {
+  const { el, inputField, button, note } = ui;
+  const maxItems = { list: 20, pricing: 8, team: 15, testimonials: 15, faq: 18, gallery: 16 };
+  const itemFields = {
+    list: [txt('title', 'Título del elemento'), rich('text', 'Descripción del elemento'), sel('icon', 'Ícono', icons, ''),
+      ['image', 'Imagen del elemento', 'photo']],
+    pricing: [txt('title', 'Nombre de la opción'), price, sel('currency', 'Moneda', { ARS: 'ARS', USD: 'USD' }, 'ARS'),
+      txt('unit', 'Unidad (ej. por persona)'), rich('text', 'Incluye o condiciones'), bool('highlighted', 'Destacar esta opción'),
+      ['action', 'Botón de la opción', 'action']],
+    team: [txt('name', 'Nombre'), txt('role', 'Rol'), rich('text', 'Biografía'), ['image', 'Foto de la persona', 'photo'], txt('link', 'Enlace al perfil')],
+    testimonials: [txt('name', 'Quién da el testimonio'), rich('text', 'Testimonio'), txt('videoId', 'Identificador de YouTube (11 caracteres)'),
+      ['image', 'Foto del testimonio', 'photo']],
+    faq: [txt('question', 'Pregunta'), rich('answer', 'Respuesta')],
+    gallery: photoFields,
+  };
+  const block = (label, ...children) => el('fieldset', { className: 'panel event-editor-block' }, el('legend', {}, label), ...children);
+
+  function simple([key, label, type, fallback], initial) {
+    let control;
+    let node;
+    const value = initial ?? fallback ?? '';
+    if (type === 'boolean') {
+      control = el('input', { type: 'checkbox', checked: Boolean(value) });
+      node = el('label', { className: 'check' }, control, label);
+    } else if (type && typeof type === 'object') {
+      control = el('select', {}, ...Object.entries(type).map(([v, label]) => el('option', { value: v, selected: v === value }, label)));
+      node = el('label', {}, label, control);
+    } else {
+      const show = type === 'price' && typeof value === 'number' ? (value / 100).toFixed(2).replace('.', ',') : value;
+      node = inputField('', label, show, type === 'rich' ? { long: true, placeholder: 'Formato: **negrita**, *itálica*, listas y enlaces Markdown.' }
+        : type === 'price' ? { inputmode: 'decimal' } : {});
+      control = node.querySelector('input,textarea');
+    }
+    return { node, read(path) {
+      control.dataset.cmsPath = path;
+      if (type === 'boolean') return control.checked;
+      const raw = control.value.trim();
+      if (type !== 'price') return raw;
+      if (!raw) return null;
+      return /^\d{1,8}(?:[,.]\d{1,2})?$/.test(raw) ? Math.round(Number(raw.replace(',', '.')) * 100) : 'invalid';
+    } };
+  }
+
+  function fields(defs, data = {}) {
+    const parts = defs.map(spec => {
+      const [key, title, type] = spec;
+      if (type === 'photo' || type === 'action') {
+        const inner = fields(type === 'photo' ? photoFields : actionFields, data[key] || {});
+        return [key, { node: block(title, inner.node), read(path) {
+          const val = inner.read(path);
+          return Object.values(val).some(Boolean) ? val : null;
+        } }];
+      }
+      return [key, simple(spec, data[key])];
+    });
+    return { node: el('div', { className: 'grid' }, ...parts.map(([, piece]) => piece.node)),
+      read: path => Object.fromEntries(parts.map(([key, piece]) => [key, piece.read(path + '.' + key)])) };
+  }
+  function collection(label, addLabel, values, make, max, controls = []) {
+    const rows = el('div', { className: 'collection-items' });
+    const readers = new WeakMap();
+    function add(data = {}) {
+      if (rows.children.length >= max) { note('Se alcanzó el máximo de ' + max + '.', true); return; }
+      const item = make(data);
+      const row = el('div', { className: 'collection-row' }, item.node,
+        el('div', { className: 'toolbar' },
+          button('Subir', () => { if (row.previousElementSibling) rows.insertBefore(row, row.previousElementSibling); }),
+          button('Bajar', () => { if (row.nextElementSibling) rows.insertBefore(row.nextElementSibling, row); }),
+          button('Quitar', () => row.remove())));
+      readers.set(row, item.read);
+      rows.append(row);
+      return row;
+    }
+    values.forEach(add);
+    const append = button(addLabel, () => add()?.querySelector('input,textarea,select')?.focus());
+    return { node: block(label, rows, ...controls, append), read(path) {
+      append.dataset.cmsPath = path;
+      return Array.from(rows.children, (row, i) => readers.get(row)(path + '.' + i));
+    } };
+  }
+
+  const tags = (value, label) => collection(label, 'Agregar etiqueta', value || [],
+    v => simple(['', 'Etiqueta'], typeof v === 'string' ? v : ''), 6);
+  const buttons = (value, label) => collection(label, 'Agregar botón', value || [], a => fields(actionFields, a), 2);
+  const baseHero = data.hero || { actions: [{ label: data.ctaLabel || '', href: data.ctaUrl || '' }] };
+  const heroText = fields([txt('subtitle', 'Subtítulo del encabezado'), rich('description', 'Descripción del encabezado')], baseHero);
+  // The hero description is rendered as prose, not Markdown.
+  heroText.node.querySelector('textarea')?.removeAttribute('placeholder');
+  const above = tags(baseHero.tagsAbove, 'Etiquetas arriba del título');
+  const below = tags(baseHero.tagsBelow, 'Etiquetas debajo de la descripción');
+  const heroButtons = buttons(baseHero.actions, 'Botones del encabezado');
+
+  const used = new Set(data.sections?.filter(s => s.type).map(s => s.id) || []);
+  const existing = (data.sections || []).map((s, i) => {
+    if (s.type) return s;
+    let id = 'seccion-' + (i + 1);
+    while (used.has(id)) id += '-texto';
+    used.add(id);
+    return { id, type: 'text', title: s.title, body: s.text,
+      image: s.image ? { src: s.image, alt: s.alt, caption: '' } : null, showInNav: true };
+  });
+  const picker = el('select', { 'aria-label': 'Tipo de sección' },
+    ...Object.entries(types).map(([v, label]) => el('option', { value: v }, label)));
+  const sections = collection('Secciones del evento', 'Agregar sección', existing, value => {
+    const enabled = value.type ? value : { type: picker.value, id: picker.value + '-' + crypto.randomUUID().slice(0, 8), showInNav: true };
+    const { type } = enabled;
+    const common = fields([txt('title', 'Título de sección'), txt('subtitle', 'Subtítulo de sección'),
+      rich('body', 'Texto enriquecido de sección'), txt('id', 'Identificador de sección (para enlaces)'),
+      txt('navLabel', 'Etiqueta corta para la navegación'), bool('showInNav', 'Mostrar en la navegación', true)], enabled);
+    let extras;
+    let nested;
+    if (type === 'text') extras = fields([
+      sel('imagePosition', 'Posición de la imagen', { left: 'Izquierda', right: 'Derecha', stacked: 'Debajo del texto' }, 'right'),
+      ['image', 'Imagen de la sección', 'photo'],
+    ], enabled);
+    if (type === 'list') extras = fields([sel('layout', 'Diseño de la lista', {
+      numbered: 'Numerada', cards: 'Tarjetas', icons: 'Tarjetas con íconos', logos: 'Grilla de logos',
+    }, 'cards')], enabled);
+    if (type === 'gallery') extras = fields([sel('layout', 'Diseño de la galería', { grid: 'Grilla', rail: 'Carrusel' }, 'grid')], enabled);
+    if (type === 'cta') {
+      extras = fields([['image', 'Imagen de fondo', 'photo']], enabled);
+      nested = buttons(enabled.actions, 'Botones de esta sección');
+    } else if (itemFields[type]) {
+      nested = collection('Contenido de ' + types[type], type === 'gallery' ? 'Agregar imagen' : type === 'faq' ? 'Agregar pregunta' : 'Agregar elemento',
+        enabled.items || [], item => fields(itemFields[type], item), maxItems[type]);
+    }
+    return { node: el('div', {}, el('p', { className: 'eyebrow' }, types[type]), common.node, extras?.node, nested?.node), read(path) {
+      const model = { type, ...common.read(path), ...extras?.read(path) };
+      if (nested) model[type === 'cta' ? 'actions' : 'items'] = nested.read(path + (type === 'cta' ? '.actions' : '.items'));
+      return model;
+    } };
+  }, 16, [el('label', {}, 'Tipo de sección', picker)]);
+
+  return {
+    hero: block('Encabezado del evento', heroText.node, above.node, below.node, heroButtons.node),
+    sections: sections.node,
+    read() { return { hero: { ...heroText.read('hero'), tagsAbove: above.read('hero.tagsAbove'),
+      tagsBelow: below.read('hero.tagsBelow'), actions: heroButtons.read('hero.actions') }, sections: sections.read('sections') }; },
+  };
+}

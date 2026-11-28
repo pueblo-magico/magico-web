@@ -38,7 +38,7 @@ export async function onRequest({ request, env, params }: CmsContext) {
       if (!entry) throw new CmsError(404, 'No encontramos esa página.', 'entry_not_found');
       return json(await entryDetails(env, entry));
     }
-    return await editorialAction(action, env, db, who, input);
+    return await editorialAction(action, env, db, who, input, request.url);
   } catch (error) {
     if (error instanceof CmsError) {
       const code = error.code ?? ({ 400: 'invalid_input', 404: 'entry_not_found', 409: 'conflict',

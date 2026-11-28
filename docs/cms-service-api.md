@@ -38,7 +38,7 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 | lookup | {kind, slug} | Lo mismo, por tipo e identificador |
 | create | {kind, slug, draft, publish?} | 201, nueva entrada; borrador por defecto |
 | save | {id, version, draft, slug?} | Guarda solo el borrador |
-| preview | {id} | {markup}, HTML del borrador guardado |
+| preview | {id} | {markup, interactive}, HTML del borrador guardado |
 | validate | {kind, slug, draft} | Comprueba requisitos de publicación sin guardar nada |
 | publish | {id, version, draft?, slug?} | Publica el borrador, o valida y guarda/publica el formulario nuevo en un paso |
 | unpublish | {id, version} | Retira la publicación; conserva el borrador |
@@ -49,6 +49,7 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 Para duplicar: open → suggest-copy-slug → create sin publish. El identificador
 no cambia tras la primera publicación. Los objetos draft siguen el mismo modelo
 y validación que el editor: EventContent y ProposalContent en ../cms/content.ts.
+Consultar el [contrato de la plantilla y secciones de eventos](cms-event-layout.md).
 kind admite event o proposal. Los importes de presupuesto van en unidades
 menores enteras (65000,50 → 6500050); la moneda es ARS o USD. Las fechas ISO de
 evento y de vigencia se interpretan en la zona de Córdoba. Los enlaces
@@ -75,7 +76,7 @@ slug_in_use; una versión anterior responde 409 version_conflict. Ante un timeou
 de save, publish, unpublish o rotate-link, reabrir la entrada y consultar el
 historial; no repetir a ciegas. Una clave ausente o revocada devuelve 401. Los errores de campos incluyen
 `fields`, un objeto que mapea identificadores estables (por ejemplo `ctaUrl`,
-`sections.0.alt`, `lines.1.amountMinor` o `slug`) a mensajes en español.
+`sections.0.image.alt`, `lines.1.amountMinor` o `slug`) a mensajes en español.
 
 La API estará disponible una vez desplegada esta rama. Verificar primero el
 arreglo de guardado/publicación del piloto y usar datos ficticios en la primera

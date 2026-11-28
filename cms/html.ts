@@ -16,7 +16,8 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<meta property="og:description" content="' + escape(description || '') + '">',
     shareImage ? '<meta property="og:image" content="' + escape(new URL(shareImage, canonical).href) + '">' : '',
   ].join('') : '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">';
-  const security = "default-src 'none'; img-src 'self' https:; style-src 'self'; script-src " +
+  const security = "default-src 'none'; img-src 'self' https: data:; style-src 'self'" +
+    (script === 'editor' ? " 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" : '') + "; script-src " +
     (script ? "'self'" : "'none'") + "; connect-src 'self'; frame-src 'self'; base-uri 'none'; object-src 'none'; " +
     "form-action 'self'; frame-ancestors 'none'";
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
@@ -26,8 +27,8 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css' + (script === 'editor' ? '?v=3' : '') + '">' +
-    (script ? '<script type="module" src="/cms-' + script + '.v1.js' + (script === 'editor' ? '?v=3' : '') + '"></script>' : '') +
+    '<link rel="stylesheet" href="/cms-content.v1.css' + (script === 'editor' ? '?v=4' : '') + '">' +
+    (script ? '<script type="module" src="/cms-' + script + '.v1.js' + (script === 'editor' ? '?v=4' : '') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -66,7 +67,9 @@ function pageParts(data: Content) {
         '</tbody><tfoot><tr><th scope="row" colspan="3">Total</th><td>' + money(totalMinor(data)) + '</td></tr></tfoot></table></div></section>';
     }
   }
-  content += data.sections.map(section).join('');
+  content += data.sections.map(s => 'type' in s
+    ? '<section id="' + escape(s.id) + '" class="page-section"><h2>' + escape(s.title) + '</h2>' + p(s.body) + '</section>'
+    : section(s)).join('');
   if (!event && data.terms) content += '<section class="page-section"><h2>Condiciones</h2>' + p(data.terms) + '</section>';
   return content;
 }

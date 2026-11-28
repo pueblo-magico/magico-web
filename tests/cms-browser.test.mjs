@@ -41,7 +41,7 @@ async function serve() {
       if (url.pathname.startsWith('/api/v1/cms/')) response = await (get ? api.onRequestGet : api.onRequestPost)({ request, env, params: { action: parts[4] } });
       if (url.pathname.startsWith('/eventos/')) response = await event.onRequestGet({ request, env, params: { slug: parts[2] } });
       if (url.pathname.startsWith('/presupuestos/cms/')) response = await (get ? proposal.onRequestGet : proposal.onRequestPost)({ request, env, params: { id: parts[3] } });
-      if (/^\/cms-(?:editor|proposal|content)\.v1\.(?:css|js)$/.test(url.pathname)) {
+      if (/^\/cms-(?:editor|event-editor|proposal|content)\.v1\.(?:css|js)$/.test(url.pathname)) {
         const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
         response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
       }
@@ -72,10 +72,10 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await page.getByRole('button', { name: 'Nuevo evento' }).click();
   await page.locator('[name="title"]').fill('Trekking ficticio');
-  await page.getByLabel('Enlace de WhatsApp').fill('http://example.test');
+  await page.getByLabel('Destino del botón').fill('http://example.test');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   const location = page.getByLabel('Lugar', { exact: true });
-  const signup = page.getByLabel('Enlace de WhatsApp');
+  const signup = page.getByLabel('Destino del botón');
   await page.getByText('Indicá dónde se realiza el evento.', { exact: true }).waitFor();
   assert.equal(await location.getAttribute('aria-invalid'), 'true');
   assert.equal(await signup.getAttribute('aria-invalid'), 'true');
@@ -95,7 +95,20 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByLabel('Fecha de inicio').fill('2099-03-01');
   await page.getByLabel('Lugar').fill('Los Gigantes');
   await page.getByLabel('Texto del botón').fill('Consultar');
-  await page.getByLabel('Enlace de WhatsApp').fill('https://wa.me/54912345');
+  await page.getByLabel('Destino del botón').fill('https://wa.me/54912345');
+  await page.getByLabel('Tipo de sección').selectOption('faq');
+  await page.getByRole('button', { name: 'Agregar sección' }).click();
+  await page.getByLabel('Título de sección', { exact: true }).fill('Antes de salir');
+  await page.getByRole('button', { name: 'Agregar pregunta' }).click();
+  await page.getByLabel('Pregunta', { exact: true }).fill('¿Qué llevo?');
+  await page.getByLabel('Respuesta', { exact: true }).fill('Agua y abrigo.');
+  await page.getByLabel('Tipo de sección').selectOption('gallery');
+  await page.getByRole('button', { name: 'Agregar sección' }).click();
+  await page.getByLabel('Título de sección', { exact: true }).last().fill('El lugar');
+  await page.getByRole('button', { name: 'Agregar imagen' }).click();
+  const gallery = page.getByRole('group', { name: 'Contenido de Galería' });
+  await gallery.getByLabel('Imagen (URL').fill('/uploads/refu.webp');
+  await gallery.getByLabel('Descripción de la imagen').fill('Entrada del refugio');
   await page.getByRole('button', { name: 'Vista previa' }).click();
   await page.frameLocator('iframe').getByRole('heading', { name: 'Trekking ficticio' }).waitFor().catch(async error => {
     throw new Error('Vista previa: ' + await page.locator('#cms-feedback').textContent(), { cause: error });

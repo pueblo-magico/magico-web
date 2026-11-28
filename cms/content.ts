@@ -1,12 +1,16 @@
+import { eventHero, eventSection, validateLayoutLinks, type EventHero, type EventSection } from './event-layout.ts';
+
 export type Kind = 'event' | 'proposal';
 
 export type Section = { title: string; text: string; image: string; alt: string };
 export type Line = { label: string; quantity: number; amountMinor: number };
 
 type Common = { title: string; intro: string; image: string; alt: string; sections: Section[] };
-export type EventContent = Common & {
+export type EventContent = Omit<Common, 'sections'> & {
   kind: 'event'; start: string; end: string; location: string; showInAgenda: boolean;
   ctaLabel: string; ctaUrl: string;
+  hero?: EventHero;
+  sections: (Section | EventSection)[];
 };
 export type ProposalContent = Common & {
   kind: 'proposal'; client: string; dates: string; guests: string; validThrough: string;
@@ -134,7 +138,9 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     intro: text('intro', v.intro, 1800, 'Introducción'),
     image: image('image', v.image, 'Portada'),
     alt: text('alt', v.alt, 180, 'Descripción de portada'),
-    sections: check.take('sections', [], () => readList(v.sections, 10, 'Secciones')).map((entry, index) => {
+  };
+  const sections = check.take('sections', [], () => readList(v.sections, kind === 'event' ? 16 : 10, 'Secciones'));
+  const legacySection = (entry: unknown, index: number): Section => {
       const path = 'sections.' + index;
       const s = check.take(path, {} as RecordValue, () => object(entry));
       return {
@@ -143,17 +149,23 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
         image: image(path + '.image', s.image, 'Imagen de sección'),
         alt: text(path + '.alt', s.alt, 180, 'Descripción de imagen'),
       };
-    }),
   };
   if (kind === 'event') {
     const start = date('start', v.start, 'Inicio');
     const end = date('end', v.end, 'Fin');
     if (start && end && end < start) check.fields.end = 'Elegí una fecha de fin igual o posterior al inicio.';
     if (v.showInAgenda != null && typeof v.showInAgenda !== 'boolean') check.fields.showInAgenda = 'Indicá si el evento debe aparecer en la agenda.';
-    const result = {
+    const composed = sections.map((entry, index) =>
+      entry && typeof entry === 'object' && !Array.isArray(entry) && 'type' in entry
+        ? eventSection(entry, 'sections.' + index, check.fields, forPublish)
+        : legacySection(entry, index));
+    const hero = v.hero == null ? undefined : eventHero(v.hero, check.fields, forPublish);
+    if (forPublish) validateLayoutLinks(hero, composed.map(s => 'type' in s ? s : {}), check.fields);
+    const result: EventContent = {
       ...base, kind, start, end, location: text('location', v.location, 220, 'Lugar'),
       showInAgenda: v.showInAgenda !== false, ctaLabel: text('ctaLabel', v.ctaLabel, 64, 'Texto del botón'),
       ctaUrl: check.take('ctaUrl', '', () => url(v.ctaUrl, 'Enlace de inscripción', 'https')),
+      sections: composed, ...(hero ? { hero } : {}),
     };
     if (forPublish) addPublishIssues(result, check.fields);
     check.done();
@@ -163,7 +175,7 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     check.fields.currency = 'Elegí ARS o USD.';
   }
   const result: ProposalContent = {
-    ...base, kind, currency: v.currency === 'USD' ? 'USD' : 'ARS',
+    ...base, kind, sections: sections.map(legacySection), currency: v.currency === 'USD' ? 'USD' : 'ARS',
     client: text('client', v.client, 180, 'Cliente o grupo'),
     dates: text('dates', v.dates, 180, 'Fechas del encuentro'),
     guests: text('guests', v.guests, 100, 'Cantidad de personas'),
@@ -195,6 +207,7 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
 }
 
 export function publishable(content: Content, today = cordobaDay()) {
+  if (content.kind === 'event') { normalize('event', content, true); return; }
   const { fields, done } = validation();
   addPublishIssues(content, fields, today);
   done();
@@ -205,6 +218,7 @@ function addPublishIssues(content: Content, fields: Record<string, string>, toda
   if (!content.intro) fields.intro ??= 'Escribí una introducción breve.';
   if (content.image && !content.alt) fields.alt ??= 'Describí la imagen de portada.';
   content.sections.forEach((section, index) => {
+    if ('type' in section) return;
     const path = 'sections.' + index;
     if (!section.title) fields[path + '.title'] ??= 'Escribí el título de esta sección.';
     if (!section.text && !section.image && !fields[path + '.image']) fields[path + '.text'] ??= 'Agregá un texto o una imagen en esta sección.';
@@ -213,8 +227,10 @@ function addPublishIssues(content: Content, fields: Record<string, string>, toda
   if (content.kind === 'event') {
     if (!content.start) fields.start ??= 'Elegí la fecha de inicio del evento.';
     if (!content.location) fields.location ??= 'Indicá dónde se realiza el evento.';
-    if (!content.ctaLabel) fields.ctaLabel ??= 'Escribí el texto del botón (ej.: Inscribirme).';
-    if (!content.ctaUrl) fields.ctaUrl ??= 'Agregá un enlace HTTPS de WhatsApp o inscripción.';
+    if (!content.hero) {
+      if (!content.ctaLabel) fields.ctaLabel ??= 'Escribí el texto del botón (ej.: Inscribirme).';
+      if (!content.ctaUrl) fields.ctaUrl ??= 'Agregá un enlace HTTPS de WhatsApp o inscripción.';
+    }
     if (content.showInAgenda && !content.image) fields.image ??= 'Agregá una portada para mostrar el evento en la agenda.';
   } else {
     if (!content.client) fields.client ??= 'Ingresá el nombre del cliente o del grupo.';

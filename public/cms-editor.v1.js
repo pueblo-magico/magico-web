@@ -1,3 +1,5 @@
+import { createEventFields } from './cms-event-editor.v1.js';
+
 const root = document.querySelector('#cms-editor');
 const feedback = document.querySelector('#cms-feedback');
 const API = '/api/v1/cms/';
@@ -68,15 +70,15 @@ function showFieldErrors(fields) {
   for (const [path, message] of Object.entries(fields)) {
     const parts = path.split('.');
     const kind = parts[0];
-    let control;
-    if (Object.hasOwn(nestedNames, kind)) {
+    let control = Array.from(form.querySelectorAll('[data-cms-path]')).find(el => el.dataset.cmsPath === path);
+    if (!control && Object.hasOwn(nestedNames, kind)) {
       const collection = form.querySelector('[data-cms-collection="' + kind + '"]');
       if (parts.length === 1) control = collection?.querySelector('[data-cms-add]');
       else if (/^\d+$/.test(parts[1]) && Object.hasOwn(nestedNames[kind], parts[2])) {
         control = collection?.querySelectorAll('.collection-row')[Number(parts[1])]
           ?.querySelector('[name="' + nestedNames[kind][parts[2]] + '"]');
       }
-    } else if (parts.length === 1) control = form.elements.namedItem(path);
+    } else if (!control && parts.length === 1) control = form.elements.namedItem(path);
     if (!(control instanceof HTMLElement) || typeof message !== 'string') continue;
     clearFieldError(control);
     const id = 'cms-error-' + (++nextErrorId);
@@ -186,7 +188,8 @@ function showEditor(entry) {
   note();
   const event = entry.kind === 'event';
   const data = entry.draft;
-  const sectionFields = sectionsBlock(data.sections || []);
+  const eventFields = event ? createEventFields(data, { el, inputField, button, note }) : null;
+  const sectionFields = event ? null : sectionsBlock(data.sections || []);
   const pricing = event ? null : linesBlock(data.lines || []);
   const form = el('form', { id: 'cms-content-form', autocomplete: 'off', noValidate: true, onsubmit: e => {
     e.preventDefault();
@@ -196,7 +199,7 @@ function showEditor(entry) {
       inputField('title', 'Título', data.title, { maxlength: '110' }),
       inputField('slug', 'Identificador de la página', entry.slug, { maxlength: '64', readOnly: !!entry.slugLocked }),
       el('p', { className: 'facts' }, event ? 'Podés cambiar la URL hasta la primera publicación.' : 'Podés cambiar el identificador hasta la primera publicación.'),
-      inputField('intro', 'Introducción', data.intro, { long: true, maxlength: '1800' }),
+      inputField('intro', event ? 'Introducción para la agenda' : 'Introducción', data.intro, { long: true, maxlength: '1800' }),
       el('div', { className: 'grid' },
         inputField('image', event ? 'Portada (URL HTTPS o /uploads/...)' : 'Portada (una imagen existente de /uploads/...)', data.image, { maxlength: '500' }),
         inputField('alt', 'Descripción de portada', data.alt, { maxlength: '180' }))),
@@ -206,8 +209,6 @@ function showEditor(entry) {
             inputField('start', 'Fecha de inicio', data.start, { type: 'date' }),
             inputField('end', 'Fecha de fin (opcional)', data.end, { type: 'date' })),
           inputField('location', 'Lugar', data.location, { maxlength: '220' }),
-          inputField('ctaLabel', 'Texto del botón', data.ctaLabel, { maxlength: '64' }),
-          inputField('ctaUrl', 'Enlace de WhatsApp o inscripción (HTTPS)', data.ctaUrl, { maxlength: '500' }),
           el('label', { className: 'check' }, el('input', { name: 'showInAgenda', type: 'checkbox', checked: data.showInAgenda !== false }), 'Mostrar en la agenda'))
       : el('fieldset', { className: 'panel' }, el('legend', {}, 'Presupuesto'),
           inputField('client', 'Cliente o grupo', data.client, { maxlength: '180' }),
@@ -220,7 +221,7 @@ function showEditor(entry) {
               el('option', { value: 'USD', selected: data.currency === 'USD' }, 'USD')))),
           inputField('includes', 'Qué incluye', data.includes, { long: true, maxlength: '3200' }),
           inputField('terms', 'Condiciones', data.terms, { long: true, maxlength: '3200' })),
-    pricing, sectionFields);
+    pricing, sectionFields, eventFields?.hero, eventFields?.sections);
   const status = el('p', { className: 'eyebrow' });
   const links = el('div', { className: 'toolbar' });
   const previewBox = el('div');
@@ -237,16 +238,17 @@ function showEditor(entry) {
     const v = n => valueOf(form, n);
     const rows = (block, prefix) => [...block.querySelectorAll('.collection-row')].map(row => key =>
       row.querySelector('[name="' + prefix + key + '"]').value.trim());
-    const base = { title: v('title'), intro: v('intro'), image: v('image'), alt: v('alt'),
-      sections: rows(sectionFields, 'section').map(get => ({ title: get('Title'), text: get('Text'), image: get('Image'), alt: get('Alt') })) };
+    const base = { title: v('title'), intro: v('intro'), image: v('image'), alt: v('alt') };
     if (event) return { ...base, start: v('start'), end: v('end'), location: v('location'),
-      ctaLabel: v('ctaLabel'), ctaUrl: v('ctaUrl'), showInAgenda: form.elements.namedItem('showInAgenda').checked };
+      ...eventFields.read(), showInAgenda: form.elements.namedItem('showInAgenda').checked };
     const lines = rows(pricing, 'line').map(get => {
       const amount = get('Price').replace(',', '.');
       return { label: get('Label'), quantity: /^\d+$/.test(get('Quantity')) ? Number(get('Quantity')) : null,
         amountMinor: /^\d{1,8}(?:\.\d{1,2})?$/.test(amount) ? Math.round(Number(amount) * 100) : null };
     });
-    return { ...base, lines, client: v('client'), dates: v('dates'), guests: v('guests'),
+    return { ...base, sections: rows(sectionFields, 'section').map(get => ({
+      title: get('Title'), text: get('Text'), image: get('Image'), alt: get('Alt'),
+    })), lines, client: v('client'), dates: v('dates'), guests: v('guests'),
       currency: v('currency'), validThrough: v('validThrough'), includes: v('includes'), terms: v('terms') };
   }
   async function save(message, publish = false, draft = values()) {
@@ -308,9 +310,9 @@ function showEditor(entry) {
       el('button', { type: 'submit', form: 'cms-content-form' }, 'Guardar borrador'),
       button('Vista previa', () => void work(async () => {
         await save();
-        const { markup } = await api('preview', { id: entry.id });
+        const { markup, interactive } = await api('preview', { id: entry.id });
         previewBox.replaceChildren(el('h3', {}, 'Vista previa del borrador'),
-          el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: '' }));
+          el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: interactive ? 'allow-scripts allow-same-origin' : '' }));
         previewBox.scrollIntoView({ behavior: 'smooth' });
       })),
       button('Publicar', () => void work(async () => {

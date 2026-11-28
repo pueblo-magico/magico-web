@@ -5,6 +5,12 @@ import { fileURLToPath, URL } from 'url'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  build: {
+    rollupOptions: { input: {
+      main: fileURLToPath(new URL('./index.html', import.meta.url)),
+      event: fileURLToPath(new URL('./cms-event.html', import.meta.url)),
+    } },
+  },
   plugins: [
     react(),
     VitePWA({

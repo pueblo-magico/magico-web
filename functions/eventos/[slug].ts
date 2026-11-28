@@ -1,4 +1,5 @@
-import { notFound, page } from '../../cms/html.ts';
+import { notFound } from '../../cms/html.ts';
+import { eventDocument } from '../../cms/event-document.ts';
 import { publicEntry, type CmsContext } from '../../cms/store.ts';
 
 export async function onRequestGet({ request, env, params }: CmsContext) {
@@ -6,11 +7,7 @@ export async function onRequestGet({ request, env, params }: CmsContext) {
   try {
     const entry = await publicEntry(env.CMS_DB, params.slug, 'event');
     if (!entry) return notFound();
-    const event = JSON.parse(entry.published);
-    const current = new URL(request.url);
-    const canonical = current.origin === env.CMS_PUBLIC_ORIGIN
-      ? current.origin + '/eventos/' + params.slug : undefined;
-    return page(event, { canonical, description: event.intro.slice(0, 155), shareImage: event.image });
+    return await eventDocument(JSON.parse(entry.published), env, request.url);
   } catch {
     return notFound('El evento no está disponible en este momento.', 503);
   }

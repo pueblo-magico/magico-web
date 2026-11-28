@@ -1,0 +1,30 @@
+# Plantilla editorial de eventos
+
+Los eventos nuevos del CMS usan la cabecera, subnavegación de secciones y pie de Pueblo Mágico. El orden de `draft.sections` es el orden en pantalla. Las páginas existentes escritas en código, los presupuestos y el sistema de Reservas no cambian.
+
+## Contrato para el Staff Panel
+
+Usar la [API editorial v1](cms-service-api.md) autenticada desde el backend. Las acciones son las mismas: `create`, `save`, `validate`, `preview`, `publish`, etc. Para probar el contenido antes de publicar, guardar con la versión actual, consultar `preview` y validar el borrador. El botón que publica puede enviar la última versión del formulario. `preview` devuelve `{ markup, interactive }`: `interactive: true` indica que la vista del evento utiliza los recursos del mismo sitio.
+
+`draft.title`, `intro`, `start`, `end`, `location`, `image`, `alt` y `showInAgenda` continúan en el nivel superior. `intro` se usa en listados y metadatos; si no hay `hero.description` también es el texto visible del hero. `start` y `end` se expresan como `AAAA-MM-DD`. El nuevo objeto `hero` acepta `subtitle`, `description`, `tagsAbove`, `tagsBelow` y `actions` (uno o dos botones con `label` y `href` al publicar). Los botones admiten URL HTTPS, rutas internas o destinos `#id`. No guardar HTML en estos campos.
+
+Cada sección tipada tiene `id` único y estable, `type`, `title`, `subtitle`, `body`, `navLabel` y `showInNav` (true por defecto). Los títulos, los identificadores y el contenido que exige cada tipo se comprueban al publicar; se pueden guardar borradores incompletos. Los rótulos de la subnavegación toman `navLabel` cuando existe, o `title` si no.
+
+| Tipo | Contenido propio |
+| --- | --- |
+| `text` | `image` opcional y `imagePosition` (`left`, `right`, `stacked`); texto o imagen |
+| `list` | `layout` (`numbered`, `cards`, `icons`, `logos`); `items` con `title`, `text`, `icon` e `image` |
+| `pricing` | `items` con `title`, `amountMinor`, `currency`, `unit`, `text`, `highlighted` y `action`; importe entero en centavos o `null` para «Consultar»; ARS o USD |
+| `team` | `items` con `name`, `role`, `text`, `image` y `link` |
+| `testimonials` | `items` con `name`, `text`, `image` y/o `videoId` para enlazar a YouTube |
+| `faq` | `items` con `question` y `answer`; se muestran en un acordeón |
+| `gallery` | `layout`: `grid` o `rail`; las imágenes van en `items` |
+| `cta` | `image` opcional y uno o dos botones en `actions` |
+
+Las imágenes de sección utilizan `{ src, alt, caption }`: `src` acepta rutas existentes en `/uploads/` y URL HTTPS. Se requiere `alt` cuando la imagen se publica; `caption` es opcional y se muestra en imágenes con pie. La portada usa `image` y `alt` del evento. No hay subida de archivos en esta versión. La API valida locación y formato de las URL, no descarga ni verifica imágenes remotas.
+
+Los textos enriquecidos de sección aceptan un subconjunto de Markdown: párrafos, énfasis, listas, citas y enlaces válidos; no HTML ni imágenes incrustadas. Ante un 400 usar el mapa `fields` con rutas como `hero.actions.0.href`, `sections.2.items.0.amountMinor` o `sections.6.items.0.alt`. Reordenar cambiando el orden del array y conservar cada `id` para no romper los enlaces a secciones.
+
+Las secciones antiguas sin `type` (con `title`, `text`, `image` y `alt`) siguen siendo legibles; se muestran como secciones de texto. Si no se envía `hero`, el evento sigue usando `ctaLabel` y `ctaUrl`.
+
+Hay un [ejemplo ficticio con los ocho tipos](../tests/fixtures/cms-colibri-layout.mjs). No debe publicarse. No se requiere una nueva migración de D1 para esta plantilla.

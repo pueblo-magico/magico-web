@@ -7,7 +7,8 @@ type Statement = {
   run(): Promise<{ meta: { changes?: number } }>;
 };
 export type Db = { prepare(sql: string): Statement };
-export type Env = { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string };
+export type Env = { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string;
+  ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
 
 export type Entry = {
@@ -18,7 +19,7 @@ export type Entry = {
 export type Actor = { digest: string; label: string };
 const COOKIE = '__Host-pm_cms';
 const SESSION_SECONDS = 8 * 3600;
-const BODY_LIMIT = 64_000;
+const BODY_LIMIT = 192_000;
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const TOKEN = /^[a-f0-9]{64}$/;
 const KEY = /^pmcms_[a-f0-9]{64}$/;

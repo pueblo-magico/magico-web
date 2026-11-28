@@ -15,7 +15,7 @@ export async function onRequestPost({ request, env, params }: CmsContext) {
     if (action === 'login') return login(request, env, db, input.key).catch(errorResponse);
     if (action === 'logout') return logout(request, db).catch(errorResponse);
     const who = await actor(request, db);
-    return await editorialAction(action, env, db, who, input);
+    return await editorialAction(action, env, db, who, input, request.url);
   } catch (error) { return errorResponse(error); }
 }
 
