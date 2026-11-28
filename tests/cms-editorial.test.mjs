@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { normalize, publishable, totalMinor } from '../cms/content.ts';
 import { hash } from '../cms/store.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
+import * as service from '../functions/api/v1/cms/service/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as editor from '../functions/admin/contenido.ts';
@@ -58,6 +60,96 @@ async function team(f) {
   return { Cookie: cookie.split(';')[0], digest };
 }
 const action = (entry) => ({ id: entry.id, version: entry.version });
+
+function serviceCall(env, name, input = {}, headers = {}) {
+  return service.onRequest(context(env, '/api/v1/cms/service/' + name, { action: name }, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(input),
+  }));
+}
+async function serviceKey(f) {
+  const key = 'pmcms_api_' + 'ae'.repeat(32);
+  const digest = await hash(key);
+  f.sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(digest, 'API: Staff Panel');
+  return { key, digest, Authorization: 'Bearer ' + key };
+}
+
+test('service API rejects browser origins, cookies, personal keys, unknown keys, and revoked keys', async () => {
+  const f = fixture();
+  const human = await team(f);
+  const { key, digest, Authorization } = await serviceKey(f);
+  const anon = await serviceCall(f.env, 'list');
+  assert.equal(anon.status, 401);
+  assert.match(anon.headers.get('WWW-Authenticate'), /^Bearer/);
+  assert.match(anon.headers.get('Cache-Control'), /no-store/);
+  assert.equal(anon.headers.has('Access-Control-Allow-Origin'), false);
+  assert.equal((await serviceCall(f.env, 'list', { key }, { Cookie: human.Cookie })).status, 401);
+  assert.equal((await serviceCall(f.env, 'list', {}, { Authorization: 'Bearer pmcms_' + 'de'.repeat(32) })).status, 401);
+  assert.equal((await serviceCall(f.env, 'list', {}, { Authorization: 'Bearer pmcms_api_' + 'ff'.repeat(32) })).status, 401);
+  assert.equal((await call(f.env, 'login', { key })).status, 401);
+  assert.equal((await serviceCall(f.env, 'list', {}, { Authorization, Origin: origin })).status, 403);
+  assert.equal((await serviceCall(f.env, 'list', {}, { Authorization, 'Sec-Fetch-Site': 'same-origin' })).status, 403);
+  const insecure = await service.onRequest({
+    ...context(f.env, '/api/v1/cms/service/list', { action: 'list' }),
+    request: new Request('http://site.test/api/v1/cms/service/list', { method: 'POST', headers: { Authorization } }),
+  });
+  assert.equal(insecure.status, 403);
+  assert.equal((await service.onRequest(context(f.env, '/api/v1/cms/service/list', { action: 'list' },
+    { method: 'OPTIONS' }))).status, 405);
+  assert.equal((await serviceCall(f.env, 'login', { key }, { Authorization })).status, 404);
+  const allowed = await serviceCall(f.env, 'list', {}, { Authorization });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.has('Set-Cookie'), false);
+  assert.equal((await allowed.json()).actor, 'API: Staff Panel');
+  f.sqlite.prepare('UPDATE cms_keys SET revoked_at=? WHERE digest=?').run(Date.now(), digest);
+  assert.equal((await serviceCall(f.env, 'list', {}, { Authorization })).status, 401);
+});
+
+test('service API exposes the editorial lifecycle, retry lookup, and audit actor', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const callService = (a, payload) => serviceCall(f.env, a, payload, { Authorization });
+  const body = { kind: 'event', slug: 'api-test', draft: liveEvent };
+  const created = await callService('create', body);
+  assert.equal(created.status, 201);
+  const draft = await created.json();
+  assert.equal(draft.isPublished, false);
+  const sameSlug = await callService('create', body);
+  assert.equal(sameSlug.status, 409);
+  assert.equal((await sameSlug.json()).code, 'slug_in_use');
+  assert.equal((await (await callService('lookup', { kind: body.kind, slug: body.slug })).json()).id, draft.id);
+  assert.deepEqual(await (await callService('open', { id: draft.id })).json(), draft);
+  const saved = await (await callService('save', { ...action(draft), draft: { ...liveEvent, title: 'Nueva versión' } })).json();
+  const stale = await callService('publish', action(draft));
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).code, 'version_conflict');
+  const preview = await (await callService('preview', { id: draft.id })).json();
+  assert.match(preview.markup, /Nueva versión/);
+  const published = await (await callService('publish', action(saved))).json();
+  assert.equal(published.link, '/eventos/api-test');
+  assert.equal((await (await callService('suggest-copy-slug', { kind: body.kind, slug: body.slug })).json()).slug, 'api-test-copia');
+  const withdrawn = await (await callService('unpublish', action(published))).json();
+  assert.equal(withdrawn.isPublished, false);
+  const activity = await (await callService('activity', { id: draft.id })).json();
+  assert.deepEqual(activity.items.map(row => row.action), ['unpublish', 'publish', 'save', 'create']);
+  assert.ok(activity.items.every(row => row.label === 'API: Staff Panel'));
+  const proposal = await (await callService('create', {
+    kind: 'proposal', slug: 'api-proposal', draft: liveProposal, publish: true,
+  })).json();
+  const renewed = await (await callService('rotate-link', action(proposal))).json();
+  assert.match(renewed.link, /^\/presupuestos\/cms\//);
+  assert.notEqual(renewed.link, proposal.link);
+});
+
+test('issuer registers only the hash of a distinct service key and marks the audit label', async () => {
+  const script = new URL('../cms/key.mjs', import.meta.url);
+  const path = (await import('node:url')).fileURLToPath(script);
+  const lines = execFileSync(process.execPath, [path, 'issue-service', "Asistente d'Equipo"], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  const key = lines[0].split(': ')[1];
+  assert.match(key, /^pmcms_api_[a-f0-9]{64}$/);
+  const digest = await hash(key);
+  assert.equal(lines[2], "INSERT INTO cms_keys(digest,label) VALUES ('" + digest + "','API: Asistente d''Equipo');");
+  assert.equal(lines[2].includes(key), false);
+});
 
 test('no binding leaves existing site usable and CMS writes disabled', async () => {
   const response = editor.onRequestGet(context({}, '/admin/contenido'));

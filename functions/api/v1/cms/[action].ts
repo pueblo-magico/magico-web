@@ -1,6 +1,6 @@
 import { CmsError } from '../../../../cms/content.ts';
-import { page } from '../../../../cms/html.ts';
-import { actor, adminAction, body, json, loadEntry, login, logout, publicCards, ready, sameOrigin, type CmsContext } from '../../../../cms/store.ts';
+import { editorialAction } from '../../../../cms/editorial-api.ts';
+import { actor, body, json, login, logout, publicCards, ready, sameOrigin, type CmsContext } from '../../../../cms/store.ts';
 
 export async function onRequestPost({ request, env, params }: CmsContext) {
   try {
@@ -15,12 +15,7 @@ export async function onRequestPost({ request, env, params }: CmsContext) {
     if (action === 'login') return login(request, env, db, input.key).catch(errorResponse);
     if (action === 'logout') return logout(request, db).catch(errorResponse);
     const who = await actor(request, db);
-    if (action === 'preview') {
-      const entry = await loadEntry(db, input.id);
-      if (!entry) throw new CmsError(404, 'No encontramos esa página.');
-      return json({ markup: await page(JSON.parse(entry.draft)).text() });
-    }
-    return await adminAction(action, env, db, who, input);
+    return await editorialAction(action, env, db, who, input);
   } catch (error) { return errorResponse(error); }
 }
 

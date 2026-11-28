@@ -5,6 +5,8 @@ desplegar el sitio cada vez. Los que ya existen siguen en su implementación ant
 este panel no los edita ni los migra automáticamente. Cualquier elemento creado acá
 se puede reabrir, duplicar, corregir o retirar.
 
+Para integraciones backend con claves propias, ver la [API editorial v1](cms-service-api.md).
+
 - **Evento:** portada, fechas, lugar, botón de WhatsApp/inscripción HTTPS y hasta
   diez secciones de texto e imagen reordenables. Vista previa del borrador antes de
   publicar en /eventos/<slug>. La agenda solo muestra eventos publicados, marcados

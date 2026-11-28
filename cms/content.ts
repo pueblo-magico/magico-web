@@ -16,7 +16,10 @@ export type Content = EventContent | ProposalContent;
 
 export class CmsError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  readonly code?: string;
+  constructor(status: number, message: string, code?: string) {
+    super(message); this.status = status; this.code = code;
+  }
 }
 
 type RecordValue = Record<string, unknown>;

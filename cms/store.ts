@@ -15,7 +15,7 @@ export type Entry = {
   share_nonce: string | null; version: number; updated_at: number;
   slug_locked?: number;
 };
-type Actor = { digest: string; label: string };
+export type Actor = { digest: string; label: string };
 const COOKIE = '__Host-pm_cms';
 const SESSION_SECONDS = 8 * 3600;
 const BODY_LIMIT = 64_000;
@@ -156,12 +156,16 @@ export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
 const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at';
 const CONFLICT = 'Otra persona cambió esta página. Reabrila para ver la última versión.';
 const SLUG_USED = 'Ese identificador ya está en uso. Elegí otro para guardar esta página.';
+const SELECT_ENTRY = 'SELECT ' + ENTRY_COLUMNS +
+    ", EXISTS(SELECT 1 FROM cms_activity WHERE entry_id=cms_entries.id AND action='publish') AS slug_locked " +
+    'FROM cms_entries ';
 export async function loadEntry(db: Db, id: unknown): Promise<Entry | null> {
   if (typeof id !== 'string' || !ID.test(id)) return null;
-  return db.prepare('SELECT ' + ENTRY_COLUMNS +
-    ", EXISTS(SELECT 1 FROM cms_activity WHERE entry_id=cms_entries.id AND action='publish') AS slug_locked " +
-    'FROM cms_entries WHERE id=?')
-    .bind(id).first<Entry>();
+  return db.prepare(SELECT_ENTRY + 'WHERE id=?').bind(id).first<Entry>();
+}
+
+export async function loadEntryBySlug(db: Db, kind: Kind, slug: string) {
+  return db.prepare(SELECT_ENTRY + 'WHERE kind=? AND slug=?').bind(kind, slug).first<Entry>();
 }
 
 export async function publicEntry(db: Db, slug: string, kind: Kind) {
@@ -233,7 +237,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
       'ON CONFLICT(kind,slug) DO NOTHING RETURNING ' + ENTRY_COLUMNS,
     ).bind(crypto.randomUUID(), kind, slug, draft, publish ? draft : null,
       publish && kind === 'proposal' ? random() : null, Date.now(), who.digest, publish ? 'publish' : 'create').first<Entry>();
-    if (!result) throw new CmsError(409, SLUG_USED);
+    if (!result) throw new CmsError(409, SLUG_USED, 'slug_in_use');
     return json(await entryDetails(env, result), 201);
   }
   if (!['open', 'save', 'publish', 'unpublish', 'rotate-link', 'activity'].includes(action)) {
@@ -250,7 +254,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     return json({ items: results });
   }
 
-  if (input.version !== entry.version) throw new CmsError(409, CONFLICT);
+  if (input.version !== entry.version) throw new CmsError(409, CONFLICT, 'version_conflict');
   const locked = !!(entry.slug_locked || entry.published);
   let { slug, draft, published, share_nonce } = entry;
   if (action === 'save' || action === 'publish') {
@@ -282,7 +286,8 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     entry.kind, slug, entry.id).first<Entry>();
   if (!result) {
     const current = await loadEntry(db, entry.id);
-    throw new CmsError(409, current?.version === entry.version ? SLUG_USED : CONFLICT);
+    const sameVersion = current?.version === entry.version;
+    throw new CmsError(409, sameVersion ? SLUG_USED : CONFLICT, sameVersion ? 'slug_in_use' : 'version_conflict');
   }
   return json(await entryDetails(env, { ...result, slug_locked: locked || action === 'publish' ? 1 : 0 }));
 }
