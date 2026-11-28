@@ -24,15 +24,19 @@ se puede reabrir, duplicar, corregir o retirar.
 
 ## Provisionamiento — no ejecutar sin el gate de despliegue
 
-1. Usar bases D1 separadas para el CMS de DEV y producción. Para la cuenta DEV
-   dedicada, la base existente magico-web-dev está declarada en el [fragmento Wrangler DEV](../config/cloudflare/wrangler.cms-dev.binding.toml).
-   Antes de usarla, verificar en Cloudflare que pertenece a esa cuenta y que su UUID
-   no coincide con el binding DB activo del sitio. No usar ni modificar la base,
-   el binding DB, las migraciones, las variables, las cookies o las rutas de Reservas.
+1. Usar bases D1 separadas para el CMS de DEV y producción. Para el proyecto
+   pueblo-magico-web de la cuenta DEV dedicada (4977e18aff26c2f99ee6cd88132d38c2),
+   CMS_DB apunta a la base nueva magico-editorial-dev, declarada en el
+   [fragmento Wrangler DEV](../config/cloudflare/wrangler.cms-dev.binding.toml).
+   El binding DB activo en DEV apunta a magico-web-dev
+   (c9a07e19-1586-42a9-94b9-364d7765f359); dejarlo exactamente como está.
+   No usarlo como CMS_DB ni aplicar ahí la migración editorial.
 2. Para cada ambiente, verificar el nombre y UUID de la base CMS antes de aplicar
    exclusivamente cms/migrations/0001_editorial.sql. Con Wrangler instalado:
    npx wrangler d1 execute <NOMBRE-NUEVO-DEL-CMS> --remote --file cms/migrations/0001_editorial.sql.
    Aplicar primero a preview; verificar el arnés local descrito abajo.
+   Para el piloto DEV, apuntar explícitamente a magico-editorial-dev y verificar
+   que su UUID sea aadd8269-590a-4c26-9a14-06c6ece1f72e.
 3. Agregar solo el binding CMS_DB con el UUID CMS correspondiente. Revisar la
    fuente activa de configuración de Cloudflare Pages antes de añadirlo. Si es el
    archivo Wrangler de este repo, agregar el binding a la lista D1 existente sin
