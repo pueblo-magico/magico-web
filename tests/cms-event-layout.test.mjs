@@ -76,6 +76,14 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
     optionColors: { general: { background: 'sage' }, [premiumCode]: { background: 'clay', accent: 'terracotta' } } };
   const linkedEnv = { ...env, RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin };
   const threePrices = structuredClone(reservasOffer);
+  threePrices.opciones_precio[1].planes_pago_por_cupo = [
+    { codigo: 'sena', nombre: 'Seña y saldo', total_centavos: 30000000, monto_a_pagar_centavos: 10000000,
+      saldo_despues_del_pago_centavos: 20000000, montos_centavos: [10000000, 20000000] },
+    { codigo: 'cuotas', nombre: '3 Cuotas', total_centavos: 33000000, monto_a_pagar_centavos: 10000000,
+      saldo_despues_del_pago_centavos: 23000000, montos_centavos: [10000000, 11500000, 11500000] },
+    { codigo: 'invalido', nombre: 'Plan inválido', total_centavos: 30000000, monto_a_pagar_centavos: 1,
+      saldo_despues_del_pago_centavos: 1, montos_centavos: [1, 1] },
+  ];
   const thirdCode = 'op_' + '92'.repeat(16);
   threePrices.opciones_precio.push({
     codigo: thirdCode, nombre: 'Entrada completa', precio_centavos: 40000000, descripcion: [],
@@ -105,6 +113,17 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   assert.equal(linkedEditor.headers.get('X-CMS-Preview-Booking-Links'), '1');
   assert.equal(linkedShared.headers.get('X-CMS-Preview-Booking-Links'), '1');
   assert.doesNotMatch(linkedSharedHtml, /<script\b/);
+  assert.doesNotMatch(linkedHtml, /aria-label="Planes de pago por persona"/);
+  const withPlans = structuredClone(linkedEvent);
+  withPlans.sections[2].showPaymentPlans = true;
+  const normalizedWithPlans = normalize('event', withPlans, true);
+  assert.equal(normalizedWithPlans.sections[2].showPaymentPlans, true);
+  for (const mode of [false, 'shared']) {
+    const html = await (await eventDocument(normalizedWithPlans, linkedEnv, origin + '/eventos/reservas', mode)).text();
+    assert.match(html, /Seña y saldo.*Primer pago.*100\.000.*Saldo.*200\.000/s);
+    assert.match(html, /3 Cuotas.*330\.000.*Pagos restantes:.*115\.000.*115\.000/s);
+    assert.doesNotMatch(html, /Plan inválido/);
+  }
   const recommendedCard = markup => markup.match(/<article[^>]+event-highlight[^>]*>.*?<\/article>/s)?.[0] || '';
   const withRecommendation = structuredClone(threePrices);
   withRecommendation.opciones_precio[1].sugerida = false;
