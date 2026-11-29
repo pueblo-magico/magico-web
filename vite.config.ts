@@ -5,6 +5,12 @@ import { fileURLToPath, URL } from 'url'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  build: {
+    rollupOptions: { input: {
+      main: fileURLToPath(new URL('./index.html', import.meta.url)),
+      event: fileURLToPath(new URL('./cms-event.html', import.meta.url)),
+    } },
+  },
   plugins: [
     react(),
     VitePWA({
@@ -21,7 +27,8 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB
         globPatterns: ['**/*.{js,css,ico,png,svg}'],
-        globIgnores: ['**/uploads/**'],
+        // The CMS pages and their editor/proposal assets are network-only.
+        globIgnores: ['**/uploads/**', '**/cms-*.{js,css}'],
         navigateFallback: null,
         runtimeCaching: [
           {

@@ -1,0 +1,8 @@
+# Additive fragment for the dedicated DEV Cloudflare account only.
+# Merge this entry into the active DEV config; do not deploy this file directly.
+# Preserve the DB binding and all of the Pages project's existing settings.
+# Do not use the active DB database (magico-web-dev) for this binding.
+[[d1_databases]]
+binding = "CMS_DB"
+database_name = "magico-editorial-dev"
+database_id = "aadd8269-590a-4c26-9a14-06c6ece1f72e"

@@ -12,6 +12,10 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   deploy:
     if: ${{ inputs.confirm_production }}
@@ -29,7 +33,9 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium
@@ -37,15 +43,20 @@ jobs:
       - name: Build
         run: npm run build
         env:
+          VITE_COMPANION_PORTAL_URL: ${{ vars.VITE_COMPANION_PORTAL_URL }}
+          VITE_STAFF_PORTAL_URL: ${{ vars.VITE_STAFF_PORTAL_URL }}
           VITE_REFORESTATION_SEPA_ACCOUNT_HOLDER: ${{ vars.VITE_REFORESTATION_SEPA_ACCOUNT_HOLDER }}
           VITE_REFORESTATION_SEPA_IBAN: ${{ vars.VITE_REFORESTATION_SEPA_IBAN }}
           VITE_REFORESTATION_SEPA_BIC: ${{ vars.VITE_REFORESTATION_SEPA_BIC }}
           VITE_REFORESTATION_SEPA_BANK: ${{ vars.VITE_REFORESTATION_SEPA_BANK }}
           VITE_REFORESTATION_SEPA_CURRENCY: ${{ vars.VITE_REFORESTATION_SEPA_CURRENCY }}
 
+      - name: Preserve production Pages bindings
+        run: mv wrangler.toml "$RUNNER_TEMP/magico-web-wrangler.toml"
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=pueblo-magico-web
+          command: pages deploy dist --project-name=pueblo-magico-web --branch=main --commit-hash=${{ github.sha }} --commit-dirty=false
