@@ -4,6 +4,7 @@ import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { SectionRegeneracion } from '../components/SectionRegeneracion';
 import { HostedBookingLauncher } from '../components/HostedBookingLauncher';
+import { CookieBanner } from '../components/CookieBanner';
 import { Accordion, AccordionMediaHeader, Badge, buttonVariants } from '@pueblo-magico/react-ui';
 import {
   Bed, ForkKnife, Leaf, WifiHigh, Tree, UsersThree,
@@ -357,7 +358,7 @@ const Alojamientos: React.FC = () => {
                   y estimar el costo de tu estadía
                 </p>
               </div>
-              <HostedBookingLauncher />
+              <HostedBookingLauncher placement="stay" />
             </div>
           </div>
         </div>
@@ -1065,6 +1066,7 @@ const Estadia: React.FC = () => {
           <CTAFinal />
         </main>
         <Footer />
+        <CookieBanner />
       </div>
     </LanguageProvider>
   );

@@ -80,7 +80,7 @@ export const HeroNuevo: React.FC = () => {
 
         {/* Acceso compacto al checkout hospedado de Reservas */}
         <div style={{ borderRadius: 16, overflow: 'hidden', boxShadow: '0 12px 40px rgba(0,0,0,0.45)' }}>
-          <HostedBookingLauncher compact surface="hero" />
+          <HostedBookingLauncher placement="home_mobile" compact surface="hero" />
         </div>
 
         {/* Prueba social + links */}
@@ -178,7 +178,7 @@ export const HeroNuevo: React.FC = () => {
         {/* Tarjeta flotante hacia el checkout hospedado */}
         <div style={{ width: 370, flexShrink: 0, paddingTop: '5rem', paddingBottom: '5rem', paddingLeft: '1.5rem' }}>
           <div style={{ width: '100%', borderRadius: 22, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,0.32), 0 4px 16px rgba(0,0,0,0.18)' }}>
-            <HostedBookingLauncher surface="hero" />
+            <HostedBookingLauncher placement="home_desktop" surface="hero" />
           </div>
         </div>
 
