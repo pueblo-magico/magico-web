@@ -12,7 +12,10 @@ export const pricingAccents = {
   gold: { label: 'Oro cálido', color: '#D4AF37', foreground: '#2A1708', ink: '#684A0A' },
 } as const;
 
-export const teamLayouts = { 'centered-third': 'Centradas · 1/3 en escritorio' } as const;
+export const teamLayouts = {
+  'centered-third': 'Centradas · 1/3 en escritorio',
+  'centered-two-thirds': 'Centradas · 2/3 en escritorio',
+} as const;
 export const teamCardBackgrounds = {
   white: { label: 'Blanco', color: '#FFFFFF' },
   ...pricingBackgrounds,
@@ -54,6 +57,13 @@ export const eventLayoutContract = {
     },
     limits: { features: 12, featureLength: 180, badgeLength: 48 },
   },
-  team: { layouts: teamLayouts, backgrounds: teamCardBackgrounds },
+  team: {
+    layouts: teamLayouts,
+    backgrounds: teamCardBackgrounds,
+    draftPaths: {
+      layout: 'sections.<teamIndex>.layout',
+      background: 'sections.<teamIndex>.items.<memberIndex>.background',
+    },
+  },
   faq: { icons: faqIcons },
 } as const;

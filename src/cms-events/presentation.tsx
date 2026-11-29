@@ -154,7 +154,7 @@ function ReservasPricing({ section, offer, preview }: {
   })}</div>;
 }
 function Team({ section }: { section: Extract<EventSection, { type: 'team' }> }) {
-  const layout = section.layout === 'centered-third' ? ' event-team--centered-third' : '';
+  const layout = section.layout ? ' event-team--centered event-team--' + section.layout : '';
   return <div className={'event-grid' + layout}>{section.items.map((item, i) =>
     <article key={i} className="event-card event-member"
       style={item.background ? { backgroundColor: teamCardBackgrounds[item.background].color } : undefined}>

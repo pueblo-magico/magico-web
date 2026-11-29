@@ -134,6 +134,10 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
     assert.match(fallbackHtml, /Inscripción no disponible/);
     assert.doesNotMatch(fallbackHtml, /href="[^"]*\?opcion=/);
   }
+  const wideTeam = structuredClone(event);
+  wideTeam.sections.find(section => section.type === 'team').layout = 'centered-two-thirds';
+  const wideResponse = await eventDocument(wideTeam, env, origin + '/eventos/equipo-ancho');
+  const wideHtml = await wideResponse.text();
   const response = await eventDocument(event, env, origin + '/eventos/composicion');
   const html = await response.text();
   assert.match(html, /<h1[^>]*>Colibrí/);
@@ -170,6 +174,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   const shellHtml = await shell.text();
   server.on('request', async (request, reply) => {
     const { pathname } = new URL(request.url, origin);
+    if (pathname === '/eventos/equipo-ancho') return reply.writeHead(200, Object.fromEntries(wideResponse.headers)).end(wideHtml);
     if (pathname === '/eventos/composicion') return reply.writeHead(200, Object.fromEntries(response.headers)).end(html);
     if (pathname === '/eventos/reservas') return reply.writeHead(200, Object.fromEntries(linked.headers)).end(linkedHtml);
     if (pathname === '/vista-previa') {
@@ -257,22 +262,30 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       assert.equal(await styled.evaluate(card => getComputedStyle(card).backgroundColor), 'rgb(250, 243, 237)');
       assert.equal(await styled.locator('.event-price-badge').evaluate(badge => getComputedStyle(badge).backgroundColor), 'rgb(138, 53, 30)');
       assert.equal(await styled.getByRole('link', { name: 'Preguntar' }).evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(0, 83, 51)');
-      const team = await page.locator('#equipo .event-member').evaluate(card => {
+      const measureTeam = columns => page.locator('#equipo .event-member').evaluate((card, columns) => {
         const cardRect = card.getBoundingClientRect();
         const row = card.parentElement;
         const rowRect = row.getBoundingClientRect();
         const centered = Math.abs((cardRect.left + cardRect.right) - (rowRect.left + rowRect.right)) < 2;
-        const trackWidth = (rowRect.width - 2 * parseFloat(getComputedStyle(row).columnGap)) / 3;
+        const gap = parseFloat(getComputedStyle(row).columnGap);
+        const expectedWidth = columns * (rowRect.width - 2 * gap) / 3 + (columns - 1) * gap;
         return { color: getComputedStyle(card).backgroundColor, centered,
-          third: Math.abs(cardRect.width - trackWidth) < 1, fits: cardRect.width <= rowRect.width };
-      });
+          correctWidth: Math.abs(cardRect.width - expectedWidth) < 1, fits: cardRect.width <= rowRect.width };
+      }, columns);
+      const team = await measureTeam(1);
       assert.equal(team.color, 'rgb(255, 255, 255)');
       assert.ok(team.centered && team.fits);
-      if (viewport.width >= 768) assert.ok(team.third);
+      if (viewport.width >= 768) assert.ok(team.correctWidth);
       assert.equal(await page.locator('#lugar img').count(), 2);
       const sizing = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).display !== 'none').slice(0, 12).map(el => [el.tagName, el.id, el.getAttribute('class'), Math.round(el.getBoundingClientRect().right)]) }));
       assert.ok(sizing.scrollWidth <= sizing.width + 1, 'no horizontal document overflow: ' + JSON.stringify(sizing));
       assert.deepEqual(errors, []);
+      await page.goto(origin + '/eventos/equipo-ancho');
+      await page.locator('#equipo .event-member').waitFor();
+      const wider = await measureTeam(2);
+      assert.equal(wider.color, 'rgb(255, 255, 255)');
+      assert.ok(wider.centered && wider.fits);
+      if (viewport.width >= 768) assert.ok(wider.correctWidth);
       await page.goto(origin + '/eventos/reservas');
       await assertPricesFit(page);
       const publicCheckout = page.getByRole('link', { name: 'Reservar mi lugar' });

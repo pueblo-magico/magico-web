@@ -169,7 +169,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByLabel('Tipo de sección').selectOption('team');
   await page.getByRole('button', { name: 'Agregar sección' }).click();
   await page.getByLabel('Título de sección', { exact: true }).last().fill('Facilitación');
-  await page.getByLabel('Distribución de las tarjetas del equipo').selectOption('centered-third');
+  await page.getByLabel('Distribución de las tarjetas del equipo').selectOption('centered-two-thirds');
   const team = page.getByRole('group', { name: 'Contenido de Equipo', exact: true });
   await team.getByRole('button', { name: 'Agregar elemento' }).click();
   await team.getByLabel('Nombre', { exact: true }).fill('Facilitadora de prueba');
@@ -202,7 +202,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.reload();
   await page.frameLocator('iframe').getByRole('heading', { name: 'Trekking ficticio' }).waitFor();
   assert.equal(await draftVersion(), savedVersion, 'opening a preview URL does not save');
-  assert.equal(await page.getByLabel('Distribución de las tarjetas del equipo').inputValue(), 'centered-third');
+  assert.equal(await page.getByLabel('Distribución de las tarjetas del equipo').inputValue(), 'centered-two-thirds');
   const teamBackgrounds = page.getByLabel('Fondo de la tarjeta del equipo');
   assert.equal(await teamBackgrounds.first().inputValue(), 'white');
   assert.equal(await teamBackgrounds.last().inputValue(), 'sage');

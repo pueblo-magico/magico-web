@@ -34,7 +34,7 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 | Acción | Cuerpo | Resultado |
 | --- | --- | --- |
 | proposal-schema | {} | Revisión, presets y JSON Schema de Presupuestos compuestos |
-| event-layout-schema | {} | Revisión, paleta de tarjetas de precios, límites e íconos de preguntas frecuentes |
+| event-layout-schema | {} | Revisión, rutas y opciones de diseño para el equipo, paleta de precios, límites e íconos de preguntas frecuentes |
 | check-reservas-link | {bookingUrl} | {offer}, opciones vigentes con código, descripción, precio, checkout y recomendación de Reservas del mismo ambiente |
 | list | {} | Hasta 500 entradas recientes y etiqueta del actor |
 | open | {id} | Borrador, versión, estado y enlace si está publicado |

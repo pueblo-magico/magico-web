@@ -202,6 +202,11 @@ test('service API exposes and saves event pricing colors, lists, badges, and FAQ
   const invoke = (name, input = {}) => serviceCall(f.env, name, input, { Authorization });
   assert.equal((await serviceCall(f.env, 'event-layout-schema')).status, 401);
   const catalogResponse = await invoke('event-layout-schema');
+  const { team: teamContract } = await catalogResponse.clone().json();
+  assert.deepEqual(Object.keys(teamContract.layouts), ['centered-third', 'centered-two-thirds']);
+  assert.equal(teamContract.draftPaths.layout, 'sections.<teamIndex>.layout');
+  assert.equal(teamContract.draftPaths.background, 'sections.<teamIndex>.items.<memberIndex>.background');
+  assert.equal(teamContract.backgrounds.white.color, '#FFFFFF');
   assert.equal(catalogResponse.status, 200);
   const catalog = await catalogResponse.json();
   assert.equal(catalog.revision, 1);

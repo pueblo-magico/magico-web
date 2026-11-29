@@ -23,9 +23,9 @@ Cada sección tipada tiene `id` único y estable, `type`, `title`, `subtitle`, `
 
 ### Tarjetas del equipo
 
-En **Equipo**, elegí **Centradas · 1/3 en escritorio** en **Distribución de las tarjetas del equipo**. En **Fondo de la tarjeta del equipo**, cada tarjeta puede usar **Blanco**, un color de la paleta de marca o el fondo predeterminado. En pantallas pequeñas, las tarjetas se apilan y se mantienen centradas.
+En **Equipo**, elegí **Centradas · 1/3 en escritorio** o **Centradas · 2/3 en escritorio** en **Distribución de las tarjetas del equipo**. En **Fondo de la tarjeta del equipo**, cada tarjeta puede usar **Blanco**, un color de la paleta de marca o el fondo predeterminado. En pantallas pequeñas, las tarjetas se apilan y se mantienen centradas.
 
-Por API, enviá `layout: "centered-third"` en la sección `team` y `background: "white"` en cada tarjeta que deba verse blanca. También podés usar paper, sand, cream, clay o sage. Omití estos campos para usar la distribución y el fondo predeterminados. El catálogo `event-layout-schema` publica los valores de `team.layouts` y `team.backgrounds`.
+Por API, enviá `layout: "centered-third"` o `layout: "centered-two-thirds"` en la sección `team` y `background: "white"` en cada tarjeta que deba verse blanca. También podés usar paper, sand, cream, clay o sage. Omití estos campos para usar la distribución y el fondo predeterminados. El catálogo `event-layout-schema` publica los valores de `team.layouts` y `team.backgrounds`.
 
 ### Diseño de precios y preguntas
 
