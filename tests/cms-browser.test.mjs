@@ -298,6 +298,33 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByText('Copia nueva.', { exact: false }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('duplicar'), previewParams.get('editar'));
   assert.equal(await page.getByLabel('Identificador de la página').inputValue(), 'trekking-ficticio-renombrado-copia-2');
+  const eventId = previewParams.get('editar');
+  const optionColors = { general: { background: 'sage', accent: 'forest' } };
+  await page.evaluate(async ({ id, bookingUrl, optionColors }) => {
+    const api = async (action, input) => {
+      const response = await fetch('/api/v1/cms/' + action, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+      if (!response.ok) throw new Error('CMS ' + action + ': ' + response.status);
+      return response.json();
+    };
+    const { draft, version } = await api('open', { id });
+    draft.sections = draft.sections.map(section => {
+      if (section.type !== 'pricing') return section;
+      const { items, ...linked } = section;
+      return { ...linked, source: 'reservas', bookingUrl, optionColors };
+    });
+    await api('save', { id, version, draft });
+  }, { id: eventId, bookingUrl: reservasBooking, optionColors });
+  await page.goto(origin + '/admin/contenido?editar=' + eventId);
+  assert.equal(await page.getByLabel('Enlace de inscripción').inputValue(), reservasBooking);
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  await page.getByText('Borrador guardado.').waitFor();
+  const savedColors = await page.evaluate(async id => {
+    const response = await fetch('/api/v1/cms/open', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    return (await response.json()).draft.sections.find(section => section.type === 'pricing').optionColors;
+  }, eventId);
+  assert.deepEqual(savedColors, optionColors);
   await page.getByRole('link', { name: 'Volver a la lista' }).click();
   await page.getByRole('link', { name: 'Nuevo presupuesto', exact: true }).click();
   await page.locator('[name="title"]').fill('Retiro de prueba');

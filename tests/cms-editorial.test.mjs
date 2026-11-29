@@ -93,7 +93,9 @@ test('Reservas links are environment-scoped and only new links need a successful
     assert.equal(headers.has('Cookie') || headers.has('Authorization'), false);
     return upstream();
   });
-  const section = { id: 'precios', type: 'pricing', title: 'Precios', source: 'reservas', bookingUrl: reservasBooking };
+  const premiumCode = reservasOffer.opciones_precio[1].codigo;
+  const section = { id: 'precios', type: 'pricing', title: 'Precios', source: 'reservas', bookingUrl: reservasBooking,
+    optionColors: { general: { background: 'paper' }, [premiumCode]: { background: 'clay', accent: 'terracotta', button: 'forest' } } };
   const draft = { ...liveEvent, sections: [section] };
   const model = options => ({ kind: 'event', slug: 'sendero-reservas', draft, ...options });
   const wrong = await invoke('check-reservas-link', { bookingUrl: reservasBooking.replace(reservasTestOrigin, origin) });
@@ -101,6 +103,12 @@ test('Reservas links are environment-scoped and only new links need a successful
   assert.equal(requests.length, 0);
   const checked = await invoke('check-reservas-link', { bookingUrl: reservasBooking });
   assert.deepEqual((await checked.json()).offer, reservasOffer);
+  const withBadge = structuredClone(reservasOffer);
+  withBadge.opciones_precio[0].etiqueta_destacada = null;
+  withBadge.opciones_precio[1].etiqueta_destacada = 'Valor sugerido';
+  upstream = () => reservasResponse(withBadge);
+  const updated = await invoke('check-reservas-link', { bookingUrl: reservasBooking });
+  assert.deepEqual((await updated.json()).offer, withBadge);
   upstream = () => Response.json({ data: { evento: { ...reservasOffer, opciones_precio: [
     { ...reservasOffer.opciones_precio[1], checkout_url: reservasOffer.opciones_precio[1].checkout_url.replace(reservasTestOrigin, origin) },
   ] } }, meta: { version: 'v1' } });
@@ -111,6 +119,17 @@ test('Reservas links are environment-scoped and only new links need a successful
   const entry = await saved.json();
   assert.equal(entry.draft.sections[0].bookingUrl, reservasBooking);
   assert.equal(entry.draft.sections[0].items, undefined);
+  assert.deepEqual(entry.draft.sections[0].optionColors, section.optionColors);
+
+  const invalidPresentation = await invoke('validate', model({ draft: { ...draft, sections: [{ ...section,
+    optionColors: { general: { background: '#FFFFFF' }, 'unknown-code': { accent: 'gold' } },
+
+  }] } }));
+  assert.equal(invalidPresentation.status, 400);
+  const { fields } = await invalidPresentation.json();
+  for (const field of ['optionColors.general.background', 'optionColors']) {
+    assert.ok(fields['sections.0.' + field]);
+  }
   const blocked = await invoke('publish', action(entry));
   assert.equal(blocked.status, 422);
   assert.ok((await blocked.json()).fields['sections.0.bookingUrl']);

@@ -155,9 +155,11 @@ export function createEventFields(data, ui, config = {}) {
     url.addEventListener('input', () => { result.textContent = ''; });
     update();
     return { node: el('div', {}, source.node, linked, manual.node), read(path) {
-      return source.read(path + '.source') === 'reservas'
-        ? { source: 'reservas', bookingUrl: booking.read(path + '.bookingUrl') }
-        : { items: manual.read(path + '.items') };
+      if (source.read(path + '.source') !== 'reservas') return { items: manual.read(path + '.items') };
+      const bookingUrl = booking.read(path + '.bookingUrl');
+      return { source: 'reservas', bookingUrl,
+        ...(bookingUrl === section.bookingUrl && section.optionColors ? { optionColors: section.optionColors } : {}),
+      };
     } };
   }
 

@@ -37,6 +37,29 @@ proporciona el importe, la descripción, la disponibilidad y el checkout
 de cada opción. Las opciones agotadas no tienen botón. Si la oferta no se
 puede consultar, el resto del evento se sigue mostrando.
 
+Para personalizar una sección vinculada mediante la API, usá
+`optionColors` con el `codigo` estable de cada opción devuelto por
+`check-reservas-link`. Podés indicar fondo, acento y botón con la
+misma paleta de las tarjetas manuales. La tarjeta destacada es la opción
+que Reservas marca con `sugerida: true`. Si trae `etiqueta_destacada`,
+se muestra ese texto. Cuando la etiqueta es nula o falta, se muestra
+«Recomendada». Los estilos de los códigos que ya no están en la oferta
+se ignoran.
+
+    {
+      "type": "pricing",
+      "id": "precios",
+      "title": "Precios",
+      "source": "reservas",
+      "bookingUrl": "https://reservas.example.test/retiros/0123456789abcdef0123456789abcdef",
+      "optionColors": {
+        "general": { "background": "paper", "accent": "forest" },
+        "op_0123456789abcdef0123456789abcdef": {
+          "background": "clay", "accent": "terracotta", "button": "forest"
+        }
+      }
+    }
+
 Las tarjetas manuales usan `title`, `amountMinor`, `currency`, `unit`,
 `text`, `highlighted` y `action`. El importe es entero en centavos o
 `null` para «Consultar», en ARS o USD.

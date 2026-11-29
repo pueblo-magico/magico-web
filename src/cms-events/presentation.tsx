@@ -123,14 +123,19 @@ function Pricing({ section }: { section: Exclude<PricingSection, { source: 'rese
     </article>;
   })}</div>;
 }
-function ReservasPricing({ offer, preview }: { offer?: ReservasEventOffer | null; preview: boolean }) {
+function ReservasPricing({ section, offer, preview }: {
+  section: Extract<PricingSection, { source: 'reservas' }>; offer?: ReservasEventOffer | null; preview: boolean;
+}) {
   if (!offer?.opciones_precio.length) return <p className="event-price-status">Inscripción no disponible.</p>;
   const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: offer.moneda, currencyDisplay: 'code',
     minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return <div className="event-grid event-price-grid">{offer.opciones_precio.map(option =>
-    <article key={option.codigo} className={'event-card event-price event-price--styled' +
-      (option.sugerida ? ' event-highlight event-price--badged' : '')} style={priceStyle({ highlighted: option.sugerida })}>
-      {option.sugerida && <span className="event-tag event-price-badge">Recomendada</span>}
+  const recommended = offer.opciones_precio.find(option => option.sugerida)?.codigo;
+  return <div className="event-grid event-price-grid">{offer.opciones_precio.map(option => {
+    const highlighted = option.codigo === recommended;
+    return <article key={option.codigo} className={'event-card event-price event-price--styled' +
+      (highlighted ? ' event-highlight event-price--badged' : '')}
+      style={priceStyle({ highlighted, colors: section.optionColors?.[option.codigo] })}>
+      {highlighted && <span className="event-tag event-price-badge">{option.etiqueta_destacada || 'Recomendada'}</span>}
       <h3>{option.nombre}</h3>
       <PriceValue value={currency.format(option.precio_centavos / 100)} />
       <p className="event-subtitle">Por persona</p>
@@ -145,8 +150,8 @@ function ReservasPricing({ offer, preview }: { offer?: ReservasEventOffer | null
         ? <div className="event-actions"><a className="event-action" href={option.checkout_url}
             target={preview ? '_blank' : undefined} rel="noopener noreferrer">Reservar mi lugar</a></div>
         : <p className="event-price-status">Agotado</p>}
-    </article>
-  )}</div>;
+    </article>;
+  })}</div>;
 }
 function Team({ section }: { section: Extract<EventSection, { type: 'team' }> }) {
   return <div className="event-grid">{section.items.map((item, i) =>
@@ -211,7 +216,7 @@ function EventBlock({ section, staticFaq, reservasOffer, preview }: {
       {section.type === 'text' && <PhotoView image={image} />}
       {section.type === 'list' && <ListBlock section={section} />}
       {section.type === 'pricing' && (section.source === 'reservas'
-        ? <ReservasPricing offer={reservasOffer} preview={preview} /> : <Pricing section={section} />)}
+        ? <ReservasPricing section={section} offer={reservasOffer} preview={preview} /> : <Pricing section={section} />)}
       {section.type === 'team' && <Team section={section} />}
       {section.type === 'testimonials' && <Testimonials section={section} />}
       {section.type === 'faq' && <Faq section={section} staticFaq={staticFaq} />}

@@ -38,7 +38,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '13' : script === 'draft-preview' ? '6' : '5') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '14' : script === 'draft-preview' ? '6' : '5') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 

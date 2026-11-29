@@ -15,6 +15,7 @@ export type ReservasEventOffer = {
     precio_centavos: number;
     descripcion: DescriptionBlock[];
     sugerida: boolean;
+    etiqueta_destacada?: string | null;
     cupos_disponibles: number;
     checkout_url: string;
   }[];
@@ -22,6 +23,11 @@ export type ReservasEventOffer = {
 
 const bookingPath = /^\/(eventos|retiros)\/([a-f0-9]{32})\/?$/i;
 const optionCode = /^(?:general|op_[a-f0-9]{32})$/;
+export const MAX_RESERVAS_PRICE_OPTIONS = 12;
+
+export function isReservasOptionCode(value: unknown): value is string {
+  return typeof value === 'string' && optionCode.test(value);
+}
 
 function httpsUrl(value: unknown) {
   if (typeof value !== 'string' || !/^https:\/\//i.test(value) || /[\\\u0000-\u0020\u007f]/.test(value)) return null;
@@ -71,12 +77,12 @@ function readOffer(value: unknown, reference: NonNullable<ReturnType<typeof rese
   const data = record(record(envelope?.data)?.evento);
   if (record(envelope?.meta)?.version !== 'v1' || !data || data.moneda !== 'ARS' ||
       !text(data.nombre, 240) || !text(data.fecha_desde, 30) || !text(data.fecha_hasta, 30) ||
-      !Array.isArray(data.opciones_precio) || data.opciones_precio.length > 12) return null;
+      !Array.isArray(data.opciones_precio) || data.opciones_precio.length > MAX_RESERVAS_PRICE_OPTIONS) return null;
   const options: ReservasEventOffer['opciones_precio'] = [];
   const codes = new Set<string>();
   for (const entry of data.opciones_precio) {
     const option = record(entry);
-    if (!option || typeof option.codigo !== 'string' || !optionCode.test(option.codigo) || codes.has(option.codigo) ||
+    if (!option || !isReservasOptionCode(option.codigo) || codes.has(option.codigo) ||
         !text(option.nombre, 240) || !integer(option.precio_centavos) || !integer(option.cupos_disponibles) ||
         typeof option.sugerida !== 'boolean') return null;
     const description = readDescription(option.descripcion);
@@ -84,8 +90,11 @@ function readOffer(value: unknown, reference: NonNullable<ReturnType<typeof rese
     if (!description || !checkout || checkout.origin !== reference.origin || checkout.pathname !== reference.path ||
         checkout.hash || checkout.searchParams.size !== 1 || checkout.searchParams.get('opcion') !== option.codigo) return null;
     codes.add(option.codigo);
+    const label = option.etiqueta_destacada;
     options.push({ codigo: option.codigo, nombre: option.nombre, precio_centavos: option.precio_centavos,
-      descripcion: description, sugerida: option.sugerida, cupos_disponibles: option.cupos_disponibles, checkout_url: checkout.href });
+      descripcion: description, sugerida: option.sugerida,
+      ...(label !== undefined ? { etiqueta_destacada: option.sugerida && text(label, 40) ? label.trim() : null } : {}),
+      cupos_disponibles: option.cupos_disponibles, checkout_url: checkout.href });
   }
   return { nombre: data.nombre, fecha_desde: data.fecha_desde, fecha_hasta: data.fecha_hasta,
     moneda: data.moneda, opciones_precio: options };

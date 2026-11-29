@@ -1,5 +1,5 @@
 import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, type PricingColors } from './event-layout-schema.ts';
-import { reservasBookingReference } from './reservas-event-pricing.ts';
+import { isReservasOptionCode, MAX_RESERVAS_PRICE_OPTIONS, reservasBookingReference } from './reservas-event-pricing.ts';
 
 export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta'] as const;
 export type SectionType = typeof SECTION_TYPES[number];
@@ -17,7 +17,9 @@ export type PriceItem = {
   title: string; amountMinor: number | null; currency: 'ARS' | 'USD'; unit: string; text: string;
   highlighted: boolean; action: Action | null; colors?: PricingColors; badge?: string; features?: string[];
 };
-export type PricingSection = Base<'pricing'> & ({ source?: 'manual'; items: PriceItem[] } | { source: 'reservas'; bookingUrl: string });
+export type PricingSection = Base<'pricing'> & ({ source?: 'manual'; items: PriceItem[] } | {
+  source: 'reservas'; bookingUrl: string; optionColors?: Record<string, PricingColors>;
+});
 export type EventSection =
   | (Base<'text'> & { image: Photo | null; imagePosition: 'left' | 'right' | 'stacked' })
   | (Base<'list'> & { layout: typeof LIST_LAYOUTS[number]; items: ListItem[] })
@@ -155,6 +157,15 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
       })) };
     }
     case 'pricing': {
+      const readColors = (input: unknown, path: string): PricingColors | undefined => {
+        const raw = input == null ? {} : r.obj(input, path);
+        const colors = {
+          background: r.optionalChoice(raw.background, path + '.background', pricingBackgrounds),
+          accent: r.optionalChoice(raw.accent, path + '.accent', pricingAccents),
+          button: r.optionalChoice(raw.button, path + '.button', pricingAccents),
+        };
+        return Object.values(colors).some(Boolean) ? colors : undefined;
+      };
       const source = r.choice(v.source, key('source'), ['manual', 'reservas'] as const, 'manual');
       if (source === 'reservas') {
         const raw = r.text(v.bookingUrl, key('bookingUrl'), 500, 'Agregá el enlace de inscripción de Reservas.');
@@ -163,23 +174,33 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
         if (v.items !== undefined && (!Array.isArray(v.items) || v.items.length)) {
           r.issue(key('source'), 'Usá las opciones de Reservas en esta sección.');
         }
-        return { ...base, type, source, bookingUrl: reference?.url ?? '' };
+        const entries = v.optionColors == null ? [] : Object.entries(r.obj(v.optionColors, key('optionColors')));
+        if (entries.length > MAX_RESERVAS_PRICE_OPTIONS) {
+          r.issue(key('optionColors'), 'Agregá como máximo ' + MAX_RESERVAS_PRICE_OPTIONS + ' opciones.');
+        }
+        const optionColors: Record<string, PricingColors> = {};
+        for (const [code, rawColors] of entries.slice(0, MAX_RESERVAS_PRICE_OPTIONS)) {
+          if (!isReservasOptionCode(code)) {
+            r.issue(key('optionColors'), 'Usá los códigos de las opciones de Reservas.');
+            continue;
+          }
+          const colors = readColors(rawColors, key('optionColors') + '.' + code);
+          if (colors) optionColors[code] = colors;
+        }
+        return { ...base, type, source, bookingUrl: reference?.url ?? '',
+          ...(Object.keys(optionColors).length ? { optionColors } : {}),
+        };
       }
       return { ...base, type, items: items(8, (x, p) => {
       const valid = typeof x.amountMinor === 'number' && Number.isSafeInteger(x.amountMinor) && x.amountMinor >= 0 && x.amountMinor <= 1_000_000_000;
       if (x.amountMinor != null && !valid) r.issue(p + '.amountMinor', 'Ingresá un precio válido entre 0 y 10.000.000.');
       const { limits } = eventLayoutContract.pricing;
-      const rawColors = x.colors == null ? {} : r.obj(x.colors, p + '.colors');
-      const colors = {
-        background: r.optionalChoice(rawColors.background, p + '.colors.background', pricingBackgrounds),
-        accent: r.optionalChoice(rawColors.accent, p + '.colors.accent', pricingAccents),
-        button: r.optionalChoice(rawColors.button, p + '.colors.button', pricingAccents),
-      };
+      const colors = readColors(x.colors, p + '.colors');
       const badge = r.text(x.badge, p + '.badge', limits.badgeLength);
       const features = r.rows(x.features, p + '.features', limits.features, (value, index) =>
         r.text(value, index, limits.featureLength, 'Escribí el texto del punto.'));
       return {
-        ...(Object.values(colors).some(Boolean) ? { colors } : {}),
+        ...(colors ? { colors } : {}),
         ...(badge ? { badge } : {}),
         ...(features.length ? { features } : {}),
         title: r.text(x.title, p + '.title', 100, 'Nombrá esta opción.'),

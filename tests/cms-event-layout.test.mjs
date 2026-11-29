@@ -59,7 +59,9 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   const env = { ASSETS: assets, CMS_PUBLIC_ORIGIN: origin };
   const linkedEvent = structuredClone(event);
   const { items: _items, ...pricing } = linkedEvent.sections[2];
-  linkedEvent.sections[2] = { ...pricing, source: 'reservas', bookingUrl: reservasBooking };
+  const premiumCode = reservasOffer.opciones_precio[1].codigo;
+  linkedEvent.sections[2] = { ...pricing, source: 'reservas', bookingUrl: reservasBooking,
+    optionColors: { general: { background: 'sage' }, [premiumCode]: { background: 'clay', accent: 'terracotta' } } };
   const linkedEnv = { ...env, RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin };
   const threePrices = structuredClone(reservasOffer);
   const thirdCode = 'op_' + '92'.repeat(16);
@@ -91,6 +93,20 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   assert.equal(linkedEditor.headers.get('X-CMS-Preview-Booking-Links'), '1');
   assert.equal(linkedShared.headers.get('X-CMS-Preview-Booking-Links'), '1');
   assert.doesNotMatch(linkedSharedHtml, /<script\b/);
+  const recommendedCard = markup => markup.match(/<article[^>]+event-highlight[^>]*>.*?<\/article>/s)?.[0] || '';
+  const withRecommendation = structuredClone(threePrices);
+  withRecommendation.opciones_precio[1].sugerida = false;
+  upstream = () => reservasResponse(withRecommendation);
+  withRecommendation.opciones_precio[1].etiqueta_destacada = 'No mostrar';
+  const noRecommendation = await (await eventDocument(linkedEvent, linkedEnv, origin + '/eventos/reservas')).text();
+  assert.equal(recommendedCard(noRecommendation), '');
+  assert.doesNotMatch(noRecommendation, /class="event-tag event-price-badge">No mostrar/);
+  assert.match(noRecommendation, /--event-price-background:#FAF3ED/);
+  withRecommendation.opciones_precio[0].sugerida = true;
+  withRecommendation.opciones_precio[0].etiqueta_destacada = 'Valor <sugerido>';
+  const upstreamCard = recommendedCard(await (await eventDocument(linkedEvent, linkedEnv, origin + '/eventos/reservas')).text());
+  assert.match(upstreamCard, /Valor &lt;sugerido&gt;.*Participación agotada/s);
+  assert.match(upstreamCard, /--event-price-background:#DCEADF/);
   upstream = () => {
     const next = structuredClone(reservasOffer);
     next.opciones_precio[1].precio_centavos = 35000000;
