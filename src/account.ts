@@ -4,7 +4,7 @@ export type WebsiteAccountState =
   | { readonly status: 'loading' }
   | { readonly status: 'signed_out' }
   | { readonly message: string; readonly status: 'unavailable' }
-  | { readonly status: 'authenticated'; readonly user: { readonly displayName: string; readonly email?: string; readonly pictureUrl?: string } };
+  | { readonly status: 'authenticated'; readonly canAccessStaffPortal: boolean; readonly user: { readonly displayName: string; readonly email?: string; readonly pictureUrl?: string } };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -23,6 +23,7 @@ function parseAuthenticated(value: unknown): WebsiteAccountState | null {
   const normalizedPictureUrl = typeof pictureUrl === 'string' && pictureUrl ? pictureUrl : undefined;
   return {
     status: 'authenticated',
+    canAccessStaffPortal: value.canAccessStaffPortal === true,
     user: {
       displayName: displayName.trim(),
       ...(normalizedEmail ? { email: normalizedEmail } : {}),
@@ -64,4 +65,5 @@ export function useWebsiteAccount(): { readonly refresh: () => Promise<void>; re
 export async function closeWebsiteSession(): Promise<void> {
   const response = await fetch('/api/v1/auth/logout', { credentials: 'same-origin', method: 'POST' });
   if (!response.ok) throw new Error('logout_failed');
+  window.dispatchEvent(new Event('magico-website-auth-complete'));
 }

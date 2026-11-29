@@ -376,5 +376,47 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
     await shortPage.goto(origin + '/vista-previa#' + '0'.repeat(36) + '.1.2000000000.' + '0'.repeat(64));
     await assertShortHero(shortPage.frameLocator('iframe[sandbox=""]'));
     await shortPage.close();
+
+    for (const { width, staff } of [{ width: 1440, staff: true }, { width: 390, staff: false }]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+      let signedIn = true;
+      let signOuts = 0;
+      await page.route(origin + '/api/v1/session', route => route.fulfill(signedIn
+        ? { json: { status: 'authenticated', user: { displayName: 'Persona de prueba' }, canAccessStaffPortal: staff } }
+        : { status: 401, json: { status: 'signed_out' } }));
+      await page.route(origin + '/api/v1/auth/logout', route => {
+        assert.equal(route.request().method(), 'POST');
+        signOuts++;
+        signedIn = false;
+        return route.fulfill({ status: 204 });
+      });
+      const url = origin + '/eventos/composicion';
+      await page.goto(url);
+      const mobileMenu = page.getByRole('button', { name: 'Abrir menú', exact: true });
+      if (width < 1024) await mobileMenu.click();
+      const account = page.getByRole('button', { name: 'Abrir menú de mi cuenta', exact: true });
+      await account.click();
+      assert.equal(await account.getAttribute('aria-expanded'), 'true');
+      assert.equal(page.url(), url);
+      assert.ok(await page.getByRole('link', { name: 'Mi cuenta', exact: true }).isVisible());
+      const staffLink = page.getByRole('link', { name: 'Portal del equipo', exact: true });
+      if (staff) assert.equal(await staffLink.getAttribute('href'), process.env.VITE_STAFF_PORTAL_URL ?? 'https://admin.experienciamagico.com');
+      else assert.equal(await staffLink.count(), 0);
+      const signOut = page.getByRole('button', { name: 'Cerrar sesión', exact: true });
+      assert.ok(await signOut.isVisible());
+      await signOut.press('Escape');
+      assert.equal(await account.getAttribute('aria-expanded'), 'false');
+      assert.equal(await account.evaluate(el => el === el.ownerDocument.activeElement), true);
+      await account.click();
+      await signOut.click();
+      if (width < 1024) await mobileMenu.click();
+      const signIn = page.getByRole('button', { name: 'Ingresar', exact: true });
+      await signIn.waitFor();
+      assert.ok(await signIn.locator('svg.lucide-circle-user-round').isVisible());
+      assert.equal(signOuts, 1);
+      assert.equal(page.url(), url);
+      await page.close();
+    }
   } finally { await browser.close(); }
 });
