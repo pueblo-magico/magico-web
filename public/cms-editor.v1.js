@@ -159,9 +159,16 @@ function showLogin(accessDenied = false) {
   if (root.dataset.auth === 'magico') {
     const params = new URLSearchParams({ returnTo: location.pathname + location.search });
     const action = accessDenied ? 'switch' : 'login';
+    const embedded = window.self !== window.top;
     root.replaceChildren(el('div', { className: 'panel login' }, el('h2', {}, 'Acceso del equipo'),
-      el('a', { href: '/api/v1/auth/' + action + '?' + params, className: 'button' },
-        accessDenied ? 'Cambiar de cuenta' : 'Ingresar con Mágico Auth')));
+      el('a', { href: '/api/v1/auth/' + action + '?' + params, className: 'button',
+        ...(embedded ? { target: '_blank', rel: 'noopener noreferrer' } : {}) },
+        embedded ? (accessDenied ? 'Cambiar de cuenta en otra pestaña' : 'Ingresar en otra pestaña')
+          : (accessDenied ? 'Cambiar de cuenta' : 'Ingresar con Mágico Auth')),
+      ...(embedded ? [
+        el('p', {}, 'Después de ingresar, volvé a esta vista y actualizala.'),
+        button('Actualizar vista', () => location.reload()),
+      ] : [])));
     root.querySelector('a').focus();
     return;
   }

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { normalize, publishable, totalMinor } from '../cms/content.ts';
+import { draftPreviewShell, proposalShell } from '../cms/html.ts';
 import { hash } from '../cms/store.ts';
 import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
@@ -419,6 +420,20 @@ test('no binding leaves existing site usable and CMS writes disabled', async () 
   assert.equal(response.status, 503);
   assert.deepEqual(await (await call({}, 'calendar')).json(), { cards: [] });
   assert.equal((await call({}, 'login')).status, 503);
+});
+
+test('only the CMS editor shell allows the two Staff Portal origins to frame it', () => {
+  const { env } = fixture();
+  const frameAncestors = (response) => response.headers.get('Content-Security-Policy')
+    ?.split(';').map((directive) => directive.trim()).find((directive) => directive.startsWith('frame-ancestors '));
+
+  const shell = editor.onRequestGet(context(env, '/admin/contenido'));
+  assert.equal(shell.status, 200);
+  assert.equal(frameAncestors(shell), 'frame-ancestors https://magico-staff-portal-dev.dev-pueblomagico.workers.dev https://admin.experienciamagico.com');
+  assert.equal(shell.headers.get('X-Frame-Options'), 'DENY');
+  assert.equal(frameAncestors(editor.onRequestGet(context({}, '/admin/contenido'))), "frame-ancestors 'none'");
+  assert.equal(frameAncestors(draftPreviewShell()), "frame-ancestors 'none'");
+  assert.equal(frameAncestors(proposalShell()), "frame-ancestors 'none'");
 });
 
 test('session is rejected without auth, across origins, after logout and after key revocation', async () => {

@@ -6,6 +6,10 @@ const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;
 export const escape = (s: string) => s.replace(/[&<>"']/g, c => entities[c]);
 
 export const draftPreviewPolicy = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'";
+const editorFrameAncestors = [
+  'https://magico-staff-portal-dev.dev-pueblomagico.workers.dev',
+  'https://admin.experienciamagico.com',
+].join(' ');
 type Options = { script?: 'editor' | 'proposal' | 'draft-preview'; canonical?: string; description?: string; shareImage?: string };
 export function html(title: string, markup: string, options: Options = {}, status = 200) {
   const { script, canonical, description, shareImage } = options;
@@ -22,7 +26,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
   const security = "default-src 'none'; img-src 'self' https: data:; style-src 'self'" +
     (script === 'editor' ? " 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" : '') + "; script-src " +
     (script ? "'self'" : "'none'") + "; connect-src 'self'; frame-src 'self'; base-uri 'none'; object-src 'none'; " +
-    "form-action 'self'; frame-ancestors 'none'";
+    "form-action 'self'; frame-ancestors " + (script === 'editor' ? editorFrameAncestors : "'none'");
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('Content-Security-Policy', nonce
@@ -34,7 +38,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '11' : '5') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '12' : '5') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 

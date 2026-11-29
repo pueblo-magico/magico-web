@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import path from 'node:path';
 import test from 'node:test';
 import { normalize } from '../cms/content.ts';
@@ -46,10 +48,15 @@ test('reports the exact field for duplicate anchors, invalid URLs, missing photo
   });
 });
 
-test('real Pages event HTML and browser behavior on desktop and mobile', { skip: !process.env.CMS_EVENT_BUILT }, async () => {
+test('real Pages event HTML and browser behavior on desktop and mobile', { skip: !process.env.CMS_EVENT_BUILT }, async (t) => {
   const { eventDocument } = await import('../.event-ssr-test/event-document.js');
   const template = await readFile(new URL('../dist/cms-event.html', import.meta.url), 'utf8');
-  const origin = 'https://pueblo.test';
+  // Serve real loopback requests from the sandboxed preview's separate browser process.
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const origin = 'http://127.0.0.1:' + server.address().port;
   const assets = { fetch: async url => {
     assert.equal(url.pathname, '/cms-event');
     return new Response(template);
@@ -59,7 +66,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   const response = await eventDocument(event, env, origin + '/eventos/composicion');
   const html = await response.text();
   assert.match(html, /<h1[^>]*>Colibrí/);
-  assert.match(html, /rel="canonical" href="https:\/\/pueblo\.test\/eventos\/composicion"/);
+  assert.ok(html.includes('rel="canonical" href="' + origin + '/eventos/composicion"'));
   assert.match(html, /<strong>caminar juntos<\/strong>/);
   assert.match(html, /Valor sugerido/);
   assert.match(html, /<li>Comidas incluidas<\/li>/);
@@ -90,35 +97,57 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   assert.match(sharedHtml, /src="\/uploads\/events\/brangio-cordoiuzin\/intercambio-cafe\.jpg"/);
   const shell = draftPreviewShell();
   const shellHtml = await shell.text();
+  server.on('request', async (request, reply) => {
+    const { pathname } = new URL(request.url, origin);
+    if (pathname === '/eventos/composicion') return reply.writeHead(200, Object.fromEntries(response.headers)).end(html);
+    if (pathname === '/vista-previa') return request.method === 'POST'
+      ? reply.writeHead(200, { 'Content-Type': 'text/html' }).end(sharedHtml)
+      : reply.writeHead(200, Object.fromEntries(shell.headers)).end(shellHtml);
+    if (!/^\/(assets|uploads|fonts)\//.test(pathname) && !/^\/cms-.*\.(css|js)$/.test(pathname)) {
+      return reply.writeHead(404).end();
+    }
+    const mime = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg',
+      '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }[path.extname(pathname)];
+    try {
+      const body = await readFile(new URL('../dist' + pathname, import.meta.url));
+      if (pathname.startsWith('/fonts/cms-events/')) reply.setHeader('Access-Control-Allow-Origin', '*');
+      if (mime) reply.setHeader('Content-Type', mime);
+      reply.end(body);
+    } catch {
+      reply.writeHead(404).end();
+    }
+  });
   const { chromium } = await import('playwright');
   const browser = await chromium.launch({ ...(process.env.CMS_CHROME ? { executablePath: process.env.CMS_CHROME } : {}) });
+  const assertFullHeightHero = async (document) => {
+    const measure = () => document.locator('.event-hero').evaluate(hero => {
+      const { top, bottom } = hero.getBoundingClientRect();
+      return { top, bottom, viewport: hero.ownerDocument.defaultView.innerHeight };
+    });
+    const fillsViewport = ({ top, bottom, viewport }) => Math.abs(top) <= 1 && bottom >= viewport - 1;
+    let size = await measure();
+    for (let attempt = 0; !fillsViewport(size) && attempt < 40; attempt++) {
+      await delay(50);
+      size = await measure();
+    }
+    assert.ok(fillsViewport(size), 'hero fills the first viewport: ' + JSON.stringify(size));
+  };
   try {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport });
       const errors = [];
       const external = [];
       page.on('pageerror', e => errors.push(e.message));
-      await page.route('**/*', async route => {
+      await page.context().route('**/*', route => {
         const url = new URL(route.request().url());
-        if (url.origin !== origin) {
-          external.push(url.hostname);
-          return route.abort();
-        }
-        if (url.pathname === '/eventos/composicion') return route.fulfill({ body: html, headers: Object.fromEntries(response.headers) });
-        if (url.pathname === '/vista-previa') return route.request().method() === 'POST'
-          ? route.fulfill({ body: sharedHtml, contentType: 'text/html' })
-          : route.fulfill({ body: shellHtml, headers: Object.fromEntries(shell.headers) });
-        if (!/^\/(assets|uploads|fonts)\//.test(url.pathname) && !/^\/cms-.*\.(css|js)$/.test(url.pathname)) {
-          return route.fulfill({ status: 404, body: '' });
-        }
-        const mime = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }[path.extname(url.pathname)];
-        const headers = url.pathname.startsWith('/fonts/cms-events/') ? { 'Access-Control-Allow-Origin': '*' } : {};
-        try { return await route.fulfill({ body: await readFile(new URL('../dist' + url.pathname, import.meta.url)), contentType: mime, headers }); }
-        catch { return route.fulfill({ status: 404, body: '' }); }
+        if (url.origin === origin) return route.continue();
+        external.push(url.hostname);
+        return route.abort();
       });
       await page.goto(origin + '/eventos/composicion');
       await page.getByRole('heading', { level: 1, name: event.title }).waitFor();
       await page.getByRole('img', { name: event.alt }).waitFor();
+      await assertFullHeightHero(page);
       assert.equal(await page.locator('header').count(), 1);
       assert.equal(await page.locator('footer').count(), 1);
       await page.getByRole('link', { name: 'Ver la propuesta', exact: true }).click();
@@ -143,6 +172,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       const frame = page.frameLocator('iframe[sandbox=""]');
       const heading = frame.getByRole('heading', { level: 1, name: event.title });
       await heading.waitFor();
+      await assertFullHeightHero(frame);
       const fonts = await heading.evaluate(async el => {
         const fonts = el.ownerDocument.fonts;
         await fonts.ready;
@@ -166,11 +196,11 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       await staticQuestion.press('Enter');
       assert.ok(await frame.getByText('Ropa cómoda y abrigo.').isVisible());
       const program = nav.getByRole('link', { name: 'Propuesta', exact: true });
-      const sharedFrame = page.frames().find(child => child.url().startsWith('about:srcdoc'));
-      await sharedFrame.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      const sharedPage = frame.locator('html');
+      await sharedPage.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       assert.equal(await program.getAttribute('href'), 'about:srcdoc#programa');
       await program.click();
-      const scrollBounds = () => sharedFrame.evaluate(() => ({
+      const scrollBounds = () => sharedPage.evaluate(() => ({
         scrollY, innerHeight, sectionTop: document.getElementById('programa').getBoundingClientRect().top,
         headerBottom: document.querySelector('header').getBoundingClientRect().bottom,
       }));
@@ -182,7 +212,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
         bounds = await scrollBounds();
       }
       assert.ok(reachedSection(bounds), 'Shared preview anchor did not reach its section: ' + JSON.stringify(bounds));
-      assert.equal(sharedFrame.url(), 'about:srcdoc#programa');
+      assert.equal(await sharedPage.evaluate(html => html.ownerDocument.URL), 'about:srcdoc#programa');
       assert.equal(page.url(), shareUrl);
       assert.ok(await frame.locator('#programa img').evaluate(img => img.complete && img.naturalWidth > 0));
       assert.deepEqual(external, []);
