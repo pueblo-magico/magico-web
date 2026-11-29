@@ -50,7 +50,7 @@ const TerminosYCondiciones = lazy(() => import('./src/TerminosYCondiciones'));
 const PoliticaPrivacidad = lazy(() => import('./src/PoliticaPrivacidad'));
 const Cuenta = lazy(() => import('./src/Cuenta'));
 const NotFound = lazy(() => import('./src/NotFound'));
-const PanelSitio = lazy(() => import('./src/PanelReservas'));
+const PanelSitio = lazy(() => import('./src/PanelSitio'));
 
 const PRIVATE_PROPOSAL_PREFIXES = [
   '/presupuesto/',
