@@ -4,6 +4,15 @@ type DescriptionBlock =
   | { tipo: 'parrafo'; texto: string }
   | { tipo: 'lista' | 'lista_numerada'; items: string[] };
 
+type PaymentPlan = {
+  codigo: string;
+  nombre: string;
+  total_centavos: number;
+  montos_centavos: number[];
+  saldo_despues_del_pago_centavos: number;
+  recargo_bps?: number;
+};
+
 export type ReservasEventOffer = {
   nombre: string;
   fecha_desde: string;
@@ -18,6 +27,7 @@ export type ReservasEventOffer = {
     etiqueta_destacada?: string | null;
     cupos_disponibles: number;
     checkout_url: string;
+    planes_pago_por_cupo?: PaymentPlan[];
   }[];
 };
 
@@ -57,6 +67,24 @@ const text = (value: unknown, max: number): value is string =>
 const integer = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
+function readPaymentPlans(value: unknown): PaymentPlan[] {
+  if (!Array.isArray(value) || value.length > 10) return [];
+  const codes = new Set<string>();
+  return value.flatMap((item) => {
+    const plan = record(item);
+    if (!plan || !text(plan.codigo, 80) || codes.has(plan.codigo) || !text(plan.nombre, 110)
+      || !integer(plan.total_centavos) || !integer(plan.saldo_despues_del_pago_centavos)
+      || !Array.isArray(plan.montos_centavos) || !plan.montos_centavos.length || plan.montos_centavos.length > 12
+      || !plan.montos_centavos.every(integer) || plan.montos_centavos[0] !== plan.monto_a_pagar_centavos
+      || plan.montos_centavos.reduce((sum, amount) => sum + amount, 0) !== plan.total_centavos
+      || plan.total_centavos - plan.montos_centavos[0] !== plan.saldo_despues_del_pago_centavos) return [];
+    codes.add(plan.codigo);
+    return [{ codigo: plan.codigo, nombre: plan.nombre, total_centavos: plan.total_centavos,
+      montos_centavos: plan.montos_centavos, saldo_despues_del_pago_centavos: plan.saldo_despues_del_pago_centavos,
+      ...(integer(plan.recargo_bps) ? { recargo_bps: plan.recargo_bps } : {}) }];
+  });
+}
+
 function readDescription(value: unknown): DescriptionBlock[] | null {
   if (!Array.isArray(value) || value.length > 8) return null;
   const blocks: DescriptionBlock[] = [];
@@ -91,10 +119,12 @@ function readOffer(value: unknown, reference: NonNullable<ReturnType<typeof rese
         checkout.hash || checkout.searchParams.size !== 1 || checkout.searchParams.get('opcion') !== option.codigo) return null;
     codes.add(option.codigo);
     const label = option.etiqueta_destacada;
+    const plans = readPaymentPlans(option.planes_pago_por_cupo);
     options.push({ codigo: option.codigo, nombre: option.nombre, precio_centavos: option.precio_centavos,
       descripcion: description, sugerida: option.sugerida,
       ...(label !== undefined ? { etiqueta_destacada: option.sugerida && text(label, 40) ? label.trim() : null } : {}),
-      cupos_disponibles: option.cupos_disponibles, checkout_url: checkout.href });
+      cupos_disponibles: option.cupos_disponibles, checkout_url: checkout.href,
+      ...(plans.length ? { planes_pago_por_cupo: plans } : {}) });
   }
   return { nombre: data.nombre, fecha_desde: data.fecha_desde, fecha_hasta: data.fecha_hasta,
     moneda: data.moneda, opciones_precio: options };

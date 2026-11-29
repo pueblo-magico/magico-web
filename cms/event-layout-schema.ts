@@ -49,6 +49,10 @@ export const eventLayoutContract = {
   revision: 1,
   pricing: {
     sources: { manual: 'Tarjetas manuales', reservas: 'Desde Reservas' },
+    reservas: {
+      showPaymentPlans: { type: 'boolean', default: false, label: 'Mostrar planes de pago' },
+      paymentPlansLayouts: { cards: 'En cada tarjeta', below: 'Detalle debajo de las tarjetas', summary: 'Resumen debajo de las tarjetas' },
+    },
     backgrounds: pricingBackgrounds,
     accents: pricingAccents,
     defaultColors: {
