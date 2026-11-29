@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { onRequest } from '../functions/api/_middleware.ts';
 import { isRetiredReservationPath, retiredReservationResponse } from '../functions/_lib/reservasCutover.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -18,8 +19,10 @@ test('customer and admin entry points use standalone Reservas', () => {
   assert.match(config, /https:\/\/reservas\.experienciamagico\.com/);
   assert.match(redirects, /\/reservar\s+https:\/\/reservas\.experienciamagico\.com\/reservar\?paso=fechas\s+302/);
   assert.match(redirects, /\/admin\/reservas\s+https:\/\/reservas\.experienciamagico\.com\/admin\s+302/);
-  assert.doesNotMatch(index, /PanelReservas[^']*\)\s*\/>/);
-  assert.match(index, /PanelSitio siteOnly/);
+  assert.match(index, /path="\/admin\/reservas" element=\{<ExternalRedirect to=\{RESERVAS_ADMIN_URL\}/);
+  assert.match(index, /path="\/admin\/sitio" element=\{<PanelSitio \/>\}/);
+  assert.match(index, /import\('\.\/src\/PanelSitio'\)/);
+  assert.equal(existsSync(new URL('../src/PanelReservas.tsx', import.meta.url)), false);
   assert.match(hero, /HostedBookingLauncher/);
   assert.match(hero, /href=\{\(t\.hero as any\)\.bookLink\}/);
   assert.match(stay, /HostedBookingLauncher/);
@@ -47,6 +50,31 @@ test('stay page reads the published Reservas plan and keeps shared accessible ac
   assert.match(stay, /buttonVariants/);
   assert.doesNotMatch(stay, /getEstadiaPrices|ESTADIA_PRICES/);
   assert.doesNotMatch(stay, /openIdx|activeIndex|setActiveIndex/);
+});
+
+test('removed reservation admin endpoints keep their 410 response and site admin keeps its own APIs', async () => {
+  const site = read('src/PanelSitio.tsx');
+  for (const name of ['asignar', 'consultas', 'crear', 'editar', 'metricas', 'reservas', 'sync-airbnb']) {
+    assert.equal(existsSync(new URL('../functions/api/admin/' + name + '.ts', import.meta.url)), false, name);
+    const path = '/api/admin/' + name;
+    assert.equal(site.includes(path), false, name);
+    for (const method of ['GET', 'POST']) {
+      const response = await onRequest({
+        request: new Request('https://example.test' + path, { method }),
+        next: () => assert.fail('A retired endpoint must not fall through'),
+      });
+      assert.equal(response.status, 410);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assert.equal((await response.json()).error.code, 'reservas_cutover');
+    }
+  }
+
+  for (const name of ['login', 'logout', 'me', 'formularios', 'interesados', 'usuarios', 'actividad']) {
+    const path = '/api/admin/' + name;
+    assert.ok(site.includes(path), name);
+    const downstream = new Response(null, { status: 204 });
+    assert.equal(await onRequest({ request: new Request('https://example.test' + path), next: () => downstream }), downstream);
+  }
 });
 
 test('legacy reservation endpoints fail closed but unrelated APIs continue', async () => {
