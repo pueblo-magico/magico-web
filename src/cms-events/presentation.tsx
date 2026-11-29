@@ -238,10 +238,9 @@ export function displaySections(data: EventContent): EventSection[] {
       image: s.image ? { src: s.image, alt: s.alt, caption: '' } : null, imagePosition: 'right' };
   });
 }
-export function EventPage({ data, staticFaq = false, sharedPreview = false, reservasOffer, preview = false }: {
+export function EventPage({ data, staticFaq = false, reservasOffer, preview = false }: {
   data: EventContent;
   staticFaq?: boolean;
-  sharedPreview?: boolean;
   reservasOffer?: ReservasEventOffer | null;
   preview?: boolean;
 }) {
@@ -254,7 +253,7 @@ export function EventPage({ data, staticFaq = false, sharedPreview = false, rese
   const tags = (items: string[]) => items.length ? <ul className="event-tags">{items.filter(Boolean).map((tag, i) =>
     <li className="event-tag" key={i}>{tag}</li>)}</ul> : null;
   return <>
-    <Header alwaysSolid={sharedPreview} autoSubNavigation={false} subNavigation={nav.length ? <PageSectionNav minimumSections={1} locale={language}
+    <Header alwaysSolid autoSubNavigation={false} subNavigation={nav.length ? <PageSectionNav minimumSections={1} locale={language}
       navigation={{ ariaLabel: 'Secciones del evento', pageTitle: data.title, pageEyebrow: 'Experiencias', sections: nav }} /> : undefined} />
     <main className="event-page">
       <section className="event-hero">

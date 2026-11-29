@@ -219,7 +219,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
     assert.deepEqual(measurements, [[true], [true], [true]], 'prices stay on one line within their card');
   }
   const browser = await chromium.launch({ ...(process.env.CMS_CHROME ? { executablePath: process.env.CMS_CHROME } : {}) });
-  const assertFullHeightHero = async (document) => {
+  const assertFullHeightHero = async (document, expectedHeight) => {
     const measure = () => document.locator('.event-hero').evaluate(hero => {
       const { top, bottom } = hero.getBoundingClientRect();
       return { top, bottom, viewport: hero.ownerDocument.defaultView.innerHeight };
@@ -231,6 +231,8 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       size = await measure();
     }
     assert.ok(fillsViewport(size), 'hero fills the first viewport: ' + JSON.stringify(size));
+    if (expectedHeight !== undefined) assert.equal(size.viewport, expectedHeight);
+    return size;
   };
   try {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 890, height: 900 }, { width: 390, height: 844 }]) {
@@ -249,6 +251,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       await page.getByRole('img', { name: event.alt }).waitFor();
       await assertFullHeightHero(page);
       assert.equal(await page.locator('header').count(), 1);
+      assert.ok(await page.getByRole('navigation', { name: 'Secciones del evento' }).isVisible());
       assert.equal(await page.locator('footer').count(), 1);
       await page.getByRole('link', { name: 'Ver la propuesta', exact: true }).click();
       assert.equal(new URL(page.url()).hash, '#programa');
@@ -351,5 +354,26 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       assert.deepEqual(external, []);
       await page.close();
     }
+    const viewport = { width: 390, height: 320 };
+    const shortPage = await browser.newPage({ viewport });
+    await shortPage.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const assertShortHero = async document => {
+      const hero = document.locator('.event-hero');
+      const title = hero.getByRole('heading', { name: event.title, exact: true });
+      await title.waitFor();
+      const size = await assertFullHeightHero(document, viewport.height);
+      assert.ok(size.bottom > viewport.height, 'tall content can extend the hero below the short viewport');
+      assert.ok(await document.locator('header').isVisible());
+      assert.ok(await document.getByRole('navigation', { name: 'Secciones del evento' }).isVisible());
+      assert.ok(await hero.locator('.event-backdrop').evaluate(img => img.getBoundingClientRect().bottom >= innerHeight));
+      const cta = hero.getByRole('link', { name: 'Ver la propuesta', exact: true });
+      await cta.evaluate(link => link.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await cta.click({ trial: true });
+    };
+    await shortPage.goto(origin + '/eventos/composicion');
+    await assertShortHero(shortPage);
+    await shortPage.goto(origin + '/vista-previa#' + '0'.repeat(36) + '.1.2000000000.' + '0'.repeat(64));
+    await assertShortHero(shortPage.frameLocator('iframe[sandbox=""]'));
+    await shortPage.close();
   } finally { await browser.close(); }
 });

@@ -50,7 +50,7 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
     head += '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">';
   }
   const { renderEventPage } = await import('../src/cms-events/server.tsx');
-  const renderedBody = renderEventPage(event, preview ? '/eventos/vista-previa' : url.pathname, preview === 'shared', reservasOffer, Boolean(preview));
+  const renderedBody = renderEventPage(event, preview ? '/eventos/vista-previa' : url.pathname, reservasOffer, Boolean(preview));
   // A bare fragment in srcdoc resolves against the outer preview URL.
   const body = preview === 'shared' ? renderedBody.replaceAll(' href="#', ' href="about:srcdoc#') : renderedBody;
   const payload = preview === 'shared' ? '' : '<script type="application/json" id="cms-event-data">' +
