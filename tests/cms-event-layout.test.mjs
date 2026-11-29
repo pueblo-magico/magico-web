@@ -385,6 +385,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       await page.route(origin + '/api/v1/session', route => route.fulfill(signedIn
         ? { json: { status: 'authenticated', user: { displayName: 'Persona de prueba' }, canAccessStaffPortal: staff } }
         : { status: 401, json: { status: 'signed_out' } }));
+      await page.context().route(origin + '/api/v1/auth/switch?popup=1', route => route.fulfill({ body: 'Choose an account' }));
       await page.route(origin + '/api/v1/auth/logout', route => {
         assert.equal(route.request().method(), 'POST');
         signOuts++;
@@ -398,7 +399,15 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       const account = page.getByRole('button', { name: 'Abrir menú de mi cuenta', exact: true });
       await account.click();
       assert.equal(await account.getAttribute('aria-expanded'), 'true');
+      const firstAction = await account.evaluate(button => button.ownerDocument.getElementById(
+        button.getAttribute('aria-controls')).querySelector('li').textContent.trim());
+      assert.equal(firstAction, 'Cambiar de cuenta');
+      const [switchPopup] = await Promise.all([page.context().waitForEvent('page'),
+        page.getByRole('button', { name: 'Cambiar de cuenta', exact: true }).click()]);
+      await switchPopup.waitForURL(origin + '/api/v1/auth/switch?popup=1');
+      await switchPopup.close();
       assert.equal(page.url(), url);
+      await account.click();
       assert.ok(await page.getByRole('link', { name: 'Mi cuenta', exact: true }).isVisible());
       const staffLink = page.getByRole('link', { name: 'Portal del equipo', exact: true });
       if (staff) assert.equal(await staffLink.getAttribute('href'), process.env.VITE_STAFF_PORTAL_URL ?? 'https://admin.experienciamagico.com');

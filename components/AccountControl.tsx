@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, CircleUserRound, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { ChevronDown, CircleUserRound, LayoutDashboard, LogOut, UserRound, UsersRound } from 'lucide-react';
 import { closeWebsiteSession, type WebsiteAccountState } from '../src/account';
 import { COMPANION_PORTAL_URL, STAFF_PORTAL_URL, WEBSITE_LOGIN_URL } from '../src/data/config';
 
@@ -127,6 +127,9 @@ export const AccountControl: React.FC<AccountControlProps> = ({
       >
         <p className="overflow-hidden text-ellipsis px-3 py-2 text-sm font-bold">{state.user.displayName}</p>
         <ul>
+          <li><button type="button" className={menuItem} data-website-auth-popup="/api/v1/auth/switch" onClick={() => setOpen(false)}>
+            <UsersRound size={17} aria-hidden="true" />{isSpanish ? 'Cambiar de cuenta' : 'Switch account'}
+          </button></li>
           <li><a href={COMPANION_PORTAL_URL} className={menuItem} onClick={onNavigate}>
             <UserRound size={17} aria-hidden="true" />{isSpanish ? 'Mi cuenta' : 'My account'}
           </a></li>

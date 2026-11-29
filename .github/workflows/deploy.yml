@@ -51,9 +51,12 @@ jobs:
           VITE_REFORESTATION_SEPA_BANK: ${{ vars.VITE_REFORESTATION_SEPA_BANK }}
           VITE_REFORESTATION_SEPA_CURRENCY: ${{ vars.VITE_REFORESTATION_SEPA_CURRENCY }}
 
+      - name: Preserve production Pages bindings
+        run: mv wrangler.toml "$RUNNER_TEMP/magico-web-wrangler.toml"
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=pueblo-magico-web
+          command: pages deploy dist --project-name=pueblo-magico-web --branch=main --commit-hash=${{ github.sha }} --commit-dirty=false
