@@ -8,7 +8,7 @@ import { PageSectionNav } from '../../components/PageSectionNav';
 import { HorizontalCardRail } from '../../components/HorizontalCardRail';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { eventDateLabel, type EventContent } from '../../cms/content';
-import { eventLayoutContract, pricingAccents, pricingBackgrounds, type faqIcons } from '../../cms/event-layout-schema';
+import { eventLayoutContract, pricingAccents, pricingBackgrounds, teamCardBackgrounds, type faqIcons } from '../../cms/event-layout-schema';
 import { safeEventLink, type Action, type EventSection, type EventHero, type Photo, type PriceItem, type PricingSection } from '../../cms/event-layout';
 import type { ReservasEventOffer } from '../../cms/reservas-event-pricing';
 
@@ -154,8 +154,10 @@ function ReservasPricing({ section, offer, preview }: {
   })}</div>;
 }
 function Team({ section }: { section: Extract<EventSection, { type: 'team' }> }) {
-  return <div className="event-grid">{section.items.map((item, i) =>
-    <article key={i} className="event-card event-member">
+  const layout = section.layout === 'centered-third' ? ' event-team--centered-third' : '';
+  return <div className={'event-grid' + layout}>{section.items.map((item, i) =>
+    <article key={i} className="event-card event-member"
+      style={item.background ? { backgroundColor: teamCardBackgrounds[item.background].color } : undefined}>
       <PhotoView image={item.image} variant="event-avatar" />
       <h3>{item.name}</h3>
       {item.role && <p className="event-subtitle">{item.role}</p>}

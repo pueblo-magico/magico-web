@@ -540,7 +540,11 @@ test('public events see published snapshots only; stale editor saves fail; publi
   assert.match((await privatePreview.json()).markup, /Caminata de prueba/);
   const published = await (await send('publish', action(draft))).json();
   assert.equal(published.link, '/eventos/test');
-  assert.equal((await list())[0].title, liveEvent.title);
+  const [calendarCard] = await list();
+  assert.equal(calendarCard.title, liveEvent.title);
+  assert.equal(calendarCard.date, '2–3 enero 2099');
+  assert.equal(calendarCard.startDate, liveEvent.start);
+  assert.equal(calendarCard.endDate, liveEvent.end);
   const publicPage = await landing();
   assert.match(await publicPage.text(), /rel="canonical" href="https:\/\/site\.test\/eventos\/test"/);
   const changed = await (await send('save', { ...action(published), draft: { ...liveEvent, title: 'Cambio sin publicar' } })).json();

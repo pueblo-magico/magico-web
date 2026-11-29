@@ -1,4 +1,4 @@
-import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, type PricingColors } from './event-layout-schema.ts';
+import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, teamCardBackgrounds, teamLayouts, type PricingColors } from './event-layout-schema.ts';
 import { isReservasOptionCode, MAX_RESERVAS_PRICE_OPTIONS, reservasBookingReference } from './reservas-event-pricing.ts';
 
 export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta'] as const;
@@ -24,7 +24,10 @@ export type EventSection =
   | (Base<'text'> & { image: Photo | null; imagePosition: 'left' | 'right' | 'stacked' })
   | (Base<'list'> & { layout: typeof LIST_LAYOUTS[number]; items: ListItem[] })
   | PricingSection
-  | (Base<'team'> & { items: { name: string; role: string; text: string; image: Photo | null; link: string }[] })
+  | (Base<'team'> & {
+    layout?: keyof typeof teamLayouts;
+    items: { name: string; role: string; text: string; image: Photo | null; link: string; background?: keyof typeof teamCardBackgrounds }[];
+  })
   | (Base<'testimonials'> & { items: { name: string; text: string; image: Photo | null; videoId: string }[] })
   | (Base<'faq'> & { items: { question: string; answer: string; icon?: keyof typeof faqIcons }[] })
   | (Base<'gallery'> & { layout: 'grid' | 'rail'; items: Photo[] })
@@ -213,12 +216,19 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
       };
       }) };
     }
-    case 'team': return { ...base, type, items: items(15, (x, p) => ({
-      name: r.text(x.name, p + '.name', 110, 'Escribí el nombre.'),
-      role: r.text(x.role, p + '.role', 100),
-      text: r.text(x.text, p + '.text', 1000),
-      image: r.photo(x.image, p + '.image'), link: r.link(x.link, p + '.link'),
-    })) };
+    case 'team': {
+      const layout = r.optionalChoice(v.layout, key('layout'), teamLayouts);
+      return { ...base, type, ...(layout ? { layout } : {}), items: items(15, (x, p) => {
+        const background = r.optionalChoice(x.background, p + '.background', teamCardBackgrounds);
+        return {
+          name: r.text(x.name, p + '.name', 110, 'Escribí el nombre.'),
+          role: r.text(x.role, p + '.role', 100),
+          text: r.text(x.text, p + '.text', 1000),
+          image: r.photo(x.image, p + '.image'), link: r.link(x.link, p + '.link'),
+          ...(background ? { background } : {}),
+        };
+      }) };
+    }
     case 'testimonials': return { ...base, type, items: items(15, (x, p) => {
       const text = r.text(x.text, p + '.text', 1600);
       const videoId = r.text(x.videoId, p + '.videoId', 11);

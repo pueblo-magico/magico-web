@@ -16,6 +16,8 @@ test('normalizes all fixed event sections, preserves order and keeps older event
   assert.deepEqual(pricing.colors, { background: 'clay', accent: 'terracotta', button: 'forest' });
   assert.deepEqual(pricing.features, ['Comidas incluidas', 'Tres jornadas']);
   assert.equal(pricing.badge, 'Valor sugerido');
+  assert.equal(model.sections[3].layout, 'centered-third');
+  assert.equal(model.sections[3].items[0].background, 'white');
   assert.equal(model.sections[5].items[0].icon, 'backpack');
   assert.equal(model.sections[2].items[1].colors, undefined);
   assert.equal(model.sections[6].items[0].alt, 'Vista aérea de Pueblo Mágico');
@@ -35,12 +37,15 @@ test('reports the exact field for duplicate anchors, invalid URLs, missing photo
   model.sections[2].items[0].colors.button = 'blue';
   model.sections[2].items[0].badge = 'a'.repeat(49);
   model.sections[2].items[0].features[0] = 'a'.repeat(181);
+  model.sections[3].layout = 'custom-grid';
+  model.sections[3].items[0].background = '#fff';
   model.sections[5].items[0].icon = 'unknown-icon';
   assert.throws(() => normalize('event', model, true), e => {
     const fields = e.fields;
     for (const f of ['hero.actions.0.href', 'sections.0.id', 'sections.1.id', 'sections.6.items.0.alt',
       'sections.6.items.1.src', 'sections.7.actions.0.href', 'sections.2.items.0.colors.background',
-      'sections.2.items.0.colors.button', 'sections.2.items.0.badge', 'sections.2.items.0.features.0', 'sections.5.items.0.icon']) {
+      'sections.2.items.0.colors.button', 'sections.2.items.0.badge', 'sections.2.items.0.features.0',
+      'sections.3.layout', 'sections.3.items.0.background', 'sections.5.items.0.icon']) {
       assert.ok(fields[f], f);
     }
     return true;
@@ -217,6 +222,18 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       assert.equal(await styled.evaluate(card => getComputedStyle(card).backgroundColor), 'rgb(250, 243, 237)');
       assert.equal(await styled.locator('.event-price-badge').evaluate(badge => getComputedStyle(badge).backgroundColor), 'rgb(138, 53, 30)');
       assert.equal(await styled.getByRole('link', { name: 'Preguntar' }).evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(0, 83, 51)');
+      const team = await page.locator('#equipo .event-member').evaluate(card => {
+        const cardRect = card.getBoundingClientRect();
+        const row = card.parentElement;
+        const rowRect = row.getBoundingClientRect();
+        const centered = Math.abs((cardRect.left + cardRect.right) - (rowRect.left + rowRect.right)) < 2;
+        const trackWidth = (rowRect.width - 2 * parseFloat(getComputedStyle(row).columnGap)) / 3;
+        return { color: getComputedStyle(card).backgroundColor, centered,
+          third: Math.abs(cardRect.width - trackWidth) < 1, fits: cardRect.width <= rowRect.width };
+      });
+      assert.equal(team.color, 'rgb(255, 255, 255)');
+      assert.ok(team.centered && team.fits);
+      if (viewport.width >= 768) assert.ok(team.third);
       assert.equal(await page.locator('#lugar img').count(), 2);
       const sizing = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).display !== 'none').slice(0, 12).map(el => [el.tagName, el.id, el.getAttribute('class'), Math.round(el.getBoundingClientRect().right)]) }));
       assert.ok(sizing.scrollWidth <= sizing.width + 1, 'no horizontal document overflow: ' + JSON.stringify(sizing));

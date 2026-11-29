@@ -15,11 +15,17 @@ Cada sección tipada tiene `id` único y estable, `type`, `title`, `subtitle`, `
 | `text` | `image` opcional y `imagePosition` (`left`, `right`, `stacked`); texto o imagen |
 | `list` | `layout` (`numbered`, `cards`, `icons`, `logos`); `items` con `title`, `text`, `icon` e `image` |
 | `pricing` | Tarjetas manuales en `items`, o una sección con `source: "reservas"` y `bookingUrl` para consultar una oferta de Reservas. |
-| `team` | `items` con `name`, `role`, `text`, `image` y `link` |
+| `team` | `layout` opcional e `items` con `name`, `role`, `text`, `image`, `link` y `background` opcional |
 | `testimonials` | `items` con `name`, `text`, `image` y/o `videoId` para enlazar a YouTube |
 | `faq` | `items` con `question`, `answer` e `icon` opcional; se muestran en el acordeón del sitio |
 | `gallery` | `layout`: `grid` o `rail`; las imágenes van en `items` |
 | `cta` | `image` opcional y uno o dos botones en `actions` |
+
+### Tarjetas del equipo
+
+En **Equipo**, elegí **Centradas · 1/3 en escritorio** en **Distribución de las tarjetas del equipo**. En **Fondo de la tarjeta del equipo**, cada tarjeta puede usar **Blanco**, un color de la paleta de marca o el fondo predeterminado. En pantallas pequeñas, las tarjetas se apilan y se mantienen centradas.
+
+Por API, enviá `layout: "centered-third"` en la sección `team` y `background: "white"` en cada tarjeta que deba verse blanca. También podés usar paper, sand, cream, clay o sage. Omití estos campos para usar la distribución y el fondo predeterminados. El catálogo `event-layout-schema` publica los valores de `team.layouts` y `team.backgrounds`.
 
 ### Diseño de precios y preguntas
 

@@ -8,6 +8,8 @@ const txt = (key, label) => [key, label];
 const rich = (key, label) => [key, label, 'rich'];
 const sel = (key, label, choices, fallback) => [key, label, choices, fallback];
 const bool = (key, label, fallback = false) => [key, label, 'boolean', fallback];
+const paletteLabels = (palette, fallback) =>
+  ({ '': fallback, ...Object.fromEntries(Object.entries(palette).map(([id, swatch]) => [id, swatch.label])) });
 const price = ['amountMinor', 'Precio (ej. 65000,50; vacío para Consultar)', 'price'];
 const photoFields = [txt('src', 'Imagen (URL HTTPS o ruta /uploads/…)'), txt('alt', 'Descripción de la imagen'),
   txt('caption', 'Epígrafe (opcional)')];
@@ -18,6 +20,7 @@ export function createEventFields(data, ui, config = {}) {
   const imageSpecs = config.localImages ? [txt('src', 'Imagen del sitio (/uploads/…)'), ...photoFields.slice(1)] : photoFields;
   const { el, inputField, button, note } = ui;
   const pricingSchema = config.layoutSchema?.pricing;
+  const teamSchema = config.layoutSchema?.team;
   const questionIcons = config.layoutSchema?.faq?.icons;
   const maxItems = { list: 20, pricing: 8, team: 15, testimonials: 15, faq: 18, gallery: 16 };
   const itemFields = {
@@ -26,7 +29,8 @@ export function createEventFields(data, ui, config = {}) {
     pricing: [txt('title', 'Nombre de la opción'), price, sel('currency', 'Moneda', { ARS: 'ARS', USD: 'USD' }, 'ARS'),
       txt('unit', 'Unidad (ej. por persona)'), rich('text', 'Incluye o condiciones'), bool('highlighted', 'Destacar esta opción'),
       txt('badge', 'Etiqueta de la opción (opcional)'), ['action', 'Botón de la opción', 'action']],
-    team: [txt('name', 'Nombre'), txt('role', 'Rol'), rich('text', 'Biografía'), ['image', 'Foto de la persona', 'photo'], txt('link', 'Enlace al perfil')],
+    team: [txt('name', 'Nombre'), txt('role', 'Rol'), rich('text', 'Biografía'), ['image', 'Foto de la persona', 'photo'], txt('link', 'Enlace al perfil'),
+      ...(teamSchema ? [sel('background', 'Fondo de la tarjeta del equipo', paletteLabels(teamSchema.backgrounds, 'Predeterminado'), '')] : [])],
     testimonials: [txt('name', 'Quién da el testimonio'), rich('text', 'Testimonio'), txt('videoId', 'Identificador de YouTube (11 caracteres)'),
       ['image', 'Foto del testimonio', 'photo']],
     faq: [txt('question', 'Pregunta'), rich('answer', 'Respuesta'),
@@ -102,10 +106,9 @@ export function createEventFields(data, ui, config = {}) {
   function pricingCard(item) {
     const content = fields(itemFields.pricing, item);
     if (!pricingSchema) return content;
-    const labels = palette => ({ '': 'Automático', ...Object.fromEntries(Object.entries(palette).map(([id, swatch]) => [id, swatch.label])) });
-    const accents = labels(pricingSchema.accents);
+    const accents = paletteLabels(pricingSchema.accents, 'Automático');
     const colors = fields([
-      sel('background', 'Fondo de la tarjeta', labels(pricingSchema.backgrounds), ''),
+      sel('background', 'Fondo de la tarjeta', paletteLabels(pricingSchema.backgrounds, 'Automático'), ''),
       sel('accent', 'Color de acento', accents, ''),
       sel('button', 'Color del botón', accents, ''),
     ], item.colors);
@@ -200,6 +203,9 @@ export function createEventFields(data, ui, config = {}) {
     if (type === 'list') extras = fields([sel('layout', 'Diseño de la lista', {
       numbered: 'Numerada', cards: 'Tarjetas', icons: 'Tarjetas con íconos', logos: 'Grilla de logos',
     }, 'cards')], enabled);
+    if (type === 'team' && teamSchema) extras = fields([
+      sel('layout', 'Distribución de las tarjetas del equipo', { '': 'Automática', ...teamSchema.layouts }, ''),
+    ], enabled);
     if (type === 'gallery') extras = fields([sel('layout', 'Diseño de la galería', { grid: 'Grilla', rail: 'Carrusel' }, 'grid')], enabled);
     if (type === 'cta') {
       extras = fields([['image', 'Imagen de fondo', 'photo']], enabled);

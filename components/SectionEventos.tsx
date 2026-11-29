@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import { HorizontalCardRail } from './HorizontalCardRail';
-import { shouldShowMainCalendarEvent } from '../src/utils/eventCalendar';
+import { formatCalendarEventDates, shouldShowMainCalendarEvent } from '../src/utils/eventCalendar';
 
 type CmsCard = { title: string; desc: string; image: string; imageAlt: string; date: string; btn: string; link: string; startDate: string; endDate: string };
 
 export const SectionEventos: React.FC = () => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [cmsCards, setCmsCards] = useState<CmsCard[]>([]);
   useEffect(() => {
     const controller = new AbortController();
@@ -18,7 +18,11 @@ export const SectionEventos: React.FC = () => {
       .catch(() => { /* The existing static calendar remains available. */ });
     return () => controller.abort();
   }, []);
-  const mainEvents = [...cmsCards, ...t.events.cards].filter((card: any) => shouldShowMainCalendarEvent(card));
+  const localizedCmsCards = cmsCards.map(card => ({
+    ...card,
+    date: formatCalendarEventDates(card.startDate, card.endDate, language) || card.date,
+  }));
+  const mainEvents = [...localizedCmsCards, ...t.events.cards].filter((card: any) => shouldShowMainCalendarEvent(card));
 
   return (
     <section id="eventos" className="py-24 bg-white">

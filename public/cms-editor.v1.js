@@ -1,4 +1,4 @@
-import { createEventFields } from './cms-event-editor.v1.js?v=8';
+import { createEventFields } from './cms-event-editor.v1.js?v=9';
 import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 
 const root = document.querySelector('#cms-editor');

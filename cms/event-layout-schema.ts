@@ -12,6 +12,12 @@ export const pricingAccents = {
   gold: { label: 'Oro cálido', color: '#D4AF37', foreground: '#2A1708', ink: '#684A0A' },
 } as const;
 
+export const teamLayouts = { 'centered-third': 'Centradas · 1/3 en escritorio' } as const;
+export const teamCardBackgrounds = {
+  white: { label: 'Blanco', color: '#FFFFFF' },
+  ...pricingBackgrounds,
+} as const;
+
 export const faqIcons = {
   backpack: 'Mochila',
   help: 'Pregunta',
@@ -48,5 +54,6 @@ export const eventLayoutContract = {
     },
     limits: { features: 12, featureLength: 180, badgeLength: 48 },
   },
+  team: { layouts: teamLayouts, backgrounds: teamCardBackgrounds },
   faq: { icons: faqIcons },
 } as const;

@@ -1,6 +1,7 @@
 import { optionTotals } from './proposal-layout.ts';
 import { fetchReservasEventOffer, linkedReservasPricing, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
-import { CmsError, cordobaDay, eventDateLabel, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
+import { formatCalendarEventDates } from '../src/utils/eventCalendar.ts';
+import { CmsError, cordobaDay, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
 import type { PreviewMediaBucket } from './preview-media.ts';
 import type { WebsiteAuthEnv } from '../functions/_lib/websiteAuthConfig.ts';
 
@@ -250,7 +251,7 @@ export async function publicCards(db: Db) {
   return results.map(row => {
     const content = JSON.parse(row.published) as EventContent;
     return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
-      date: eventDateLabel(content), btn: 'Ver experiencia', link: '/eventos/' + row.slug,
+      date: formatCalendarEventDates(content.start, content.end), btn: 'Ver experiencia', link: '/eventos/' + row.slug,
       startDate: content.start, endDate: content.end };
   });
 }
