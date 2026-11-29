@@ -52,3 +52,14 @@ Mágico Auth requires an exact callback origin. The stable DEV deployment uses
 same-origin `/api/v1/auth/login`; pull-request builds set the public login URL
 to the registered stable DEV origin only for build validation. No ephemeral
 `pr-*` callback hosts or wildcard callbacks are registered.
+
+
+## Staff Panel in the Website account menu
+
+Set the server-only WEBSITE_STAFF_PORTAL_ORIGIN to the matching Staff Portal
+HTTPS origin and WEBSITE_STAFF_MEMBERSHIP_TOKEN to the Website-specific
+credential configured on that Worker. Keep VITE_STAFF_PORTAL_URL on the same
+environment. The Website checks only the verified issuer and subject of its
+own session using POST /api/v1/integrations/website/staff-membership.
+A positive allowed decision enables the Staff Panel link. Sign-in and
+sign-out remain available when the membership integration is unavailable.

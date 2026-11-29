@@ -3,6 +3,8 @@ export interface WebsiteAuthEnv {
   readonly MAGICO_AUTH_ISSUER?: string;
   readonly WEBSITE_BASE_URL?: string;
   readonly WEBSITE_SESSION_SECRET?: string;
+  readonly WEBSITE_STAFF_PORTAL_ORIGIN?: string;
+  readonly WEBSITE_STAFF_MEMBERSHIP_TOKEN?: string;
 }
 
 export interface WebsiteAuthConfig {

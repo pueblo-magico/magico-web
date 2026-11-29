@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
+import { onRequestGet as readWebsiteSessionResponse } from '../functions/api/v1/session.ts';
 import { readWebsiteAuthConfig } from '../functions/_lib/websiteAuthConfig.ts';
 import { serializeWebsiteCookie, websiteCookieName } from '../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue, unsealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
@@ -134,6 +135,58 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
     const session = await readWebsiteSession(new Request(appOrigin + entry, { headers: { Cookie: sessionCookie } }), config);
     assert.equal(session.subject, 'editor-1');
   }
+});
+
+test('the Website account only exposes Staff Portal after a positive membership response', async t => {
+  const origin = 'https://staff.example.test';
+  const token = 'w'.repeat(32);
+  const env = {
+    MAGICO_AUTH_ISSUER: config.issuer,
+    MAGICO_AUTH_CLIENT_ID: config.clientId,
+    WEBSITE_BASE_URL: config.appBaseUrl.origin,
+    WEBSITE_SESSION_SECRET: config.sessionSecret,
+    WEBSITE_STAFF_PORTAL_ORIGIN: origin,
+    WEBSITE_STAFF_MEMBERSHIP_TOKEN: token,
+  };
+  const subject = 'verified-account';
+  const session = await sealWebsiteValue({
+    subject, issuer: config.issuer, displayName: 'Example Staff',
+    expiresAt: Math.floor(Date.now() / 1000) + 600,
+  }, config.sessionSecret);
+  const request = new Request(config.appBaseUrl.origin + '/api/v1/session', {
+    headers: { Cookie: '__Host-magico_web_session=' + session, Authorization: 'Bearer browser-value' },
+  });
+  let response = () => Response.json({ allowed: true });
+  const requestStaff = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url.toString(), origin + '/api/v1/integrations/website/staff-membership');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.redirect, 'manual');
+    const headers = new Headers(options.headers);
+    assert.equal(headers.get('Authorization'), 'Bearer ' + token);
+    assert.equal(headers.has('Cookie') || headers.has('Origin'), false);
+    assert.deepEqual(JSON.parse(options.body), { issuer: config.issuer, subject });
+    return response();
+  });
+  const expected = { status: 'authenticated', canAccessStaffPortal: true, user: { displayName: 'Example Staff' } };
+  const allowed = await readWebsiteSessionResponse({ request, env });
+  assert.equal(allowed.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await allowed.json(), expected);
+  for (response of [
+    () => Response.json({ allowed: false }),
+    () => Response.json({ allowed: 'true' }),
+    () => Response.redirect('https://other.example'),
+    () => new Response('', { status: 503 }),
+    () => { throw new Error('unavailable'); },
+  ]) {
+    const denied = await readWebsiteSessionResponse({ request, env });
+    assert.deepEqual(await denied.json(), { ...expected, canAccessStaffPortal: false });
+  }
+  const before = requestStaff.mock.callCount();
+  const absent = await readWebsiteSessionResponse({ request, env: { ...env, WEBSITE_STAFF_MEMBERSHIP_TOKEN: undefined } });
+  assert.deepEqual(await absent.json(), { ...expected, canAccessStaffPortal: false });
+  const anonymous = await readWebsiteSessionResponse({ request: new Request(request.url), env });
+  assert.equal(anonymous.status, 401);
+  assert.equal(requestStaff.mock.callCount(), before);
 });
 
 test('website session rejects expired and modified cookies', async () => {
