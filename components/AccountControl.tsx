@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, CircleUserRound, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
-import { closeWebsiteSession, type WebsiteAccountState } from '../src/account';
+import { ChevronDown, CircleUserRound, LayoutDashboard, LogOut, UserRound, UsersRound } from 'lucide-react';
+import type { WebsiteAccountState } from '../src/account';
 import { COMPANION_PORTAL_URL, STAFF_PORTAL_URL, WEBSITE_LOGIN_URL } from '../src/data/config';
 
 interface AccountControlProps {
@@ -22,8 +22,6 @@ export const AccountControl: React.FC<AccountControlProps> = ({
 }) => {
   const isSpanish = language === 'es';
   const [open, setOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutFailed, setSignOutFailed] = useState(false);
   const account = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -68,19 +66,6 @@ export const AccountControl: React.FC<AccountControlProps> = ({
 
   const menuItem = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-semibold text-brand transition-colors hover:bg-brand/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand';
 
-  async function signOut() {
-    setSignOutFailed(false);
-    setSigningOut(true);
-    try {
-      await closeWebsiteSession();
-      setOpen(false);
-      onNavigate?.();
-    } catch {
-      setSignOutFailed(true);
-    } finally {
-      setSigningOut(false);
-    }
-  }
 
   return (
     <div
@@ -127,6 +112,9 @@ export const AccountControl: React.FC<AccountControlProps> = ({
       >
         <p className="overflow-hidden text-ellipsis px-3 py-2 text-sm font-bold">{state.user.displayName}</p>
         <ul>
+          <li><button type="button" className={menuItem} data-website-auth-popup="/api/v1/auth/switch" onClick={() => setOpen(false)}>
+            <UsersRound size={17} aria-hidden="true" />{isSpanish ? 'Cambiar de cuenta' : 'Switch account'}
+          </button></li>
           <li><a href={COMPANION_PORTAL_URL} className={menuItem} onClick={onNavigate}>
             <UserRound size={17} aria-hidden="true" />{isSpanish ? 'Mi cuenta' : 'My account'}
           </a></li>
@@ -134,14 +122,14 @@ export const AccountControl: React.FC<AccountControlProps> = ({
             <LayoutDashboard size={17} aria-hidden="true" />{isSpanish ? 'Portal del equipo' : 'Staff Panel'}
           </a></li>}
           <li className="mt-1 border-t border-brand/10 pt-1">
-            <button type="button" disabled={signingOut} className={menuItem} onClick={() => void signOut()}>
+            <button type="button" className={menuItem}
+              data-website-auth-popup="/api/v1/auth/logout?hard=1" data-website-auth-popup-method="post"
+              onClick={() => { setOpen(false); onNavigate?.(); }}>
               <LogOut size={17} aria-hidden="true" />{isSpanish ? 'Cerrar sesión' : 'Sign out'}
             </button>
           </li>
         </ul>
-        {signOutFailed && <p role="alert" className="px-3 py-2 text-sm text-red-800">
-          {isSpanish ? 'No pudimos cerrar la sesión. Volvé a intentar.' : 'We couldn’t sign you out. Try again.'}
-        </p>}
+
       </div>
     </div>
   );

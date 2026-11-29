@@ -12,6 +12,7 @@ interface OidcDiscovery {
   readonly jwksUri: string;
   readonly tokenEndpoint: string;
   readonly userInfoEndpoint: string;
+  readonly endSessionEndpoint?: string;
 }
 
 interface WebsiteAuthTransaction {
@@ -63,6 +64,7 @@ export async function discoverWebsiteOidc(issuer: string): Promise<OidcDiscovery
     jwksUri: requiredHttpsEndpoint(value.jwks_uri, 'website_jwks_uri'),
     tokenEndpoint: requiredHttpsEndpoint(value.token_endpoint, 'website_token_endpoint'),
     userInfoEndpoint: requiredHttpsEndpoint(value.userinfo_endpoint, 'website_userinfo_endpoint'),
+    ...(typeof value.end_session_endpoint === 'string' ? { endSessionEndpoint: value.end_session_endpoint } : {}),
   };
 }
 
@@ -325,6 +327,13 @@ export async function readWebsiteSession(request: Request, config: WebsiteAuthCo
   } catch {
     return null;
   }
+}
+
+export async function websiteEndSessionUrl(config: WebsiteAuthConfig): Promise<string> {
+  const { endSessionEndpoint } = await discoverWebsiteOidc(config.issuer);
+  const url = new URL(requiredHttpsEndpoint(endSessionEndpoint, 'website_end_session_endpoint'));
+  if (url.origin !== new URL(config.issuer).origin || url.search || url.hash) throw new Error('invalid_website_end_session_endpoint');
+  return url.href;
 }
 
 export function clearWebsiteSession(config: WebsiteAuthConfig): string {

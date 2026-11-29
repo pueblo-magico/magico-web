@@ -61,9 +61,3 @@ export function useWebsiteAccount(): { readonly refresh: () => Promise<void>; re
   }, [refresh]);
   return { refresh, state };
 }
-
-export async function closeWebsiteSession(): Promise<void> {
-  const response = await fetch('/api/v1/auth/logout', { credentials: 'same-origin', method: 'POST' });
-  if (!response.ok) throw new Error('logout_failed');
-  window.dispatchEvent(new Event('magico-website-auth-complete'));
-}

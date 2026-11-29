@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
+import { onRequestPost as logout } from '../functions/api/v1/auth/logout.ts';
 import { onRequestGet as readWebsiteSessionResponse } from '../functions/api/v1/session.ts';
 import { readWebsiteAuthConfig } from '../functions/_lib/websiteAuthConfig.ts';
 import { serializeWebsiteCookie, websiteCookieName } from '../functions/_lib/websiteAuthCookies.ts';
@@ -187,6 +188,47 @@ test('the Website account only exposes Staff Portal after a positive membership 
   const anonymous = await readWebsiteSessionResponse({ request: new Request(request.url), env });
   assert.equal(anonymous.status, 401);
   assert.equal(requestStaff.mock.callCount(), before);
+});
+
+test('hard logout clears both cookies and uses the verified browser logout endpoint', async t => {
+  const origin = config.appBaseUrl.origin;
+  const env = {
+    MAGICO_AUTH_ISSUER: config.issuer,
+    MAGICO_AUTH_CLIENT_ID: config.clientId,
+    WEBSITE_BASE_URL: origin,
+    WEBSITE_SESSION_SECRET: config.sessionSecret,
+  };
+  let providerEndpoint = config.issuer + '/oidc/v1/end_session';
+  const discovery = {
+    issuer: config.issuer,
+    authorization_endpoint: config.issuer + '/authorize',
+    token_endpoint: config.issuer + '/token',
+    jwks_uri: config.issuer + '/keys',
+    userinfo_endpoint: config.issuer + '/userinfo',
+  };
+  const discover = t.mock.method(globalThis, 'fetch', async input => {
+    assert.equal(String(input), config.issuer + '/.well-known/openid-configuration');
+    return Response.json({ ...discovery, end_session_endpoint: providerEndpoint });
+  });
+  const request = (query = '', from = origin) => new Request(origin + '/api/v1/auth/logout' + query, {
+    method: 'POST', headers: { Origin: from },
+  });
+  assert.equal((await logout({ request: request('?hard=1', 'https://other.test'), env })).status, 403);
+  assert.equal((await logout({ request: request(), env })).status, 204);
+  assert.equal(discover.mock.callCount(), 0);
+  const confirmed = await logout({ request: request('?hard=1'), env });
+  assert.equal(confirmed.status, 200);
+  assert.deepEqual(await confirmed.json(), { endSessionUrl: providerEndpoint });
+  assert.deepEqual(confirmed.headers.getSetCookie().map(value => value.split(';')[0]), [
+    '__Host-magico_web_session=', '__Host-magico_web_transaction=',
+  ]);
+  assert.equal(confirmed.headers.get('Cache-Control'), 'no-store');
+
+  providerEndpoint = 'https://other.test/end_session';
+  const retry = await logout({ request: request('?hard=1'), env });
+  assert.equal(retry.status, 503);
+  assert.ok(retry.headers.getSetCookie().every(value => value.includes('Max-Age=0')));
+  assert.deepEqual(await retry.json(), { error: 'provider_logout_unavailable' });
 });
 
 test('website session rejects expired and modified cookies', async () => {

@@ -34,7 +34,8 @@ test('the public website exposes one website-owned account entry', () => {
   assert.match(accountControl, /className="sr-only"/);
   assert.match(accountControl, /aria-expanded=\{open\}/);
   assert.match(accountControl, /state\.canAccessStaffPortal.*STAFF_PORTAL_URL/);
-  assert.match(accountControl, /closeWebsiteSession/);
+  assert.match(accountControl, /data-website-auth-popup="\/api\/v1\/auth\/switch"/);
+  assert.match(accountControl, /data-website-auth-popup="\/api\/v1\/auth\/logout\?hard=1"/);
   assert.doesNotMatch(accountControl, /window\.location\.assign/);
   assert.match(accessPage, /Mi cuenta/);
   assert.match(accessPage, /WEBSITE_LOGIN_URL/);

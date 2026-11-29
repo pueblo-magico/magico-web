@@ -23,7 +23,7 @@ export function websiteAuthPopupCompletion(cookies: readonly string[]): Response
   for (const cookie of cookies) headers.append('Set-Cookie', cookie);
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Sesión iniciada · Pueblo Mágico</title>' +
-    '<link rel="stylesheet" href="/cms-content.v1.css?v=5"><script defer src="/website-auth-popup.v1.js?v=1"></script>' +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=5"><script defer src="/website-auth-popup.v1.js?v=2"></script>' +
     '</head><body data-website-auth-completed><main class="panel"><h1>Sesión iniciada</h1>' +
     '<p>Ya podés cerrar esta ventana y volver a Pueblo Mágico.</p><a href="/cuenta">Abrir mi cuenta</a></main></body></html>',
     { headers });

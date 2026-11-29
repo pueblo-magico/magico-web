@@ -1,4 +1,4 @@
-import './website-auth-popup.v1.js?v=1';
+import './website-auth-popup.v1.js?v=2';
 import { createEventFields } from './cms-event-editor.v1.js?v=9';
 import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 

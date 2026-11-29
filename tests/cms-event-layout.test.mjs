@@ -385,11 +385,14 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       await page.route(origin + '/api/v1/session', route => route.fulfill(signedIn
         ? { json: { status: 'authenticated', user: { displayName: 'Persona de prueba' }, canAccessStaffPortal: staff } }
         : { status: 401, json: { status: 'signed_out' } }));
-      await page.route(origin + '/api/v1/auth/logout', route => {
+      const providerLogout = 'https://auth.fixture.test/oidc/v1/end_session';
+      await page.context().route(providerLogout, route => route.fulfill({ body: 'Signed out at Mágico Auth' }));
+      await page.context().route(origin + '/api/v1/auth/switch?popup=1', route => route.fulfill({ body: 'Choose an account' }));
+      await page.route(origin + '/api/v1/auth/logout?hard=1', route => {
         assert.equal(route.request().method(), 'POST');
         signOuts++;
         signedIn = false;
-        return route.fulfill({ status: 204 });
+        return route.fulfill({ json: { endSessionUrl: providerLogout } });
       });
       const url = origin + '/eventos/composicion';
       await page.goto(url);
@@ -398,7 +401,14 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       const account = page.getByRole('button', { name: 'Abrir menú de mi cuenta', exact: true });
       await account.click();
       assert.equal(await account.getAttribute('aria-expanded'), 'true');
+      assert.equal(await account.evaluate(button => button.ownerDocument.getElementById(
+        button.getAttribute('aria-controls')).querySelector('li').textContent.trim()), 'Cambiar de cuenta');
+      const [switchPopup] = await Promise.all([page.context().waitForEvent('page'),
+        page.getByRole('button', { name: 'Cambiar de cuenta', exact: true }).click()]);
+      await switchPopup.waitForURL(origin + '/api/v1/auth/switch?popup=1');
+      await switchPopup.close();
       assert.equal(page.url(), url);
+      await account.click();
       assert.ok(await page.getByRole('link', { name: 'Mi cuenta', exact: true }).isVisible());
       const staffLink = page.getByRole('link', { name: 'Portal del equipo', exact: true });
       if (staff) assert.equal(await staffLink.getAttribute('href'), process.env.VITE_STAFF_PORTAL_URL ?? 'https://admin.experienciamagico.com');
@@ -409,7 +419,9 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       assert.equal(await account.getAttribute('aria-expanded'), 'false');
       assert.equal(await account.evaluate(el => el === el.ownerDocument.activeElement), true);
       await account.click();
-      await signOut.click();
+      const [logoutPopup] = await Promise.all([page.context().waitForEvent('page'), signOut.click()]);
+      await logoutPopup.waitForURL(providerLogout);
+      await logoutPopup.close();
       if (width < 1024) await mobileMenu.click();
       const signIn = page.getByRole('button', { name: 'Ingresar', exact: true });
       await signIn.waitFor();
