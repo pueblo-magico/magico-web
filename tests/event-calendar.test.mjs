@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
+  formatCalendarEventDates,
   getEventCalendarDateKey,
   shouldShowMainCalendarEvent,
   shouldShowUpcomingEvent,
@@ -11,6 +12,17 @@ import {
 const translations = JSON.parse(readFileSync(new URL('../data.json', import.meta.url), 'utf8'));
 const prerenderSource = readFileSync(new URL('../scripts/prerender.mjs', import.meta.url), 'utf8');
 const colibriSource = readFileSync(new URL('../src/DespertarDelColibri.tsx', import.meta.url), 'utf8');
+
+test('CMS calendar dates match the compact card style in both languages', () => {
+  assert.equal(formatCalendarEventDates('2026-12-02', '2026-12-04'), '2–4 diciembre 2026');
+  assert.equal(formatCalendarEventDates('2026-12-02', '2026-12-04', 'en'), 'December 2–4, 2026');
+  assert.equal(formatCalendarEventDates('2026-12-02', ''), '2 diciembre 2026');
+  assert.equal(formatCalendarEventDates('2026-12-02', '2026-12-02', 'en'), 'December 2, 2026');
+  assert.equal(formatCalendarEventDates('2026-11-30', '2026-12-02'), '30 noviembre – 2 diciembre 2026');
+  assert.equal(formatCalendarEventDates('2026-12-31', '2027-01-02'), '31 diciembre 2026 – 2 enero 2027');
+  assert.equal(formatCalendarEventDates('2026-12-31', '2027-01-02', 'en'), 'December 31, 2026 – January 2, 2027');
+  assert.equal(formatCalendarEventDates('2026-02-30', ''), '');
+});
 
 test('calendar hides events only after their final day', () => {
   const today = '2026-10-21';

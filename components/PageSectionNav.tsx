@@ -85,7 +85,7 @@ export const PageSectionNav: React.FC<PageSectionNavProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const programmaticTargetRef = useRef<number | null>(null);
   const scrollEndTimeoutRef = useRef<number | null>(null);
-  const pendingInitialHashRef = useRef(window.location.hash.substring(1));
+  const pendingInitialHashRef = useRef(typeof window === 'undefined' ? '' : window.location.hash.substring(1));
   const resolvedNavigation = navigation || discoveredNavigation;
 
   const scrollSectionBelowHeader = (section: HTMLElement, behavior: ScrollBehavior | 'instant' = 'smooth') => {
