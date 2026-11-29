@@ -94,7 +94,10 @@
       var clarityId = 'uycou5x3v2';
       if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return; // no medir en dev
       // Cola de Clarity disponible desde ya (el script real llega después y la procesa)
-      window.clarity = window.clarity || function(){(window.clarity.q=window.clarity.q||[]).push(arguments)};
+      window.clarity = window.clarity || function(command) {
+        (window.clarity.q = window.clarity.q || []).push(arguments);
+        if (command === 'event') loadClarity();
+      };
       try {
         var consent = localStorage.getItem('cookie-consent');
         if (consent) {

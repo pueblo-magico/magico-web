@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { ArrowRight, CalendarCheck, CheckCircle, ShieldCheck } from '@phosphor-icons/react';
 import { buttonVariants } from '@pueblo-magico/react-ui';
 import { useLanguage } from '../contexts/LanguageContext';
-import { RESERVAS_PUBLIC_URL } from '../src/data/config';
+import { RESERVAS_PUBLIC_URL, SITE_URL } from '../src/data/config';
+import { ANALYTICS_CONSENT_CHANGED, hasAnalyticsConsent } from '../src/lib/analytics-consent';
 
 const COPY = {
   es: {
@@ -21,21 +22,84 @@ const COPY = {
   },
 } as const;
 
+type BookingPlacement = 'home_mobile' | 'home_desktop' | 'stay';
+type BookingEvent = 'impression' | 'click';
+type ClarityWindow = Window & { clarity?: (command: 'event', name: string) => void };
+const siteHostname = new URL(SITE_URL).hostname;
+const impressionThreshold = 0.5;
+
+function tracksBookingAnalytics(): boolean {
+  const { hostname } = window.location;
+  return hostname === siteHostname || hostname === 'www.' + siteHostname;
+}
+
+function sendBookingEvent(event: BookingEvent, placement: BookingPlacement): boolean {
+  const clarity = (window as ClarityWindow).clarity;
+  if (!tracksBookingAnalytics() || !hasAnalyticsConsent() || typeof clarity !== 'function') return false;
+  const name = "reservas_widget_" + event;
+  clarity('event', name);
+  clarity('event', name + '_' + placement);
+  return true;
+}
+
 interface HostedBookingLauncherProps {
+  placement: BookingPlacement;
   compact?: boolean;
   surface?: 'light' | 'hero';
 }
 
 export const HostedBookingLauncher: React.FC<HostedBookingLauncherProps> = ({
+  placement,
   compact = false,
   surface = 'light',
 }) => {
   const { language } = useLanguage();
   const copy = COPY[language];
   const isHero = surface === 'hero';
+  const widget = useRef<HTMLElement>(null);
+  const reportedPlacement = useRef<BookingPlacement | null>(null);
+
+  const recordImpression = useCallback(() => {
+    if (reportedPlacement.current !== placement && sendBookingEvent('impression', placement)) {
+      reportedPlacement.current = placement;
+    }
+  }, [placement]);
+
+  useEffect(() => {
+    const element = widget.current;
+    if (!element || !tracksBookingAnalytics() || typeof IntersectionObserver === 'undefined') return;
+    let inView = false;
+    const recordVisibleWidget = () => {
+      if (inView && !document.hidden) recordImpression();
+      if (reportedPlacement.current === placement) observer.disconnect();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting && entry.intersectionRatio >= impressionThreshold
+        && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+      recordVisibleWidget();
+    }, { threshold: impressionThreshold });
+    observer.observe(element);
+    document.addEventListener('visibilitychange', recordVisibleWidget);
+    window.addEventListener(ANALYTICS_CONSENT_CHANGED, recordVisibleWidget);
+    window.addEventListener('storage', recordVisibleWidget);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', recordVisibleWidget);
+      window.removeEventListener(ANALYTICS_CONSENT_CHANGED, recordVisibleWidget);
+      window.removeEventListener('storage', recordVisibleWidget);
+    };
+  }, [placement, recordImpression]);
+
+  const recordClick = () => {
+    // A click can happen before the viewport observer reports an impression.
+    recordImpression();
+    sendBookingEvent('click', placement);
+  };
 
   return (
     <section
+      ref={widget}
+      data-booking-placement={placement}
       aria-labelledby={`hosted-booking-${compact ? 'compact' : 'full'}`}
       style={{
         padding: compact ? '18px 18px 20px' : '24px',
@@ -70,6 +134,8 @@ export const HostedBookingLauncher: React.FC<HostedBookingLauncherProps> = ({
       )}
       <a
         href={RESERVAS_PUBLIC_URL}
+        onClick={recordClick}
+        onAuxClick={event => { if (event.button === 1) recordClick(); }}
         className={buttonVariants({ shape: 'pill', size: 'lg', variant: 'accent' })}
         style={{
           width: '100%',
