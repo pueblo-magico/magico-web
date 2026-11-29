@@ -82,10 +82,10 @@ export const Cuenta: React.FC = () => {
                 <>
                   <CardDescription className="max-w-xl text-base leading-relaxed text-white/80 md:text-lg">{content.signedOutDescription}</CardDescription>
                   <CardFooter className="px-0 pb-0 pt-8">
-                    <a href={WEBSITE_LOGIN_URL} className={buttonVariants({ variant: 'primary', size: 'lg', shape: 'pill', className: 'min-h-12 w-full justify-center gap-2' })}>
+                    <button type="button" data-website-auth-popup={WEBSITE_LOGIN_URL} className={buttonVariants({ variant: 'primary', size: 'lg', shape: 'pill', className: 'min-h-12 w-full justify-center gap-2' })}>
                       {account.state.status === 'unavailable' ? content.retry : content.signIn}
                       <ArrowRight size={19} weight="bold" aria-hidden="true" />
-                    </a>
+                    </button>
                   </CardFooter>
                 </>
               ) : null}

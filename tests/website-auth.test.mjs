@@ -12,6 +12,7 @@ import {
   fetchWebsiteOidcUserInfo,
   parseWebsiteOidcProfile,
   readWebsiteSession,
+  websiteLoginIsPopup,
 } from '../functions/_lib/websiteOidc.ts';
 
 const config = {
@@ -91,6 +92,10 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
   assert.equal(cmsLoginDestination(login(entry), 'https://other.test'), undefined);
   assert.equal(cmsLoginDestination(login('//other.test/admin/contenido'), appOrigin), undefined);
   assert.equal(cmsLoginDestination(login('/admin/contenido/../../cuenta'), appOrigin), undefined);
+  assert.equal(websiteLoginIsPopup(login(entry), config.appBaseUrl), false);
+  const popup = new Request(appOrigin + '/api/v1/auth/login?popup=1');
+  assert.equal(websiteLoginIsPopup(popup, config.appBaseUrl), true);
+  assert.equal(websiteLoginIsPopup(popup, new URL('https://other.test')), false);
   let idToken;
   t.mock.method(globalThis, 'fetch', async input => {
     const url = new URL(input);
@@ -109,20 +114,26 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
       default: throw new Error('Unexpected authorization endpoint.');
     }
   });
-  const start = await beginWebsiteLogin(config, undefined, destination);
-  const parameters = new URL(start.headers.get('Location')).searchParams;
-  idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })
-    .setIssuer(config.issuer).setSubject('editor-1').setAudience(config.clientId).setExpirationTime('5m').sign(privateKey);
-  const cookie = start.headers.get('Set-Cookie').split(';')[0];
-  const callback = new Request(appOrigin + '/api/v1/auth/callback?' + new URLSearchParams({
-    state: parameters.get('state'), code: 'local-code',
-  }), { headers: { Cookie: cookie } });
-  const completed = await completeWebsiteCallback(callback, config);
-  assert.equal(completed.status, 302);
-  assert.equal(completed.headers.get('Location'), appOrigin + entry);
-  const sessionCookie = completed.headers.getSetCookie().find(value => value.startsWith('__Host-magico_web_session=')).split(';')[0];
-  const session = await readWebsiteSession(new Request(appOrigin + entry, { headers: { Cookie: sessionCookie } }), config);
-  assert.equal(session.subject, 'editor-1');
+  for (const popup of [false, true]) {
+    const start = await beginWebsiteLogin(config, undefined, destination, popup);
+    const parameters = new URL(start.headers.get('Location')).searchParams;
+    idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })
+      .setIssuer(config.issuer).setSubject('editor-1').setAudience(config.clientId).setExpirationTime('5m').sign(privateKey);
+    const cookie = start.headers.get('Set-Cookie').split(';')[0];
+    const callback = new Request(appOrigin + '/api/v1/auth/callback?' + new URLSearchParams({
+      state: parameters.get('state'), code: 'local-code',
+    }), { headers: { Cookie: cookie } });
+    const completed = await completeWebsiteCallback(callback, config);
+    assert.equal(completed.status, popup ? 200 : 302);
+    assert.equal(completed.headers.get('Location'), popup ? null : appOrigin + entry);
+    if (popup) {
+      assert.match(await completed.text(), /data-website-auth-completed/);
+      assert.equal(completed.headers.get('Cache-Control'), 'no-store');
+    }
+    const sessionCookie = completed.headers.getSetCookie().find(value => value.startsWith('__Host-magico_web_session=')).split(';')[0];
+    const session = await readWebsiteSession(new Request(appOrigin + entry, { headers: { Cookie: sessionCookie } }), config);
+    assert.equal(session.subject, 'editor-1');
+  }
 });
 
 test('website session rejects expired and modified cookies', async () => {

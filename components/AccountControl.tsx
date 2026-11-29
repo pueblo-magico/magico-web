@@ -31,8 +31,9 @@ export const AccountControl: React.FC<AccountControlProps> = ({
   if (state.status === 'signed_out' || state.status === 'unavailable') {
     const signInLabel = isSpanish ? 'Ingresar' : 'Sign in';
     return (
-      <a
-        href={WEBSITE_LOGIN_URL}
+      <button
+        type="button"
+        data-website-auth-popup={WEBSITE_LOGIN_URL}
         aria-label={signInLabel}
         className={signedOutClasses}
         onClick={onNavigate}
@@ -40,7 +41,7 @@ export const AccountControl: React.FC<AccountControlProps> = ({
       >
         <LogIn size={compact ? 20 : 18} strokeWidth={1.9} aria-hidden="true" />
         {compact ? <span className="sr-only">{signInLabel}</span> : signInLabel}
-      </a>
+      </button>
     );
   }
 

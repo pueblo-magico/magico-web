@@ -188,7 +188,8 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
         ? reply.writeHead(200, Object.fromEntries(linkedShared.headers)).end(linkedSharedHtml)
         : reply.writeHead(200, { 'Content-Type': 'text/html' }).end(sharedHtml);
     }
-    if (!/^\/(assets|uploads|fonts)\//.test(pathname) && !/^\/cms-.*\.(css|js)$/.test(pathname)) {
+    if (!/^\/(assets|uploads|fonts)\//.test(pathname) && !/^\/cms-.*\.(css|js)$/.test(pathname)
+      && pathname !== '/website-auth-popup.v1.js') {
       return reply.writeHead(404).end();
     }
     const mime = { '.js': 'application/javascript', '.css': 'text/css', '.webp': 'image/webp', '.jpg': 'image/jpeg',

@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { clearWebsiteCookie, readWebsiteCookie, serializeWebsiteCookie, websiteCookieName } from './websiteAuthCookies.ts';
 import { randomBase64Url, sealWebsiteValue, sha256Base64Url, unsealWebsiteValue } from './websiteAuthCrypto.ts';
 import type { WebsiteAuthConfig } from './websiteAuthConfig.ts';
+import { websiteAuthPopupCompletion } from './websiteAuthResponses.ts';
 
 const transactionLifetimeSeconds = 10 * 60;
 const maximumSessionLifetimeSeconds = 8 * 60 * 60;
@@ -19,6 +20,7 @@ interface WebsiteAuthTransaction {
   readonly nonce: string;
   readonly state: string;
   readonly returnTo?: string;
+  readonly popup?: boolean;
 }
 
 export interface WebsiteSession {
@@ -143,6 +145,7 @@ function parseTransaction(value: unknown): WebsiteAuthTransaction {
     nonce: value.nonce,
     state: value.state,
     ...(typeof value.returnTo === 'string' ? { returnTo: value.returnTo } : {}),
+    ...(value.popup === true ? { popup: true } : {}),
   };
 }
 
@@ -188,7 +191,12 @@ export function cmsLoginDestination(request: Request, cmsOrigin?: string) {
   return url.origin === cmsOrigin ? cmsReturnTo(url.searchParams.get('returnTo') ?? undefined, url) : undefined;
 }
 
-export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'select_account', returnTo?: string): Promise<Response> {
+export function websiteLoginIsPopup(request: Request, appBaseUrl: URL): boolean {
+  const url = new URL(request.url);
+  return url.origin === appBaseUrl.origin && url.searchParams.get('popup') === '1';
+}
+
+export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'select_account', returnTo?: string, popup = false): Promise<Response> {
   const discovery = await discoverWebsiteOidc(config.issuer);
   const state = randomBase64Url();
   const nonce = randomBase64Url();
@@ -199,6 +207,7 @@ export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'sel
     nonce,
     state,
     returnTo: cmsReturnTo(returnTo, config.appBaseUrl),
+    ...(popup ? { popup } : {}),
   };
   const callbackUrl = new URL('/api/v1/auth/callback', config.appBaseUrl).toString();
   const authorizationUrl = new URL(discovery.authorizationEndpoint);
@@ -293,7 +302,7 @@ export async function completeWebsiteCallback(request: Request, config: WebsiteA
     ...(profile.pictureUrl ? { pictureUrl: profile.pictureUrl } : {}),
     subject: verification.payload.sub,
   };
-  return redirect(new URL(cmsReturnTo(transaction.returnTo, config.appBaseUrl) ?? '/cuenta', config.appBaseUrl).toString(), [
+  const cookies = [
     clearWebsiteCookie(transactionName, config.appBaseUrl),
     serializeWebsiteCookie({
       appBaseUrl: config.appBaseUrl,
@@ -301,7 +310,9 @@ export async function completeWebsiteCallback(request: Request, config: WebsiteA
       name: websiteCookieName('session', config.appBaseUrl),
       value: await sealWebsiteValue(session, config.sessionSecret),
     }),
-  ]);
+  ];
+  if (transaction.popup) return websiteAuthPopupCompletion(cookies);
+  return redirect(new URL(cmsReturnTo(transaction.returnTo, config.appBaseUrl) ?? '/cuenta', config.appBaseUrl).toString(), cookies);
 }
 
 export async function readWebsiteSession(request: Request, config: WebsiteAuthConfig): Promise<WebsiteSession | null> {

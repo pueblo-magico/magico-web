@@ -52,7 +52,12 @@ export function useWebsiteAccount(): { readonly refresh: () => Promise<void>; re
       setState({ status: 'unavailable', message: 'No pudimos consultar tu cuenta.' });
     }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const refreshSession = () => { void refresh(); };
+    window.addEventListener('magico-website-auth-complete', refreshSession);
+    refreshSession();
+    return () => window.removeEventListener('magico-website-auth-complete', refreshSession);
+  }, [refresh]);
   return { refresh, state };
 }
 

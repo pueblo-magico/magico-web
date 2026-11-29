@@ -10,6 +10,7 @@ import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
 import { hash } from '../cms/store.ts';
 import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
+import { websiteAuthPopupCompletion } from '../functions/_lib/websiteAuthResponses.ts';
 import { reservasBooking, reservasOffer, reservasResponse, reservasTestOrigin, reservasToken } from './fixtures/cms-reservas-offer.mjs';
 
 const key = 'pmcms_' + 'aa'.repeat(32);
@@ -49,7 +50,8 @@ async function serve({ oidc = false } = {}) {
       if (url.pathname === '/vista-previa') response = get ? sharedPreview.onRequestGet() : await sharedPreview.onRequestPost({ request, env, params: {} });
       if (url.pathname.startsWith('/eventos/')) response = await event.onRequestGet({ request, env, params: { slug: parts[2] } });
       if (url.pathname.startsWith('/presupuestos/cms/')) response = await (get ? proposal.onRequestGet : proposal.onRequestPost)({ request, env, params: { id: parts[3] } });
-      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview)\.v1\.(?:css|js)$/.test(url.pathname)) {
+      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview)\.v1\.(?:css|js)$/.test(url.pathname)
+        || url.pathname === '/website-auth-popup.v1.js') {
         const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
         response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
       }
@@ -64,7 +66,7 @@ async function serve({ oidc = false } = {}) {
   };
 }
 
-test('the CMS sign-in and account switch keep the editor page as the return destination', { timeout: 30_000 }, async t => {
+test('CMS sign-in and account switch open a sized popup and refresh the editor in place', { timeout: 30_000 }, async t => {
   const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
     ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
@@ -74,20 +76,54 @@ test('the CMS sign-in and account switch keep the editor page as the return dest
   const page = await context.newPage();
   const path = '/admin/contenido?editar=00000000-0000-0000-0000-000000000001&vista=previa';
   await page.goto(origin + path);
-  const signIn = page.getByRole('link', { name: 'Ingresar con Mágico Auth' });
-  const loginUrl = new URL(await signIn.getAttribute('href'), origin);
+  const signIn = page.getByRole('button', { name: 'Ingresar con Mágico Auth' });
+  const loginUrl = new URL(await signIn.getAttribute('data-website-auth-popup'), origin);
   assert.equal(loginUrl.pathname, '/api/v1/auth/login');
   assert.equal(loginUrl.searchParams.get('returnTo'), path);
   assert.equal(await page.getByLabel('Tu clave personal').count(), 0);
-  await context.addCookies([{ name: '__Host-magico_web_session', url: origin, httpOnly: true, secure: true, sameSite: 'Lax',
-    value: await sealWebsiteValue({ issuer: websiteIssuer, subject: 'without-cms-access', displayName: 'Visitante',
-      expiresAt: Math.floor(Date.now() / 1_000) + 600 }, websiteSecret) }]);
-  await page.reload();
-  const switchAccount = page.getByRole('link', { name: 'Cambiar de cuenta' });
-  const switchUrl = new URL(await switchAccount.getAttribute('href'), origin);
+
+  const session = await sealWebsiteValue({ issuer: websiteIssuer, subject: 'without-cms-access', displayName: 'Visitante',
+    expiresAt: Math.floor(Date.now() / 1_000) + 600 }, websiteSecret);
+  await context.route(origin + '/api/v1/auth/login**', async route => {
+    const url = new URL(route.request().url());
+    assert.equal(url.searchParams.get('returnTo'), path);
+    assert.equal(url.searchParams.get('popup'), '1');
+    await route.fulfill({ body: 'Provider starts here', contentType: 'text/plain' });
+  });
+  await context.route(origin + '/api/v1/auth/test-complete', async route => {
+    const response = websiteAuthPopupCompletion([]);
+    await route.fulfill({ body: await response.text(), headers: Object.fromEntries(response.headers) });
+  });
+  await page.evaluate(() => {
+    const open = window.open.bind(window);
+    window.open = (...args) => {
+      window.authPopupOptions = args[2];
+      return open(...args);
+    };
+  });
+  const [popup] = await Promise.all([context.waitForEvent('page'), signIn.click()]);
+  await popup.waitForURL(origin + '/api/v1/auth/login**');
+  assert.equal(await popup.evaluate(() => window.opener), null);
+  assert.match(await page.evaluate(() => window.authPopupOptions), /^popup=yes,width=\d+,height=\d+,left=-?\d+,top=-?\d+$/);
+  assert.equal(page.url(), origin + path);
+  await context.addCookies([{ name: '__Host-magico_web_session', url: origin, httpOnly: true, secure: true, sameSite: 'Lax', value: session }]);
+  await Promise.all([popup.waitForEvent('close'), popup.goto(origin + '/api/v1/auth/test-complete').catch(() => {})]);
+
+  const switchAccount = page.getByRole('button', { name: 'Cambiar de cuenta' });
+  const switchUrl = new URL(await switchAccount.getAttribute('data-website-auth-popup'), origin);
   assert.equal(switchUrl.pathname, '/api/v1/auth/switch');
   assert.equal(switchUrl.searchParams.get('returnTo'), path);
+  assert.equal(page.url(), origin + path);
   await page.getByText('Tu cuenta no tiene acceso editorial.').waitFor();
+
+  await page.evaluate(() => { window.open = () => null; });
+  const dialog = page.waitForEvent('dialog');
+  const click = switchAccount.click();
+  const blocked = await dialog;
+  assert.match(blocked.message(), /ventanas emergentes/);
+  await blocked.accept();
+  await click;
+  assert.equal(page.url(), origin + path);
 });
 
 test('mobile editor: create, preview, publish, and revoke a client link', { timeout: 60_000 }, async t => {

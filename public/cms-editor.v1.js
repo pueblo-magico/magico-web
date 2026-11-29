@@ -1,3 +1,4 @@
+import './website-auth-popup.v1.js?v=1';
 import { createEventFields } from './cms-event-editor.v1.js?v=9';
 import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 
@@ -161,15 +162,13 @@ function showLogin(accessDenied = false) {
     const action = accessDenied ? 'switch' : 'login';
     const embedded = window.self !== window.top;
     root.replaceChildren(el('div', { className: 'panel login' }, el('h2', {}, 'Acceso del equipo'),
-      el('a', { href: '/api/v1/auth/' + action + '?' + params, className: 'button',
-        ...(embedded ? { target: '_blank', rel: 'noopener noreferrer' } : {}) },
-        embedded ? (accessDenied ? 'Cambiar de cuenta en otra pestaña' : 'Ingresar en otra pestaña')
-          : (accessDenied ? 'Cambiar de cuenta' : 'Ingresar con Mágico Auth')),
+      el('button', { type: 'button', 'data-website-auth-popup': '/api/v1/auth/' + action + '?' + params },
+        accessDenied ? 'Cambiar de cuenta' : 'Ingresar con Mágico Auth'),
       ...(embedded ? [
         el('p', {}, 'Después de ingresar, volvé a esta vista y actualizala.'),
         button('Actualizar vista', () => location.reload()),
       ] : [])));
-    root.querySelector('a').focus();
+    root.querySelector('button').focus();
     return;
   }
   const input = el('input', {
@@ -519,6 +518,9 @@ function showEditor(entry, contract = null) {
   return { id: () => entry.id, showPanel };
 }
 window.addEventListener('popstate', requestRoute);
+window.addEventListener('magico-website-auth-complete', () => {
+  if (root.dataset.auth === 'magico' && !signedIn) requestRoute();
+});
 void work(async () => {
   try { await renderRoute(); }
   catch (error) { if (error.status !== 401) throw error; showLogin(); }
