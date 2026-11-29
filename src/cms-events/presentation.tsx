@@ -137,6 +137,27 @@ function PlanAmounts({ plan, money }: { plan: ReservasPlan; money: (minor: numbe
   </>;
 }
 
+function PlanSummary({ entries, money }: {
+  entries: { plan: ReservasPlan; ticketPrice: number }[]; money: (minor: number) => string;
+}) {
+  const plans = entries.map(({ plan }) => plan);
+  const first = plans[0];
+  const count = first.montos_centavos.length;
+  const sameCount = plans.every(plan => plan.montos_centavos.length === count);
+  const sameDeposit = plans.every(plan => plan.montos_centavos[0] === first.montos_centavos[0]);
+  const surcharge = first.recargo_bps;
+  const sameSurcharge = surcharge !== undefined && plans.every(plan => plan.recargo_bps === surcharge);
+  if (!sameCount) return <p>Consultá las condiciones para tu entrada al reservar.</p>;
+  if (count === 1) return <p>{entries.every(({ plan, ticketPrice }) => plan.total_centavos === ticketPrice)
+    ? 'Pagá el precio publicado en un solo pago.' : 'Pagá en un solo pago. Consultá el total al reservar.'}</p>;
+  return <p>
+    {count === 2 ? (sameDeposit
+      ? <>Reservá con <strong>{money(first.montos_centavos[0])} por persona</strong> y completá el saldo después.</>
+      : 'Reservá con un primer pago según tu entrada y completá el saldo después.') : `Pagá en ${count} cuotas.`}
+    {sameSurcharge && surcharge > 0 ? <> Recargo: <strong>{new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 }).format(surcharge / 10_000)}</strong> sobre el precio publicado.</> : null}
+  </p>;
+}
+
 function ReservasPricing({ section, offer, preview }: {
   section: Extract<PricingSection, { source: 'reservas' }>; offer?: ReservasEventOffer | null; preview: boolean;
 }) {
@@ -145,12 +166,13 @@ function ReservasPricing({ section, offer, preview }: {
     minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const money = (minor: number) => currency.format(minor / 100);
   const recommended = offer.opciones_precio.find(option => option.sugerida)?.codigo;
-  const below = section.showPaymentPlans && section.paymentPlansLayout === 'below';
-  const groups = new Map<string, { plan: ReservasPlan; ticket: string; code: string }[]>();
+  const summarized = section.paymentPlansLayout === 'summary';
+  const below = section.showPaymentPlans && (section.paymentPlansLayout === 'below' || summarized);
+  const groups = new Map<string, { plan: ReservasPlan; ticket: string; code: string; ticketPrice: number }[]>();
   if (below) {
     for (const option of offer.opciones_precio) {
       for (const plan of option.planes_pago_por_cupo ?? []) {
-        const entry = { plan, ticket: option.nombre, code: option.codigo };
+        const entry = { plan, ticket: option.nombre, code: option.codigo, ticketPrice: option.precio_centavos };
         const existing = groups.get(plan.codigo);
         if (existing) existing.push(entry);
         else groups.set(plan.codigo, [entry]);
@@ -190,14 +212,15 @@ function ReservasPricing({ section, offer, preview }: {
   })}</div>
     {groups.size ? (
       <section className="event-card event-payment-summary" aria-label="Planes de pago">
-        <h3>Planes de pago</h3>
+        <h3>{summarized ? 'Formas de pago' : 'Planes de pago'}</h3>
         <p>Importes por persona.</p>
         <div className="event-grid">{Array.from(groups, ([code, entries]) => (
-          <div key={code}>
+          <div key={code} className={summarized ? 'event-card' : undefined}>
             <h4>{entries[0].plan.nombre}</h4>
+            {summarized ? <PlanSummary entries={entries} money={money} /> :
             <ul className="event-price-features event-payment-plans">{entries.map(({ plan, ticket, code }) => (
               <li key={code}><strong>{ticket}</strong> · <PlanAmounts plan={plan} money={money} /></li>
-            ))}</ul>
+            ))}</ul>}
           </div>
         ))}</div>
       </section>

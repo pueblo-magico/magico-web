@@ -19,7 +19,7 @@ export type PriceItem = {
 };
 export type PricingSection = Base<'pricing'> & ({ source?: 'manual'; items: PriceItem[] } | {
   source: 'reservas'; bookingUrl: string; optionColors?: Record<string, PricingColors>; showPaymentPlans?: boolean;
-  paymentPlansLayout?: 'cards' | 'below';
+  paymentPlansLayout?: 'cards' | 'below' | 'summary';
 });
 export type EventSection =
   | (Base<'text'> & { image: Photo | null; imagePosition: 'left' | 'right' | 'stacked' })
@@ -194,7 +194,7 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
         return { ...base, type, source, bookingUrl: reference?.url ?? '',
           ...(v.showPaymentPlans === undefined ? {} : { showPaymentPlans: r.flag(v.showPaymentPlans, key('showPaymentPlans')) }),
           ...(v.paymentPlansLayout === undefined ? {} : { paymentPlansLayout:
-            r.choice(v.paymentPlansLayout, key('paymentPlansLayout'), ['cards', 'below'] as const, 'cards') }),
+            r.choice(v.paymentPlansLayout, key('paymentPlansLayout'), ['cards', 'below', 'summary'] as const, 'cards') }),
           ...(Object.keys(optionColors).length ? { optionColors } : {}),
         };
       }

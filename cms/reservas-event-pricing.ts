@@ -10,6 +10,7 @@ type PaymentPlan = {
   total_centavos: number;
   montos_centavos: number[];
   saldo_despues_del_pago_centavos: number;
+  recargo_bps?: number;
 };
 
 export type ReservasEventOffer = {
@@ -79,7 +80,8 @@ function readPaymentPlans(value: unknown): PaymentPlan[] {
       || plan.total_centavos - plan.montos_centavos[0] !== plan.saldo_despues_del_pago_centavos) return [];
     codes.add(plan.codigo);
     return [{ codigo: plan.codigo, nombre: plan.nombre, total_centavos: plan.total_centavos,
-      montos_centavos: plan.montos_centavos, saldo_despues_del_pago_centavos: plan.saldo_despues_del_pago_centavos }];
+      montos_centavos: plan.montos_centavos, saldo_despues_del_pago_centavos: plan.saldo_despues_del_pago_centavos,
+      ...(integer(plan.recargo_bps) ? { recargo_bps: plan.recargo_bps } : {}) }];
   });
 }
 
