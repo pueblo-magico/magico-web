@@ -98,6 +98,10 @@ function priceStyle(item: Pick<PriceItem, 'highlighted' | 'colors'>): React.CSSP
   } as React.CSSProperties;
 }
 
+function PriceValue({ value }: { value: string }) {
+  return <p className="event-price-value" style={{ '--event-price-length': value.length } as React.CSSProperties}>{value}</p>;
+}
+
 function Pricing({ section }: { section: Exclude<PricingSection, { source: 'reservas' }> }) {
   return <div className="event-grid event-price-grid">{section.items.map((item, i) => {
     const features = item.features?.filter(Boolean) ?? [];
@@ -108,9 +112,9 @@ function Pricing({ section }: { section: Exclude<PricingSection, { source: 'rese
     return <article key={i} className={classes} style={styled ? priceStyle(item) : undefined}>
       {badge && <span className="event-tag event-price-badge">{badge}</span>}
       <h3>{item.title}</h3>
-      <p className="event-price-value">{item.amountMinor === null ? 'Consultar'
+      <PriceValue value={item.amountMinor === null ? 'Consultar'
         : new Intl.NumberFormat('es-AR', { style: 'currency', currency: item.currency, currencyDisplay: 'code',
-          minimumFractionDigits: styled ? 0 : undefined, maximumFractionDigits: 2 }).format(item.amountMinor / 100)}</p>
+          minimumFractionDigits: styled ? 0 : undefined, maximumFractionDigits: 2 }).format(item.amountMinor / 100)} />
       {item.unit && <p className="event-subtitle">{item.unit}</p>}
       <RichText value={item.text} />
       {features.length ? <ul className="event-price-features">{features.map((feature, index) =>
@@ -128,7 +132,7 @@ function ReservasPricing({ offer, preview }: { offer?: ReservasEventOffer | null
       (option.sugerida ? ' event-highlight event-price--badged' : '')} style={priceStyle({ highlighted: option.sugerida })}>
       {option.sugerida && <span className="event-tag event-price-badge">Recomendada</span>}
       <h3>{option.nombre}</h3>
-      <p className="event-price-value">{currency.format(option.precio_centavos / 100)}</p>
+      <PriceValue value={currency.format(option.precio_centavos / 100)} />
       <p className="event-subtitle">Por persona</p>
       {option.descripcion.map((block, i) => {
         if (block.tipo === 'parrafo') return <p key={i}>{block.texto}</p>;

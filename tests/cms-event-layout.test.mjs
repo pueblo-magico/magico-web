@@ -61,7 +61,13 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   const { items: _items, ...pricing } = linkedEvent.sections[2];
   linkedEvent.sections[2] = { ...pricing, source: 'reservas', bookingUrl: reservasBooking };
   const linkedEnv = { ...env, RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin };
-  let upstream = reservasResponse;
+  const threePrices = structuredClone(reservasOffer);
+  const thirdCode = 'op_' + '92'.repeat(16);
+  threePrices.opciones_precio.push({
+    codigo: thirdCode, nombre: 'Entrada completa', precio_centavos: 40000000, descripcion: [],
+    sugerida: false, cupos_disponibles: 0, checkout_url: reservasBooking + '?opcion=' + thirdCode,
+  });
+  let upstream = () => reservasResponse(threePrices);
   let reads = 0;
   t.mock.method(globalThis, 'fetch', async input => {
     reads++;
@@ -135,9 +141,24 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   const shell = draftPreviewShell();
   const shellHtml = await shell.text();
   const { chromium } = await import('playwright');
+  async function assertPricesFit(container) {
+    const prices = container.locator('.event-price-value');
+    await prices.last().waitFor();
+    assert.deepEqual(await prices.allTextContents(), ['ARS 200.000', 'ARS 300.000', 'ARS 400.000']);
+    const measurements = await prices.evaluateAll(async elements => {
+      await elements[0].ownerDocument.fonts.ready;
+      return elements.map(element => {
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        const bounds = element.getBoundingClientRect();
+        return [...range.getClientRects()].map(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1);
+      });
+    });
+    assert.deepEqual(measurements, [[true], [true], [true]], 'prices stay on one line within their card');
+  }
   const browser = await chromium.launch({ ...(process.env.CMS_CHROME ? { executablePath: process.env.CMS_CHROME } : {}) });
   try {
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 890, height: 900 }, { width: 390, height: 844 }]) {
       const page = await browser.newPage({ viewport });
       const errors = [];
       const external = [];
@@ -185,6 +206,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       assert.ok(sizing.scrollWidth <= sizing.width + 1, 'no horizontal document overflow: ' + JSON.stringify(sizing));
       assert.deepEqual(errors, []);
       await page.goto(origin + '/eventos/reservas');
+      await assertPricesFit(page);
       const publicCheckout = page.getByRole('link', { name: 'Reservar mi lugar' });
       assert.equal(await publicCheckout.getAttribute('href'), reservasOffer.opciones_precio[1].checkout_url);
       await page.getByRole('button', { name: '¿Qué llevo?', exact: true }).waitFor();
@@ -192,6 +214,7 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       external.length = 0;
       await page.goto(origin + '/vista-previa#' + '1'.repeat(36) + '.1.2000000000.' + '0'.repeat(64));
       const linkedFrame = page.frameLocator('iframe[sandbox="allow-popups allow-popups-to-escape-sandbox"]');
+      await assertPricesFit(linkedFrame);
       const privateCheckout = linkedFrame.getByRole('link', { name: 'Reservar mi lugar' });
       assert.equal(await privateCheckout.getAttribute('href'), reservasOffer.opciones_precio[1].checkout_url);
       assert.equal(await privateCheckout.getAttribute('target'), '_blank');

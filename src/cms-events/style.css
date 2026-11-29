@@ -50,7 +50,7 @@
 .event-price-grid { row-gap:2rem; }
 .event-price-grid:has(.event-price--badged) { padding-top:.7rem; }
 .event-price--styled { position:relative; display:flex; flex-direction:column; gap:.35rem; border-radius:1.65rem;
-  height:auto; padding:clamp(1.4rem,4vw,2.75rem); background:var(--event-price-background);
+  container-type:inline-size; height:auto; padding:clamp(1.4rem,4vw,2.75rem); background:var(--event-price-background);
   border-color:color-mix(in srgb,var(--event-price-accent) 28%,transparent); }
 .event-price--styled.event-highlight { border:1px solid var(--event-price-accent); box-shadow:0 .8rem 2rem #2a170812; }
 .event-price--styled .event-price-badge { position:absolute; top:0; left:50%; transform:translate(-50%,-50%);
@@ -58,8 +58,9 @@
   color:var(--event-price-on-accent); background:var(--event-price-accent); }
 .event-price--styled h3 { color:var(--event-price-accent-ink); font-family:inherit; font-size:.92rem; font-weight:700;
   text-transform:uppercase; letter-spacing:.12em; }
-.event-price--styled .event-price-value { font:400 clamp(1.9rem,4.4vw,3.15rem)/1.08 'Gilda Display',Georgia,serif;
-  color:#005333; overflow-wrap:anywhere; }
+/* Size against the card's content width, with extra room for unusually long amounts. */
+.event-price--styled .event-price-value { font:400 min(3.15rem, 12cqi, calc(148cqi / var(--event-price-length)))/1.08 'Gilda Display',Georgia,serif;
+  color:#005333; white-space:nowrap; }
 .event-price-features { list-style:disc; padding-inline-start:1.3rem; margin:.45rem 0; line-height:1.55; }
 .event-price-features li + li { margin-top:.35rem; }
 .event-price-features li::marker { color:var(--event-price-accent-ink); }
