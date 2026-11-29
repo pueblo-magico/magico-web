@@ -5,8 +5,8 @@ import { LanguageProvider } from '../../contexts/LanguageContext';
 import { EventPage } from './presentation';
 import type { EventContent } from '../../cms/content';
 
-export function renderEventPage(event: EventContent, pathname: string) {
+export function renderEventPage(event: EventContent, pathname: string, sharedPreview: boolean) {
   return renderToString(<StaticRouter location={pathname}>
-    <LanguageProvider><EventPage data={event} staticFaq /></LanguageProvider>
+    <LanguageProvider><EventPage data={event} staticFaq sharedPreview={sharedPreview} /></LanguageProvider>
   </StaticRouter>);
 }

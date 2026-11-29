@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -137,7 +138,8 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       assert.ok(sizing.scrollWidth <= sizing.width + 1, 'no horizontal document overflow: ' + JSON.stringify(sizing));
       assert.deepEqual(errors, []);
       external.length = 0;
-      await page.goto(origin + '/vista-previa#' + '0'.repeat(36) + '.1.2000000000.' + '0'.repeat(64));
+      const shareUrl = origin + '/vista-previa#' + '0'.repeat(36) + '.1.2000000000.' + '0'.repeat(64);
+      await page.goto(shareUrl);
       const frame = page.frameLocator('iframe[sandbox=""]');
       const heading = frame.getByRole('heading', { level: 1, name: event.title });
       await heading.waitFor();
@@ -147,6 +149,11 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
         return [...new Set([...fonts].filter(font => font.status === 'loaded').map(font => font.family.replaceAll('"', '')))].sort();
       });
       assert.deepEqual(fonts, ['Gilda Display', 'Jost']);
+      assert.equal(await frame.locator('header').evaluate(header => getComputedStyle(header).backgroundColor), 'rgb(255, 255, 255)');
+      const nav = frame.getByRole('navigation', { name: 'Secciones del evento' });
+      await nav.waitFor();
+      assert.deepEqual(await nav.getByRole('link').evaluateAll(links => links.map(link => link.textContent)),
+        event.sections.filter(section => section.showInNav).map(section => section.navLabel || section.title));
       for (const selector of ['.event-hero .event-backdrop', '#programa img', '#equipo img', '#lugar img']) {
         const image = frame.locator(selector);
         assert.equal(await image.count(), 1);
@@ -158,6 +165,26 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       await staticQuestion.focus();
       await staticQuestion.press('Enter');
       assert.ok(await frame.getByText('Ropa cómoda y abrigo.').isVisible());
+      const program = nav.getByRole('link', { name: 'Propuesta', exact: true });
+      const sharedFrame = page.frames().find(child => child.url().startsWith('about:srcdoc'));
+      await sharedFrame.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      assert.equal(await program.getAttribute('href'), 'about:srcdoc#programa');
+      await program.click();
+      const scrollBounds = () => sharedFrame.evaluate(() => ({
+        scrollY, innerHeight, sectionTop: document.getElementById('programa').getBoundingClientRect().top,
+        headerBottom: document.querySelector('header').getBoundingClientRect().bottom,
+      }));
+      const reachedSection = ({ scrollY, sectionTop, headerBottom, innerHeight }) =>
+        scrollY > 0 && sectionTop >= headerBottom && sectionTop < innerHeight / 2;
+      let bounds = await scrollBounds();
+      for (let attempt = 0; !reachedSection(bounds) && attempt < 40; attempt++) {
+        await delay(50);
+        bounds = await scrollBounds();
+      }
+      assert.ok(reachedSection(bounds), 'Shared preview anchor did not reach its section: ' + JSON.stringify(bounds));
+      assert.equal(sharedFrame.url(), 'about:srcdoc#programa');
+      assert.equal(page.url(), shareUrl);
+      assert.ok(await frame.locator('#programa img').evaluate(img => img.complete && img.naturalWidth > 0));
       assert.deepEqual(external, []);
       await page.close();
     }

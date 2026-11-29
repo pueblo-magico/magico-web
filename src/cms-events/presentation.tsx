@@ -200,7 +200,11 @@ export function displaySections(data: EventContent): EventSection[] {
       image: s.image ? { src: s.image, alt: s.alt, caption: '' } : null, imagePosition: 'right' };
   });
 }
-export function EventPage({ data, staticFaq = false }: { data: EventContent; staticFaq?: boolean }) {
+export function EventPage({ data, staticFaq = false, sharedPreview = false }: {
+  data: EventContent;
+  staticFaq?: boolean;
+  sharedPreview?: boolean;
+}) {
   const sections = displaySections(data);
   const { language } = useLanguage();
   const nav = sections.filter(s => s.showInNav && s.id && (s.navLabel || s.title))
@@ -210,7 +214,7 @@ export function EventPage({ data, staticFaq = false }: { data: EventContent; sta
   const tags = (items: string[]) => items.length ? <ul className="event-tags">{items.filter(Boolean).map((tag, i) =>
     <li className="event-tag" key={i}>{tag}</li>)}</ul> : null;
   return <>
-    <Header autoSubNavigation={false} subNavigation={nav.length ? <PageSectionNav minimumSections={1} locale={language}
+    <Header alwaysSolid={sharedPreview} autoSubNavigation={false} subNavigation={nav.length ? <PageSectionNav minimumSections={1} locale={language}
       navigation={{ ariaLabel: 'Secciones del evento', pageTitle: data.title, pageEyebrow: 'Experiencias', sections: nav }} /> : undefined} />
     <main className="event-page">
       <section className="event-hero">

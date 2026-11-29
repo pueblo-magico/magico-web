@@ -43,7 +43,9 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
     head += '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">';
   }
   const { renderEventPage } = await import('../src/cms-events/server.tsx');
-  const body = renderEventPage(event, preview ? '/eventos/vista-previa' : url.pathname);
+  const renderedBody = renderEventPage(event, preview ? '/eventos/vista-previa' : url.pathname, preview === 'shared');
+  // A bare fragment in srcdoc resolves against the outer preview URL.
+  const body = preview === 'shared' ? renderedBody.replaceAll(' href="#', ' href="about:srcdoc#') : renderedBody;
   const payload = preview === 'shared' ? '' : '<script type="application/json" id="cms-event-data">' + safeJson({ event, preview: Boolean(preview) }) + '</script>';
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
