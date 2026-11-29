@@ -34,6 +34,8 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
   const template = preview === 'shared'
     ? source.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
       .replace(/<link\b[^>]*(?:rel="modulepreload"|href="https?:\/\/)[^>]*>/gi, '')
+      // Shared previews have an opaque sandbox origin. Load site styles as regular stylesheet links.
+      .replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi, link => link.replace(/\s+crossorigin(?:="[^"]*")?(?=\s|>)/gi, ''))
     : source;
   if (!template.includes(HEAD) || !template.includes(BODY) || !template.includes(DATA)) throw new Error('Invalid CMS event entry');
 

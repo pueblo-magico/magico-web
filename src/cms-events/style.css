@@ -1,6 +1,13 @@
 .event-page { --event-ink:#113b2e; --event-muted:#52685e; --event-paper:#fdfbf7; --event-sand:#f4efe6; --event-gold:#eed287; background:var(--event-paper); color:var(--event-ink); }
 .event-hero,.event-section-cta { position:relative; isolation:isolate; overflow:hidden; color:#fff; background:#072f25; text-align:center; }
-.event-hero { display:grid; place-items:center; min-height:min(780px,92svh); padding:clamp(7rem,15vw,11rem) 1.25rem 4rem; }
+.event-hero {
+  display:grid;
+  place-items:center;
+  box-sizing:border-box;
+  min-height:100vh;
+  min-height:100dvh;
+  padding:clamp(7rem,15vw,11rem) 1.25rem 4rem;
+}
 .event-backdrop { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; z-index:-2; }
 .event-hero::before,.event-section-cta::before { content:''; position:absolute; inset:0; background:linear-gradient(145deg,#061f19a3,#082f25c9); z-index:-1; }
 .event-hero-inner { width:min(100%,64rem); margin:auto; }
