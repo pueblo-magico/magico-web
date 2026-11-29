@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { ROUTES } from '../src/routes';
 
-const STORAGE_KEY = 'cookie-consent';
+import { ANALYTICS_CONSENT_CHANGED, ANALYTICS_CONSENT_KEY } from '../src/lib/analytics-consent';
 
 export const CookieBanner: React.FC = () => {
   const { t } = useLanguage();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!localStorage.getItem(STORAGE_KEY)) {
+    if (!localStorage.getItem(ANALYTICS_CONSENT_KEY)) {
       // Pequeno delay para no distraer apenas carga la página
       const timer = setTimeout(() => setVisible(true), 1500);
       return () => clearTimeout(timer);
@@ -19,16 +19,17 @@ export const CookieBanner: React.FC = () => {
   // Avisa la decisión a Microsoft Clarity (Consent API v2). El stub se define en index.html.
   const sendClarityConsent = (analytics: 'granted' | 'denied') => {
     (window as any).clarity?.('consentv2', { ad_Storage: 'denied', analytics_Storage: analytics });
+    window.dispatchEvent(new Event(ANALYTICS_CONSENT_CHANGED));
   };
 
   const accept = () => {
-    localStorage.setItem(STORAGE_KEY, 'accepted');
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, 'accepted');
     sendClarityConsent('granted');
     setVisible(false);
   };
 
   const dismiss = () => {
-    localStorage.setItem(STORAGE_KEY, 'dismissed');
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, 'dismissed');
     sendClarityConsent('denied');
     setVisible(false);
   };
