@@ -32,7 +32,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
   headers.set('Content-Security-Policy', nonce
     ? draftPreviewPolicy + "; script-src 'nonce-" + nonce + "'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'"
     : security);
-  headers.set('X-Frame-Options', 'DENY');
+  if (script !== 'editor') headers.set('X-Frame-Options', 'DENY');
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +

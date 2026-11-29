@@ -539,7 +539,8 @@ test('only the CMS editor shell allows the two Staff Portal origins to frame it'
   const shell = editor.onRequestGet(context(env, '/admin/contenido'));
   assert.equal(shell.status, 200);
   assert.equal(frameAncestors(shell), 'frame-ancestors https://magico-staff-portal-dev.dev-pueblomagico.workers.dev https://admin.experienciamagico.com');
-  assert.equal(shell.headers.get('X-Frame-Options'), 'DENY');
+  assert.equal(shell.headers.get('X-Frame-Options'), null);
+  assert.equal(proposalShell().headers.get('X-Frame-Options'), 'DENY');
   assert.equal(frameAncestors(editor.onRequestGet(context({}, '/admin/contenido'))), "frame-ancestors 'none'");
   assert.equal(frameAncestors(draftPreviewShell()), "frame-ancestors 'none'");
   assert.equal(frameAncestors(proposalShell()), "frame-ancestors 'none'");
