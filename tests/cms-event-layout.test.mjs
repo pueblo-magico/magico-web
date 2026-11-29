@@ -124,6 +124,13 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
     assert.match(html, /3 Cuotas.*330\.000.*Pagos restantes:.*115\.000.*115\.000/s);
     assert.doesNotMatch(html, /Plan inválido/);
   }
+  withPlans.sections[2].paymentPlansLayout = 'below';
+  const grouped = normalize('event', withPlans, true);
+  assert.equal(grouped.sections[2].paymentPlansLayout, 'below');
+  const groupedHtml = await (await eventDocument(grouped, linkedEnv, origin + '/vista-previa', 'shared')).text();
+  assert.equal((groupedHtml.match(/aria-label="Planes de pago"/g) || []).length, 1);
+  assert.doesNotMatch(groupedHtml, /aria-label="Planes de pago por persona"/);
+  assert.match(groupedHtml, /<\/article><\/div><section class="event-card event-payment-summary".*<h4>3 Cuotas<\/h4>.*Opción con alojamiento.*330\.000/s);
   const recommendedCard = markup => markup.match(/<article[^>]+event-highlight[^>]*>.*?<\/article>/s)?.[0] || '';
   const withRecommendation = structuredClone(threePrices);
   withRecommendation.opciones_precio[1].sugerida = false;

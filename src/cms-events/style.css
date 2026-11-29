@@ -81,6 +81,8 @@
 ol.event-price-features { list-style:decimal; }
 .event-payment-plans { font-size:.875rem; }
 .event-payment-plans span { display:block; }
+.event-payment-summary { margin-block-start:1rem; }
+.event-payment-summary h4 { margin-block-end:.4rem; }
 .event-price-status { font-weight:650; }
 .event-price--styled .event-actions { margin-top:auto; padding-top:1.2rem; }
 .event-price--styled .event-action { width:100%; text-align:center; color:var(--event-price-on-button);

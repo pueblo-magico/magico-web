@@ -124,6 +124,9 @@ export function createEventFields(data, ui, config = {}) {
     const source = simple(sel('source', 'Origen de los precios', pricingSchema.sources, 'manual'), section.source);
     const booking = simple(txt('bookingUrl', 'Enlace de inscripción'), section.bookingUrl);
     const paymentPlans = simple(bool('showPaymentPlans', pricingSchema.reservas?.showPaymentPlans?.label ?? 'Mostrar planes de pago'), section.showPaymentPlans);
+    const planLayout = pricingSchema.reservas?.paymentPlansLayouts
+      ? simple(sel('paymentPlansLayout', 'Ubicación de los planes de pago', pricingSchema.reservas.paymentPlansLayouts, 'cards'), section.paymentPlansLayout)
+      : null;
     const select = source.node.querySelector('select');
     const url = booking.node.querySelector('input');
     const result = el('div', { role: 'status' });
@@ -149,7 +152,7 @@ export function createEventFields(data, ui, config = {}) {
         if (url.value.trim() === checked) result.textContent = error.message;
       } finally { check.disabled = false; }
     });
-    const linked = el('div', {}, booking.node, paymentPlans.node, check, result);
+    const linked = el('div', {}, booking.node, paymentPlans.node, ...(planLayout ? [planLayout.node] : []), check, result);
     const update = () => {
       const isLinked = select.value === 'reservas';
       linked.hidden = !isLinked;
@@ -162,6 +165,7 @@ export function createEventFields(data, ui, config = {}) {
       if (source.read(path + '.source') !== 'reservas') return { items: manual.read(path + '.items') };
       const bookingUrl = booking.read(path + '.bookingUrl');
       return { source: 'reservas', bookingUrl, showPaymentPlans: paymentPlans.read(path + '.showPaymentPlans'),
+        ...(planLayout ? { paymentPlansLayout: planLayout.read(path + '.paymentPlansLayout') } : {}),
         ...(bookingUrl === section.bookingUrl && section.optionColors ? { optionColors: section.optionColors } : {}),
       };
     } };
