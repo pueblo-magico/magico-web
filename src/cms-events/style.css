@@ -79,6 +79,8 @@
 .event-price-features li + li { margin-top:.35rem; }
 .event-price-features li::marker { color:var(--event-price-accent-ink); }
 ol.event-price-features { list-style:decimal; }
+.event-payment-plans { font-size:.875rem; }
+.event-payment-plans span { display:block; }
 .event-price-status { font-weight:650; }
 .event-price--styled .event-actions { margin-top:auto; padding-top:1.2rem; }
 .event-price--styled .event-action { width:100%; text-align:center; color:var(--event-price-on-button);
