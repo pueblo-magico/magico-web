@@ -77,10 +77,12 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   const linkedEnv = { ...env, RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin };
   const threePrices = structuredClone(reservasOffer);
   threePrices.opciones_precio[1].planes_pago_por_cupo = [
+    { codigo: 'contado', nombre: 'Pago total', total_centavos: 30000000, monto_a_pagar_centavos: 30000000,
+      saldo_despues_del_pago_centavos: 0, montos_centavos: [30000000], recargo_bps: 0 },
     { codigo: 'sena', nombre: 'Seña y saldo', total_centavos: 30000000, monto_a_pagar_centavos: 10000000,
       saldo_despues_del_pago_centavos: 20000000, montos_centavos: [10000000, 20000000] },
     { codigo: 'cuotas', nombre: '3 Cuotas', total_centavos: 33000000, monto_a_pagar_centavos: 10000000,
-      saldo_despues_del_pago_centavos: 23000000, montos_centavos: [10000000, 11500000, 11500000] },
+      saldo_despues_del_pago_centavos: 23000000, montos_centavos: [10000000, 11500000, 11500000], recargo_bps: 1000 },
     { codigo: 'invalido', nombre: 'Plan inválido', total_centavos: 30000000, monto_a_pagar_centavos: 1,
       saldo_despues_del_pago_centavos: 1, montos_centavos: [1, 1] },
   ];
@@ -131,6 +133,14 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   assert.equal((groupedHtml.match(/aria-label="Planes de pago"/g) || []).length, 1);
   assert.doesNotMatch(groupedHtml, /aria-label="Planes de pago por persona"/);
   assert.match(groupedHtml, /<\/article><\/div><section class="event-card event-payment-summary".*<h4>3 Cuotas<\/h4>.*Opción con alojamiento.*330\.000/s);
+  withPlans.sections[2].paymentPlansLayout = 'summary';
+  const summary = normalize('event', withPlans, true);
+  assert.equal(summary.sections[2].paymentPlansLayout, 'summary');
+  const summaryHtml = (await (await eventDocument(summary, linkedEnv, origin + '/vista-previa', 'shared')).text()).replaceAll('<!-- -->', '');
+  assert.match(summaryHtml, /<h3>Formas de pago<\/h3>.*<h4>Pago total<\/h4>.*precio publicado en un solo pago/s);
+  assert.match(summaryHtml, /<h4>Seña y saldo<\/h4>.*100\.000 por persona.*completá el saldo/s);
+  assert.match(summaryHtml, /<h4>3 Cuotas<\/h4>.*Recargo: <strong>10.*%<\/strong>/s);
+  assert.doesNotMatch(summaryHtml, /event-payment-plans|115\.000|230\.000/);
   const recommendedCard = markup => markup.match(/<article[^>]+event-highlight[^>]*>.*?<\/article>/s)?.[0] || '';
   const withRecommendation = structuredClone(threePrices);
   withRecommendation.opciones_precio[1].sugerida = false;
