@@ -123,21 +123,48 @@ function Pricing({ section }: { section: Exclude<PricingSection, { source: 'rese
     </article>;
   })}</div>;
 }
+type ReservasPlan = NonNullable<ReservasEventOffer['opciones_precio'][number]['planes_pago_por_cupo']>[number];
+
+function PlanAmounts({ plan, money }: { plan: ReservasPlan; money: (minor: number) => string }) {
+  return <>
+    Total {money(plan.total_centavos)}
+    {plan.montos_centavos.length > 1 ? (
+      <span>Primer pago {money(plan.montos_centavos[0])} · Saldo {money(plan.saldo_despues_del_pago_centavos)}</span>
+    ) : null}
+    {plan.montos_centavos.length > 2 ? (
+      <span>Pagos restantes: {plan.montos_centavos.slice(1).map(money).join(' + ')}</span>
+    ) : null}
+  </>;
+}
+
 function ReservasPricing({ section, offer, preview }: {
   section: Extract<PricingSection, { source: 'reservas' }>; offer?: ReservasEventOffer | null; preview: boolean;
 }) {
   if (!offer?.opciones_precio.length) return <p className="event-price-status">Inscripción no disponible.</p>;
   const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: offer.moneda, currencyDisplay: 'code',
     minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const money = (minor: number) => currency.format(minor / 100);
   const recommended = offer.opciones_precio.find(option => option.sugerida)?.codigo;
-  return <div className="event-grid event-price-grid">{offer.opciones_precio.map(option => {
+  const below = section.showPaymentPlans && section.paymentPlansLayout === 'below';
+  const groups = new Map<string, { plan: ReservasPlan; ticket: string; code: string }[]>();
+  if (below) {
+    for (const option of offer.opciones_precio) {
+      for (const plan of option.planes_pago_por_cupo ?? []) {
+        const entry = { plan, ticket: option.nombre, code: option.codigo };
+        const existing = groups.get(plan.codigo);
+        if (existing) existing.push(entry);
+        else groups.set(plan.codigo, [entry]);
+      }
+    }
+  }
+  return <><div className="event-grid event-price-grid">{offer.opciones_precio.map(option => {
     const highlighted = option.codigo === recommended;
     return <article key={option.codigo} className={'event-card event-price event-price--styled' +
       (highlighted ? ' event-highlight event-price--badged' : '')}
       style={priceStyle({ highlighted, colors: section.optionColors?.[option.codigo] })}>
       {highlighted && <span className="event-tag event-price-badge">{option.etiqueta_destacada || 'Recomendada'}</span>}
       <h3>{option.nombre}</h3>
-      <PriceValue value={currency.format(option.precio_centavos / 100)} />
+      <PriceValue value={money(option.precio_centavos)} />
       <p className="event-subtitle">Por persona</p>
       {option.descripcion.map((block, i) => {
         if (block.tipo === 'parrafo') return <p key={i}>{block.texto}</p>;
@@ -146,12 +173,36 @@ function ReservasPricing({ section, offer, preview }: {
           {block.items.map((item, index) => <li key={index}>{item}</li>)}
         </List>;
       })}
+      {section.showPaymentPlans && !below && option.planes_pago_por_cupo?.length ? (
+        <ul className="event-price-features event-payment-plans" aria-label="Planes de pago por persona">
+          {option.planes_pago_por_cupo.map(plan => (
+            <li key={plan.codigo}>
+              <strong>{plan.nombre}</strong> · <PlanAmounts plan={plan} money={money} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {option.cupos_disponibles > 0
         ? <div className="event-actions"><a className="event-action" href={option.checkout_url}
             target={preview ? '_blank' : undefined} rel="noopener noreferrer">Reservar mi lugar</a></div>
         : <p className="event-price-status">Agotado</p>}
     </article>;
-  })}</div>;
+  })}</div>
+    {groups.size ? (
+      <section className="event-card event-payment-summary" aria-label="Planes de pago">
+        <h3>Planes de pago</h3>
+        <p>Importes por persona.</p>
+        <div className="event-grid">{Array.from(groups, ([code, entries]) => (
+          <div key={code}>
+            <h4>{entries[0].plan.nombre}</h4>
+            <ul className="event-price-features event-payment-plans">{entries.map(({ plan, ticket, code }) => (
+              <li key={code}><strong>{ticket}</strong> · <PlanAmounts plan={plan} money={money} /></li>
+            ))}</ul>
+          </div>
+        ))}</div>
+      </section>
+    ) : null}
+  </>;
 }
 function Team({ section }: { section: Extract<EventSection, { type: 'team' }> }) {
   const layout = section.layout ? ' event-team--centered event-team--' + section.layout : '';
