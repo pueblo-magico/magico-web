@@ -1,4 +1,5 @@
 import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, type PricingColors } from './event-layout-schema.ts';
+import { reservasBookingReference } from './reservas-event-pricing.ts';
 
 export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta'] as const;
 export type SectionType = typeof SECTION_TYPES[number];
@@ -12,14 +13,15 @@ type Base<K extends SectionType> = {
   id: string; type: K; title: string; subtitle: string; body: string; navLabel: string; showInNav: boolean;
 };
 type ListItem = { title: string; text: string; icon: string; image: Photo | null };
-type PriceItem = {
+export type PriceItem = {
   title: string; amountMinor: number | null; currency: 'ARS' | 'USD'; unit: string; text: string;
   highlighted: boolean; action: Action | null; colors?: PricingColors; badge?: string; features?: string[];
 };
+export type PricingSection = Base<'pricing'> & ({ source?: 'manual'; items: PriceItem[] } | { source: 'reservas'; bookingUrl: string });
 export type EventSection =
   | (Base<'text'> & { image: Photo | null; imagePosition: 'left' | 'right' | 'stacked' })
   | (Base<'list'> & { layout: typeof LIST_LAYOUTS[number]; items: ListItem[] })
-  | (Base<'pricing'> & { items: PriceItem[] })
+  | PricingSection
   | (Base<'team'> & { items: { name: string; role: string; text: string; image: Photo | null; link: string }[] })
   | (Base<'testimonials'> & { items: { name: string; text: string; image: Photo | null; videoId: string }[] })
   | (Base<'faq'> & { items: { question: string; answer: string; icon?: keyof typeof faqIcons }[] })
@@ -152,7 +154,18 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
         image: r.photo(x.image, p + '.image', layout === 'logos'),
       })) };
     }
-    case 'pricing': return { ...base, type, items: items(8, (x, p) => {
+    case 'pricing': {
+      const source = r.choice(v.source, key('source'), ['manual', 'reservas'] as const, 'manual');
+      if (source === 'reservas') {
+        const raw = r.text(v.bookingUrl, key('bookingUrl'), 500, 'Agregá el enlace de inscripción de Reservas.');
+        const reference = reservasBookingReference(raw);
+        if (raw && !reference) r.issue(key('bookingUrl'), 'Usá un enlace HTTPS de inscripción de un evento o retiro de Reservas.');
+        if (v.items !== undefined && (!Array.isArray(v.items) || v.items.length)) {
+          r.issue(key('source'), 'Usá las opciones de Reservas en esta sección.');
+        }
+        return { ...base, type, source, bookingUrl: reference?.url ?? '' };
+      }
+      return { ...base, type, items: items(8, (x, p) => {
       const valid = typeof x.amountMinor === 'number' && Number.isSafeInteger(x.amountMinor) && x.amountMinor >= 0 && x.amountMinor <= 1_000_000_000;
       if (x.amountMinor != null && !valid) r.issue(p + '.amountMinor', 'Ingresá un precio válido entre 0 y 10.000.000.');
       const { limits } = eventLayoutContract.pricing;
@@ -177,7 +190,8 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
         highlighted: r.flag(x.highlighted, p + '.highlighted'),
         action: x.action == null ? null : r.action(x.action, p + '.action'),
       };
-    }) };
+      }) };
+    }
     case 'team': return { ...base, type, items: items(15, (x, p) => ({
       name: r.text(x.name, p + '.name', 110, 'Escribí el nombre.'),
       role: r.text(x.role, p + '.role', 100),
@@ -220,6 +234,6 @@ export function validateLayoutLinks(hero: EventHero | undefined, sections: Array
     const path = 'sections.' + index;
     const typed = s as EventSection;
     if (typed.type === 'cta') typed.actions.forEach((a, i) => link(a, path + '.actions.' + i));
-    if (typed.type === 'pricing') typed.items.forEach((item, i) => link(item.action, path + '.items.' + i + '.action'));
+    if (typed.type === 'pricing' && typed.source !== 'reservas') typed.items.forEach((item, i) => link(item.action, path + '.items.' + i + '.action'));
   });
 }

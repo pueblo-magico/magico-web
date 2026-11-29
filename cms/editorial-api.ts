@@ -4,6 +4,7 @@ import { eventLayoutContract } from './event-layout-schema.ts';
 import { eventDocument } from './event-document.ts';
 import { page } from './html.ts';
 import { preparePreviewMedia } from './preview-media.ts';
+import { fetchReservasEventOffer, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
 import { adminAction, draftPreviewDuration, draftPreviewLink, json, loadEntry, type Actor, type Db, type Env } from './store.ts';
 
 export async function editorialAction(
@@ -11,6 +12,15 @@ export async function editorialAction(
 ): Promise<Response> {
   if (action === 'proposal-schema') return json(proposalContract);
   if (action === 'event-layout-schema') return json(eventLayoutContract);
+  if (action === 'check-reservas-link') {
+    const reference = reservasBookingReference(input.bookingUrl);
+    if (!reference || reference.origin !== reservasOrigin(env.RESERVAS_PUBLIC_ORIGIN)) {
+      throw new CmsError(400, 'Usá el enlace de inscripción de Reservas de este ambiente.', 'invalid_input');
+    }
+    const offer = await fetchReservasEventOffer(reference.url, env.RESERVAS_PUBLIC_ORIGIN);
+    if (!offer) throw new CmsError(422, 'La inscripción de Reservas no está disponible. Revisá el enlace y que la oferta esté habilitada.', 'reservas_offer_unavailable');
+    return json({ offer });
+  }
   if (action === 'preview' || action === 'preview-link') {
     const entry = await loadEntry(db, input.id);
     if (!entry) throw new CmsError(404, 'No encontramos esa página.');
@@ -30,7 +40,9 @@ export async function editorialAction(
       return json(await draftPreviewLink(env, entry, origin, ttl));
     }
     const preview = entry.kind === 'event' ? await eventDocument(content, env, requestUrl, true) : page(content);
-    return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !!env.ASSETS });
+    const bookingLinks = preview.headers.get('X-CMS-Preview-Booking-Links') === '1';
+    return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !!env.ASSETS,
+      ...(bookingLinks ? { bookingLinks } : {}) });
   }
   return adminAction(action, env, db, who, input);
 }

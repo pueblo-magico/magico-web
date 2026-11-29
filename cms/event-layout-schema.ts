@@ -39,6 +39,7 @@ export type PricingColors = {
 export const eventLayoutContract = {
   revision: 1,
   pricing: {
+    sources: { manual: 'Tarjetas manuales', reservas: 'Desde Reservas' },
     backgrounds: pricingBackgrounds,
     accents: pricingAccents,
     defaultColors: {

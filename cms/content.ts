@@ -162,6 +162,10 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
       entry && typeof entry === 'object' && !Array.isArray(entry) && 'type' in entry
         ? eventSection(entry, 'sections.' + index, check.fields, forPublish)
         : legacySection(entry, index));
+    const pricing = composed.flatMap((section, i) => 'type' in section && section.type === 'pricing' ? [{ section, i }] : []);
+    if (pricing.length > 1 && pricing.some(({ section }) => section.source === 'reservas')) {
+      for (const { i } of pricing) check.fields['sections.' + i + '.source'] ??= 'El evento vinculado usa una sola sección de precios de Reservas.';
+    }
     const hero = v.hero == null ? undefined : eventHero(v.hero, check.fields, forPublish);
     if (forPublish) validateLayoutLinks(hero, composed.map(s => 'type' in s ? s : {}), check.fields);
     const result: EventContent = {

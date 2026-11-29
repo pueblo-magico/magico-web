@@ -14,6 +14,7 @@ import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as editor from '../functions/admin/contenido.ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
 import * as previewImage from '../functions/vista-previa/media/[ticket].ts';
+import { reservasBooking, reservasOffer, reservasResponse, reservasTestOrigin, reservasToken } from './fixtures/cms-reservas-offer.mjs';
 
 const origin = 'https://site.test';
 const liveEvent = {
@@ -76,6 +77,57 @@ async function serviceKey(f) {
   f.sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(digest, 'API: Staff Panel');
   return { key, digest, Authorization: 'Bearer ' + key };
 }
+
+test('Reservas links are environment-scoped and only new links need a successful publication check', async t => {
+  const f = fixture();
+  f.env.RESERVAS_PUBLIC_ORIGIN = reservasTestOrigin;
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, input) => serviceCall(f.env, name, input, { Authorization });
+  const requests = [];
+  let upstream = reservasResponse;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push(String(url));
+    assert.equal(String(url), reservasTestOrigin + '/api/v1/public/eventos/' + reservasToken);
+    assert.equal(options.redirect, 'manual');
+    const headers = new Headers(options.headers);
+    assert.equal(headers.has('Cookie') || headers.has('Authorization'), false);
+    return upstream();
+  });
+  const section = { id: 'precios', type: 'pricing', title: 'Precios', source: 'reservas', bookingUrl: reservasBooking };
+  const draft = { ...liveEvent, sections: [section] };
+  const model = options => ({ kind: 'event', slug: 'sendero-reservas', draft, ...options });
+  const wrong = await invoke('check-reservas-link', { bookingUrl: reservasBooking.replace(reservasTestOrigin, origin) });
+  assert.equal(wrong.status, 400);
+  assert.equal(requests.length, 0);
+  const checked = await invoke('check-reservas-link', { bookingUrl: reservasBooking });
+  assert.deepEqual((await checked.json()).offer, reservasOffer);
+  upstream = () => Response.json({ data: { evento: { ...reservasOffer, opciones_precio: [
+    { ...reservasOffer.opciones_precio[1], checkout_url: reservasOffer.opciones_precio[1].checkout_url.replace(reservasTestOrigin, origin) },
+  ] } }, meta: { version: 'v1' } });
+  assert.equal((await invoke('check-reservas-link', { bookingUrl: reservasBooking })).status, 422);
+  upstream = () => new Response(null, { status: 404 });
+  const saved = await invoke('create', model());
+  assert.equal(saved.status, 201);
+  const entry = await saved.json();
+  assert.equal(entry.draft.sections[0].bookingUrl, reservasBooking);
+  assert.equal(entry.draft.sections[0].items, undefined);
+  const blocked = await invoke('publish', action(entry));
+  assert.equal(blocked.status, 422);
+  assert.ok((await blocked.json()).fields['sections.0.bookingUrl']);
+  upstream = reservasResponse;
+  const published = await invoke('publish', action(entry));
+  assert.equal(published.status, 200);
+  const current = await published.json();
+  upstream = () => { throw new Error('unavailable'); };
+  const calls = requests.length;
+  const edit = await invoke('publish', { ...action(current), draft: { ...draft, title: 'Nuevo texto editorial' } });
+  assert.equal(edit.status, 200);
+  assert.equal(requests.length, calls);
+  const mixed = await invoke('validate', model({ draft: { ...draft,
+    sections: [section, { ...section, id: 'otros', source: 'manual', items: [{ title: 'Duplicado' }] }] } }));
+  assert.equal(mixed.status, 400);
+  assert.ok((await mixed.json()).fields['sections.0.source']);
+});
 
 test('Mágico Auth CMS access requires a current grant for the verified identity', async () => {
   const f = fixture();

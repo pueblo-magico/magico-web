@@ -2,6 +2,7 @@ import { escape, page } from './html.ts';
 import type { EventContent } from './content.ts';
 import { eventPreviewMedia, mapEventImages } from './event-preview-media.ts';
 import { privateHeaders, type Env } from './store.ts';
+import { fetchReservasEventOffer, linkedReservasPricing } from './reservas-event-pricing.ts';
 
 const HEAD = '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet" data-cms-event-head>';
 const BODY = '<!-- CMS_EVENT_BODY -->';
@@ -23,7 +24,11 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
   const description = event.intro.slice(0, 155);
   // Tests without a Pages asset binding and pre-build fixtures can still exercise the route.
   if (!env.ASSETS) return page(event, { canonical, description, shareImage: event.image });
-  const response = await env.ASSETS.fetch(new URL('/cms-event', url));
+  const linked = linkedReservasPricing(event);
+  const [response, reservasOffer] = await Promise.all([
+    env.ASSETS.fetch(new URL('/cms-event', url)),
+    linked ? fetchReservasEventOffer(linked.bookingUrl, env.RESERVAS_PUBLIC_ORIGIN) : undefined,
+  ]);
   if (!response.ok) throw new Error('Missing CMS event entry');
   const source = await response.text();
   const template = preview === 'shared'
@@ -43,13 +48,17 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
     head += '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">';
   }
   const { renderEventPage } = await import('../src/cms-events/server.tsx');
-  const renderedBody = renderEventPage(event, preview ? '/eventos/vista-previa' : url.pathname, preview === 'shared');
+  const renderedBody = renderEventPage(event, preview ? '/eventos/vista-previa' : url.pathname, preview === 'shared', reservasOffer, Boolean(preview));
   // A bare fragment in srcdoc resolves against the outer preview URL.
   const body = preview === 'shared' ? renderedBody.replaceAll(' href="#', ' href="about:srcdoc#') : renderedBody;
-  const payload = preview === 'shared' ? '' : '<script type="application/json" id="cms-event-data">' + safeJson({ event, preview: Boolean(preview) }) + '</script>';
+  const payload = preview === 'shared' ? '' : '<script type="application/json" id="cms-event-data">' +
+    safeJson({ event, preview: Boolean(preview), reservasOffer }) + '</script>';
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-Frame-Options', 'DENY');
+  if (preview && reservasOffer?.opciones_precio.some(option => option.cupos_disponibles > 0)) {
+    headers.set('X-CMS-Preview-Booking-Links', '1');
+  }
   headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   return new Response(template.replace(HEAD, () => head).replace(BODY, () => body).replace(DATA, () => payload), { headers });
 }

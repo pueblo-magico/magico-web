@@ -14,7 +14,7 @@ Cada sección tipada tiene `id` único y estable, `type`, `title`, `subtitle`, `
 | --- | --- |
 | `text` | `image` opcional y `imagePosition` (`left`, `right`, `stacked`); texto o imagen |
 | `list` | `layout` (`numbered`, `cards`, `icons`, `logos`); `items` con `title`, `text`, `icon` e `image` |
-| `pricing` | `items` con `title`, `amountMinor`, `currency`, `unit`, `text`, `highlighted` y `action`; admite `colors`, `badge` y `features` opcionales. El importe es entero en centavos o `null` para «Consultar», en ARS o USD. |
+| `pricing` | Tarjetas manuales en `items`, o una sección con `source: "reservas"` y `bookingUrl` para consultar una oferta de Reservas. |
 | `team` | `items` con `name`, `role`, `text`, `image` y `link` |
 | `testimonials` | `items` con `name`, `text`, `image` y/o `videoId` para enlazar a YouTube |
 | `faq` | `items` con `question`, `answer` e `icon` opcional; se muestran en el acordeón del sitio |
@@ -22,6 +22,24 @@ Cada sección tipada tiene `id` único y estable, `type`, `title`, `subtitle`, `
 | `cta` | `image` opcional y uno o dos botones en `actions` |
 
 ### Diseño de precios y preguntas
+
+Para vincular un evento, elegí **Precios → Desde Reservas** y pegá el enlace
+de inscripción del evento o retiro. **Comprobar enlace** muestra el evento,
+las fechas, los precios por persona y los destinos de checkout. El evento
+vinculado usa una sola sección de precios. El servidor valida el enlace con
+el origen HTTPS configurado en `RESERVAS_PUBLIC_ORIGIN` para ese ambiente.
+Editar un borrador admite un enlace vacío. Publicar un enlace nuevo requiere
+una oferta pública activa y compatible.
+
+El CMS conserva el enlace en el borrador y en la publicación. La página
+y las vistas previas consultan la oferta vigente al abrirse. Reservas
+proporciona el importe, la descripción, la disponibilidad y el checkout
+de cada opción. Las opciones agotadas no tienen botón. Si la oferta no se
+puede consultar, el resto del evento se sigue mostrando.
+
+Las tarjetas manuales usan `title`, `amountMinor`, `currency`, `unit`,
+`text`, `highlighted` y `action`. El importe es entero en centavos o
+`null` para «Consultar», en ARS o USD.
 
 La acción autenticada `event-layout-schema` devuelve el catálogo de nombres,
 valores de color, límites e íconos. `colors.background` se elige de

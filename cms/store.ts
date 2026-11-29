@@ -1,4 +1,5 @@
 import { optionTotals } from './proposal-layout.ts';
+import { fetchReservasEventOffer, linkedReservasPricing, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
 import { CmsError, cordobaDay, eventDateLabel, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
 import type { PreviewMediaBucket } from './preview-media.ts';
 import type { WebsiteAuthEnv } from '../functions/_lib/websiteAuthConfig.ts';
@@ -12,6 +13,7 @@ type Statement = {
 export type Db = { prepare(sql: string): Statement };
 export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
   CMS_AUTH_ORIGIN?: string;
+  RESERVAS_PUBLIC_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
 
@@ -281,6 +283,25 @@ async function suggestCopySlug(db: Db, kind: Kind, source: string) {
   return options.find(slug => !taken.has(slug)) ?? base.slice(0, 49).replace(/-+$/, '') + '-copia-' + random().slice(0, 8);
 }
 
+function bookingFor(content: Content, env: Env) {
+  const pricing = content.kind === 'event' ? linkedReservasPricing(content) : undefined;
+  if (!pricing?.bookingUrl) return;
+  if (reservasBookingReference(pricing.bookingUrl)?.origin !== reservasOrigin(env.RESERVAS_PUBLIC_ORIGIN)) {
+    const message = 'Usá el enlace de inscripción de Reservas de este ambiente.';
+    throw new CmsError(400, message, 'invalid_input', { [pricing.field]: message });
+  }
+  return pricing;
+}
+
+async function verifyBookingOnPublish(content: Content, env: Env, previous?: Content) {
+  const pricing = bookingFor(content, env);
+  if (!pricing || (previous?.kind === 'event' && pricing.bookingUrl === linkedReservasPricing(previous)?.bookingUrl)) return;
+  if (!await fetchReservasEventOffer(pricing.bookingUrl, env.RESERVAS_PUBLIC_ORIGIN)) {
+    const message = 'No pudimos comprobar la inscripción en Reservas. Revisá el enlace y que la oferta esté habilitada.';
+    throw new CmsError(422, message, 'reservas_offer_unavailable', { [pricing.field]: message });
+  }
+}
+
 export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>) {
   if (action === 'list') {
     const { results } = await db.prepare(
@@ -295,6 +316,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
   if (action === 'validate') {
     parseSlug(input.slug);
     const draft = normalize(parseKind(input.kind), input.draft, true);
+    bookingFor(draft, env);
     return json({ ok: true, ...quoteSummary(draft) });
   }
   if (action === 'create') {
@@ -302,6 +324,8 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     const slug = parseSlug(input.slug);
     const publish = input.publish === true;
     const content = normalize(kind, input.draft, publish);
+    if (publish) await verifyBookingOnPublish(content, env);
+    else bookingFor(content, env);
     const draft = JSON.stringify(content);
     // D1 counts trigger writes in meta.changes. RETURNING reports the entry itself.
     const result = await db.prepare(
@@ -338,11 +362,15 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
       }
     }
     if (action === 'save' || input.draft !== undefined) {
-      draft = JSON.stringify(normalize(entry.kind, input.draft, action === 'publish'));
+      const content = normalize(entry.kind, input.draft, action === 'publish');
+      if (action === 'save') bookingFor(content, env);
+      draft = JSON.stringify(content);
     }
   }
   if (action === 'publish') {
-    if (input.draft === undefined) publishable(JSON.parse(draft));
+    const content = JSON.parse(draft) as Content;
+    if (input.draft === undefined) publishable(content);
+    await verifyBookingOnPublish(content, env, published ? JSON.parse(published) as Content : undefined);
     published = draft;
     if (entry.kind === 'proposal' && !share_nonce) share_nonce = random();
   }

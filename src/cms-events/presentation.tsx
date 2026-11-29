@@ -9,7 +9,8 @@ import { HorizontalCardRail } from '../../components/HorizontalCardRail';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { eventDateLabel, type EventContent } from '../../cms/content';
 import { eventLayoutContract, pricingAccents, pricingBackgrounds, type faqIcons } from '../../cms/event-layout-schema';
-import { safeEventLink, type Action, type EventSection, type EventHero, type Photo } from '../../cms/event-layout';
+import { safeEventLink, type Action, type EventSection, type EventHero, type Photo, type PriceItem, type PricingSection } from '../../cms/event-layout';
+import type { ReservasEventOffer } from '../../cms/reservas-event-pricing';
 
 const icons = { mountain: Mountain, calendar: CalendarDays, pin: MapPin, bed: BedDouble, food: Utensils,
   fire: Flame, users: Users, leaf: Leaf, heart: Heart, check: Check };
@@ -81,9 +82,7 @@ function ListBlock({ section }: { section: Extract<EventSection, { type: 'list' 
     </li>;
   })}</Container>;
 }
-type EventPriceItem = Extract<EventSection, { type: 'pricing' }>['items'][number];
-
-function priceStyle(item: EventPriceItem): React.CSSProperties {
+function priceStyle(item: Pick<PriceItem, 'highlighted' | 'colors'>): React.CSSProperties {
   const defaults = eventLayoutContract.pricing.defaultColors[item.highlighted ? 'highlighted' : 'standard'];
   const colors = item.colors;
   const surface = pricingBackgrounds[colors?.background ?? defaults.background];
@@ -99,7 +98,7 @@ function priceStyle(item: EventPriceItem): React.CSSProperties {
   } as React.CSSProperties;
 }
 
-function Pricing({ section }: { section: Extract<EventSection, { type: 'pricing' }> }) {
+function Pricing({ section }: { section: Exclude<PricingSection, { source: 'reservas' }> }) {
   return <div className="event-grid event-price-grid">{section.items.map((item, i) => {
     const features = item.features?.filter(Boolean) ?? [];
     const styled = Boolean(item.colors || item.badge || features.length);
@@ -119,6 +118,31 @@ function Pricing({ section }: { section: Extract<EventSection, { type: 'pricing'
       {item.action && <Buttons actions={[item.action]} />}
     </article>;
   })}</div>;
+}
+function ReservasPricing({ offer, preview }: { offer?: ReservasEventOffer | null; preview: boolean }) {
+  if (!offer?.opciones_precio.length) return <p className="event-price-status">Inscripción no disponible.</p>;
+  const currency = new Intl.NumberFormat('es-AR', { style: 'currency', currency: offer.moneda, currencyDisplay: 'code',
+    minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return <div className="event-grid event-price-grid">{offer.opciones_precio.map(option =>
+    <article key={option.codigo} className={'event-card event-price event-price--styled' +
+      (option.sugerida ? ' event-highlight event-price--badged' : '')} style={priceStyle({ highlighted: option.sugerida })}>
+      {option.sugerida && <span className="event-tag event-price-badge">Recomendada</span>}
+      <h3>{option.nombre}</h3>
+      <p className="event-price-value">{currency.format(option.precio_centavos / 100)}</p>
+      <p className="event-subtitle">Por persona</p>
+      {option.descripcion.map((block, i) => {
+        if (block.tipo === 'parrafo') return <p key={i}>{block.texto}</p>;
+        const List = block.tipo === 'lista_numerada' ? 'ol' : 'ul';
+        return <List key={i} className="event-price-features">
+          {block.items.map((item, index) => <li key={index}>{item}</li>)}
+        </List>;
+      })}
+      {option.cupos_disponibles > 0
+        ? <div className="event-actions"><a className="event-action" href={option.checkout_url}
+            target={preview ? '_blank' : undefined} rel="noopener noreferrer">Reservar mi lugar</a></div>
+        : <p className="event-price-status">Agotado</p>}
+    </article>
+  )}</div>;
 }
 function Team({ section }: { section: Extract<EventSection, { type: 'team' }> }) {
   return <div className="event-grid">{section.items.map((item, i) =>
@@ -170,7 +194,9 @@ function Gallery({ section }: { section: Extract<EventSection, { type: 'gallery'
     ? <HorizontalCardRail previousLabel="Imagen anterior" nextLabel="Imagen siguiente" desktopGridClassName="md:grid-cols-3">{photos}</HorizontalCardRail>
     : <div className="event-grid">{photos}</div>;
 }
-function EventBlock({ section, staticFaq }: { section: EventSection; staticFaq: boolean }) {
+function EventBlock({ section, staticFaq, reservasOffer, preview }: {
+  section: EventSection; staticFaq: boolean; reservasOffer?: ReservasEventOffer | null; preview: boolean;
+}) {
   const image = section.type === 'text' ? section.image : null;
   const split = section.type === 'text' && image?.src ? ' event-photo-' + section.imagePosition : '';
   return <section id={section.id || undefined} className={'event-section event-section-' + section.type}>
@@ -180,7 +206,8 @@ function EventBlock({ section, staticFaq }: { section: EventSection; staticFaq: 
       <SectionIntro section={section} />
       {section.type === 'text' && <PhotoView image={image} />}
       {section.type === 'list' && <ListBlock section={section} />}
-      {section.type === 'pricing' && <Pricing section={section} />}
+      {section.type === 'pricing' && (section.source === 'reservas'
+        ? <ReservasPricing offer={reservasOffer} preview={preview} /> : <Pricing section={section} />)}
       {section.type === 'team' && <Team section={section} />}
       {section.type === 'testimonials' && <Testimonials section={section} />}
       {section.type === 'faq' && <Faq section={section} staticFaq={staticFaq} />}
@@ -200,10 +227,12 @@ export function displaySections(data: EventContent): EventSection[] {
       image: s.image ? { src: s.image, alt: s.alt, caption: '' } : null, imagePosition: 'right' };
   });
 }
-export function EventPage({ data, staticFaq = false, sharedPreview = false }: {
+export function EventPage({ data, staticFaq = false, sharedPreview = false, reservasOffer, preview = false }: {
   data: EventContent;
   staticFaq?: boolean;
   sharedPreview?: boolean;
+  reservasOffer?: ReservasEventOffer | null;
+  preview?: boolean;
 }) {
   const sections = displaySections(data);
   const { language } = useLanguage();
@@ -232,7 +261,8 @@ export function EventPage({ data, staticFaq = false, sharedPreview = false }: {
           <Buttons actions={hero.actions} />
         </div>
       </section>
-      {sections.map((section, index) => <EventBlock key={section.id || index} section={section} staticFaq={staticFaq} />)}
+      {sections.map((section, index) => <EventBlock key={section.id || index} section={section} staticFaq={staticFaq}
+        reservasOffer={reservasOffer} preview={preview} />)}
     </main>
     <Footer />
   </>;

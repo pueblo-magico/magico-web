@@ -10,6 +10,7 @@ import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
 import { hash } from '../cms/store.ts';
 import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
+import { reservasBooking, reservasOffer, reservasResponse, reservasTestOrigin, reservasToken } from './fixtures/cms-reservas-offer.mjs';
 
 const key = 'pmcms_' + 'aa'.repeat(32);
 const origin = 'https://pueblo.test';
@@ -19,7 +20,7 @@ async function serve({ oidc = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../cms/migrations/0001_editorial.sql', import.meta.url), 'utf8'));
   sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(await hash(key), 'Equipo de prueba');
-  const env = { CMS_LINK_SECRET: 'cc'.repeat(32), CMS_DB: { prepare(sql) {
+  const env = { CMS_LINK_SECRET: 'cc'.repeat(32), RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin, CMS_DB: { prepare(sql) {
     const statement = sqlite.prepare(sql);
     function withArgs(...args) {
       return { bind: withArgs, first: async () => statement.get(...args) ?? null,
@@ -90,6 +91,10 @@ test('the CMS sign-in and account switch keep the editor page as the return dest
 });
 
 test('mobile editor: create, preview, publish, and revoke a client link', { timeout: 60_000 }, async t => {
+  t.mock.method(globalThis, 'fetch', async input => {
+    assert.equal(String(input), reservasTestOrigin + '/api/v1/public/eventos/' + reservasToken);
+    return reservasResponse();
+  });
   const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
     ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
@@ -151,6 +156,16 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await pricing.getByLabel('Color del botón').selectOption('forest');
   await pricing.getByRole('button', { name: 'Agregar punto a la lista' }).click();
   await pricing.getByLabel('Texto del punto').fill('Comidas incluidas');
+  await page.getByLabel('Origen de los precios').selectOption('reservas');
+  assert.equal(await pricing.isVisible(), false);
+  await page.getByLabel('Enlace de inscripción').fill(reservasBooking);
+  await page.getByRole('button', { name: 'Comprobar enlace' }).click();
+  const checkout = page.getByRole('link', { name: 'Abrir en Reservas' });
+  assert.equal(await checkout.getAttribute('href'), reservasOffer.opciones_precio[1].checkout_url);
+  assert.equal(await checkout.getAttribute('target'), '_blank');
+  assert.ok(await page.getByText(/Participación agotada.*Agotado/).isVisible());
+  await page.getByLabel('Origen de los precios').selectOption('manual');
+  assert.equal(await pricing.getByLabel('Texto del punto').inputValue(), 'Comidas incluidas');
   await page.getByLabel('Tipo de sección').selectOption('gallery');
   await page.getByRole('button', { name: 'Agregar sección' }).click();
   await page.getByLabel('Título de sección', { exact: true }).last().fill('El lugar');

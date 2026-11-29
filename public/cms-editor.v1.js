@@ -1,4 +1,4 @@
-import { createEventFields } from './cms-event-editor.v1.js?v=6';
+import { createEventFields } from './cms-event-editor.v1.js?v=7';
 import { createProposalFields } from './cms-quote-editor.v1.js?v=5';
 
 const root = document.querySelector('#cms-editor');
@@ -327,7 +327,9 @@ function showEditor(entry, contract = null) {
   note();
   const event = entry.kind === 'event';
   const data = entry.draft;
-  const eventFields = event ? createEventFields(data, { el, inputField, button, note }, { layoutSchema: contract }) : null;
+  const eventFields = event ? createEventFields(data, { el, inputField, button, note }, {
+    layoutSchema: contract, checkReservas: bookingUrl => api('check-reservas-link', { bookingUrl }),
+  }) : null;
   const quote = !event && data.composer ? createProposalFields(data.composer, contract, { el, inputField, button, note }) : null;
   const sectionFields = event || quote ? null : sectionsBlock(data.sections || []);
   const pricing = event || quote ? null : linesBlock(data.lines || []);
@@ -413,7 +415,7 @@ function showEditor(entry, contract = null) {
     historyBox.replaceChildren();
     if (panel === 'previa') {
       const previewed = { id: entry.id, version: entry.version };
-      const { markup, interactive } = await api('preview', previewed);
+      const { markup, interactive, bookingLinks } = await api('preview', previewed);
       const duration = el('input', { type: 'number', min: 1, step: 1, value: 24, required: true });
       const unit = el('select', {},
         el('option', { value: 60 }, 'Minutos'),
@@ -451,7 +453,9 @@ function showEditor(entry, contract = null) {
         el('fieldset', { className: 'panel' }, el('legend', {}, 'Enlace temporal'),
           el('div', { className: 'grid' }, el('label', {}, 'Duración', duration), el('label', {}, 'Unidad', unit)),
           copy, shareStatus, shareLink),
-        el('iframe', { title: 'Vista previa del borrador', srcdoc: markup, sandbox: interactive ? 'allow-scripts allow-same-origin' : '' }),
+        el('iframe', { title: 'Vista previa del borrador', srcdoc: markup,
+          sandbox: [interactive && 'allow-scripts allow-same-origin',
+            bookingLinks && 'allow-popups allow-popups-to-escape-sandbox'].filter(Boolean).join(' ') }),
       );
       previewBox.scrollIntoView({ behavior: 'smooth' });
     } else if (panel === 'historial') {

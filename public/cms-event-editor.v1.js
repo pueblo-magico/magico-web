@@ -117,6 +117,50 @@ export function createEventFields(data, ui, config = {}) {
     } };
   }
 
+  function pricingSource(section, manual) {
+    const source = simple(sel('source', 'Origen de los precios', pricingSchema.sources, 'manual'), section.source);
+    const booking = simple(txt('bookingUrl', 'Enlace de inscripción'), section.bookingUrl);
+    const select = source.node.querySelector('select');
+    const url = booking.node.querySelector('input');
+    const result = el('div', { role: 'status' });
+    const check = button('Comprobar enlace', async () => {
+      const checked = url.value.trim();
+      result.textContent = 'Consultando Reservas…';
+      check.disabled = true;
+      try {
+        const { offer } = await config.checkReservas(checked);
+        if (url.value.trim() !== checked) return;
+        const format = new Intl.NumberFormat('es-AR', {
+          style: 'currency', currency: offer.moneda, currencyDisplay: 'code', minimumFractionDigits: 0, maximumFractionDigits: 2,
+        });
+        result.replaceChildren(
+          el('p', {}, el('strong', {}, offer.nombre), ' · ' + offer.fecha_desde +
+            (offer.fecha_desde === offer.fecha_hasta ? '' : ' a ' + offer.fecha_hasta)),
+          offer.opciones_precio.length ? el('ul', {}, ...offer.opciones_precio.map(option => el('li', {},
+            option.nombre + ' · ' + format.format(option.precio_centavos / 100) + ' por persona · ',
+            option.cupos_disponibles > 0 ? el('a', { href: option.checkout_url, target: '_blank', rel: 'noopener noreferrer' },
+              'Abrir en Reservas') : 'Agotado'))) : el('p', {}, 'Inscripción no disponible.'),
+        );
+      } catch (error) {
+        if (url.value.trim() === checked) result.textContent = error.message;
+      } finally { check.disabled = false; }
+    });
+    const linked = el('div', {}, booking.node, check, result);
+    const update = () => {
+      const isLinked = select.value === 'reservas';
+      linked.hidden = !isLinked;
+      manual.node.hidden = isLinked;
+    };
+    select.addEventListener('change', update);
+    url.addEventListener('input', () => { result.textContent = ''; });
+    update();
+    return { node: el('div', {}, source.node, linked, manual.node), read(path) {
+      return source.read(path + '.source') === 'reservas'
+        ? { source: 'reservas', bookingUrl: booking.read(path + '.bookingUrl') }
+        : { items: manual.read(path + '.items') };
+    } };
+  }
+
   const tags = (value, label) => collection(label, 'Agregar etiqueta', value || [],
     v => simple(['', 'Etiqueta'], typeof v === 'string' ? v : ''), 6);
   const buttons = (value, label) => collection(label, 'Agregar botón', value || [], a => fields(actionFields, a), 2);
@@ -162,8 +206,10 @@ export function createEventFields(data, ui, config = {}) {
       nested = collection('Contenido de ' + types[type], type === 'gallery' ? 'Agregar imagen' : type === 'faq' ? 'Agregar pregunta' : 'Agregar elemento',
         enabled.items || [], type === 'pricing' ? pricingCard : item => fields(itemFields[type], item), maxItems[type]);
     }
-    return { node: el('div', {}, el('p', { className: 'eyebrow' }, types[type]), common.node, extras?.node, nested?.node), read(path) {
+    const source = type === 'pricing' && pricingSchema?.sources && config.checkReservas ? pricingSource(enabled, nested) : null;
+    return { node: el('div', {}, el('p', { className: 'eyebrow' }, types[type]), common.node, extras?.node, source?.node ?? nested?.node), read(path) {
       const model = { type, ...common.read(path), ...extras?.read(path) };
+      if (source) return { ...model, ...source.read(path) };
       if (nested) model[type === 'cta' ? 'actions' : 'items'] = nested.read(path + (type === 'cta' ? '.actions' : '.items'));
       return model;
     } };

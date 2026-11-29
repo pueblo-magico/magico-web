@@ -23,7 +23,8 @@ async function openDraftPreview() {
     if (controller.signal.aborted) return;
     const frame = document.createElement('iframe');
     frame.title = 'Vista previa privada del borrador';
-    frame.setAttribute('sandbox', '');
+    frame.setAttribute('sandbox', response.headers.get('X-CMS-Preview-Booking-Links') === '1'
+      ? 'allow-popups allow-popups-to-escape-sandbox' : '');
     frame.referrerPolicy = 'no-referrer';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff';
     frame.srcdoc = markup;

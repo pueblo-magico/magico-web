@@ -6,6 +6,7 @@ import test from 'node:test';
 import { normalize } from '../cms/content.ts';
 import { draftPreviewPolicy, draftPreviewShell } from '../cms/html.ts';
 import { eventModel } from './fixtures/cms-colibri-layout.mjs';
+import { reservasBooking, reservasOffer, reservasResponse, reservasTestOrigin, reservasToken } from './fixtures/cms-reservas-offer.mjs';
 
 test('normalizes all fixed event sections, preserves order and keeps older events readable', () => {
   const model = normalize('event', eventModel, true);
@@ -46,7 +47,7 @@ test('reports the exact field for duplicate anchors, invalid URLs, missing photo
   });
 });
 
-test('real Pages event HTML and browser behavior on desktop and mobile', { skip: !process.env.CMS_EVENT_BUILT }, async () => {
+test('real Pages event HTML and browser behavior on desktop and mobile', { skip: !process.env.CMS_EVENT_BUILT }, async t => {
   const { eventDocument } = await import('../.event-ssr-test/event-document.js');
   const template = await readFile(new URL('../dist/cms-event.html', import.meta.url), 'utf8');
   const origin = 'https://pueblo.test';
@@ -56,6 +57,49 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
   } };
   const event = normalize('event', eventModel, true);
   const env = { ASSETS: assets, CMS_PUBLIC_ORIGIN: origin };
+  const linkedEvent = structuredClone(event);
+  const { items: _items, ...pricing } = linkedEvent.sections[2];
+  linkedEvent.sections[2] = { ...pricing, source: 'reservas', bookingUrl: reservasBooking };
+  const linkedEnv = { ...env, RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin };
+  let upstream = reservasResponse;
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async input => {
+    reads++;
+    assert.equal(String(input), reservasTestOrigin + '/api/v1/public/eventos/' + reservasToken);
+    return upstream();
+  });
+  const linked = await eventDocument(linkedEvent, linkedEnv, origin + '/eventos/reservas');
+  const linkedHtml = await linked.text();
+  const linkedEditor = await eventDocument(linkedEvent, linkedEnv, origin + '/api/v1/cms/preview', true);
+  const linkedEditorHtml = await linkedEditor.text();
+  const linkedShared = await eventDocument(linkedEvent, linkedEnv, origin + '/vista-previa', 'shared');
+  const linkedSharedHtml = (await linkedShared.text()).replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + draftPreviewPolicy + '">');
+  assert.equal(reads, 3);
+  for (const markup of [linkedHtml, linkedEditorHtml, linkedSharedHtml]) {
+    assert.match(markup, /<ol class="event-price-features"><li>Elegí tu opción<\/li><\/ol>/);
+    assert.match(markup, /&lt;b&gt;texto literal&lt;\/b&gt;/);
+    assert.match(markup, /Agotado/);
+    assert.doesNotMatch(markup, /href="[^"]*\?opcion=general"/);
+    assert.match(markup, /Recomendada/);
+  }
+  assert.equal(linkedEditor.headers.get('X-CMS-Preview-Booking-Links'), '1');
+  assert.equal(linkedShared.headers.get('X-CMS-Preview-Booking-Links'), '1');
+  assert.doesNotMatch(linkedSharedHtml, /<script\b/);
+  upstream = () => {
+    const next = structuredClone(reservasOffer);
+    next.opciones_precio[1].precio_centavos = 35000000;
+    return reservasResponse(next);
+  };
+  assert.match(await (await eventDocument(linkedEvent, linkedEnv, origin + '/eventos/reservas')).text(), /350\.000/);
+  for (const unavailable of [() => new Response(null, { status: 404 }), () => { throw new Error('timeout'); }]) {
+    upstream = unavailable;
+    const fallback = await eventDocument(linkedEvent, linkedEnv, origin + '/eventos/reservas');
+    assert.equal(fallback.status, 200);
+    const fallbackHtml = await fallback.text();
+    assert.match(fallbackHtml, /<h1[^>]*>Colibrí/);
+    assert.match(fallbackHtml, /Inscripción no disponible/);
+    assert.doesNotMatch(fallbackHtml, /href="[^"]*\?opcion=/);
+  }
   const response = await eventDocument(event, env, origin + '/eventos/composicion');
   const html = await response.text();
   assert.match(html, /<h1[^>]*>Colibrí/);
@@ -105,8 +149,11 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
           return route.abort();
         }
         if (url.pathname === '/eventos/composicion') return route.fulfill({ body: html, headers: Object.fromEntries(response.headers) });
+        if (url.pathname === '/eventos/reservas') return route.fulfill({ body: linkedHtml, headers: Object.fromEntries(linked.headers) });
         if (url.pathname === '/vista-previa') return route.request().method() === 'POST'
-          ? route.fulfill({ body: sharedHtml, contentType: 'text/html' })
+          ? (route.request().postDataJSON().token.startsWith('1')
+            ? route.fulfill({ body: linkedSharedHtml, headers: Object.fromEntries(linkedShared.headers) })
+            : route.fulfill({ body: sharedHtml, contentType: 'text/html' }))
           : route.fulfill({ body: shellHtml, headers: Object.fromEntries(shell.headers) });
         if (!/^\/(assets|uploads|fonts)\//.test(url.pathname) && !/^\/cms-.*\.(css|js)$/.test(url.pathname)) {
           return route.fulfill({ status: 404, body: '' });
@@ -137,7 +184,18 @@ test('real Pages event HTML and browser behavior on desktop and mobile', { skip:
       const sizing = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, offenders: [...document.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(el).display !== 'none').slice(0, 12).map(el => [el.tagName, el.id, el.getAttribute('class'), Math.round(el.getBoundingClientRect().right)]) }));
       assert.ok(sizing.scrollWidth <= sizing.width + 1, 'no horizontal document overflow: ' + JSON.stringify(sizing));
       assert.deepEqual(errors, []);
+      await page.goto(origin + '/eventos/reservas');
+      const publicCheckout = page.getByRole('link', { name: 'Reservar mi lugar' });
+      assert.equal(await publicCheckout.getAttribute('href'), reservasOffer.opciones_precio[1].checkout_url);
+      await page.getByRole('button', { name: '¿Qué llevo?', exact: true }).waitFor();
+      assert.equal(await publicCheckout.getAttribute('href'), reservasOffer.opciones_precio[1].checkout_url);
       external.length = 0;
+      await page.goto(origin + '/vista-previa#' + '1'.repeat(36) + '.1.2000000000.' + '0'.repeat(64));
+      const linkedFrame = page.frameLocator('iframe[sandbox="allow-popups allow-popups-to-escape-sandbox"]');
+      const privateCheckout = linkedFrame.getByRole('link', { name: 'Reservar mi lugar' });
+      assert.equal(await privateCheckout.getAttribute('href'), reservasOffer.opciones_precio[1].checkout_url);
+      assert.equal(await privateCheckout.getAttribute('target'), '_blank');
+      assert.deepEqual(external, []);
       const shareUrl = origin + '/vista-previa#' + '0'.repeat(36) + '.1.2000000000.' + '0'.repeat(64);
       await page.goto(shareUrl);
       const frame = page.frameLocator('iframe[sandbox=""]');
