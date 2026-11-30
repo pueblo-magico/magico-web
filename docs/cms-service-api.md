@@ -100,3 +100,12 @@ historial; no repetir a ciegas. Una clave ausente o revocada devuelve 401. Los e
 La API estará disponible una vez desplegada esta rama. Verificar primero el
 arreglo de guardado/publicación del piloto y usar datos ficticios en la primera
 prueba contra DEV.
+# Acceso a presupuestos
+
+`POST /api/v1/cms/service/set-proposal-access` requiere el ID y la versión actual del presupuesto.
+
+- `{ "id": "...", "version": 4, "mode": "public" }` habilita la URL para quien la tenga. La página sigue con noindex.
+- `{ "id": "...", "version": 4, "mode": "token" }` exige un enlace privado y genera un token nuevo si la página ya está publicada. El modo predeterminado de los presupuestos nuevos es privado.
+- `{ "id": "...", "version": 4, "mode": "password", "username": "colegio", "password": "<12 a 128 caracteres>" }` solicita esas credenciales al abrir el presupuesto. Enviá la contraseña solo desde un cliente autorizado por HTTPS.
+
+El cambio es auditable y rige sobre la publicación actual sin publicar el borrador. Las respuestas de detalle incluyen `proposalAccess` y `link` sin la contraseña ni su hash. Los modos privados respetan el vencimiento de acceso configurado en la publicación.

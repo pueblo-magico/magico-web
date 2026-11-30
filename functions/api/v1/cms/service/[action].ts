@@ -4,7 +4,7 @@ import { body, entryDetails, hash, json, loadEntryBySlug, ready, type Actor, typ
 
 const SERVICE_AUTH = /^Bearer (pmcms_api_[a-f0-9]{64})$/i;
 const ACTIONS = new Set(['list', 'open', 'lookup', 'create', 'save', 'preview', 'preview-link', 'publish',
-  'unpublish', 'rotate-link', 'activity', 'suggest-copy-slug', 'validate', 'proposal-schema', 'event-layout-schema', 'check-reservas-link', 'list-media']);
+  'unpublish', 'rotate-link', 'set-proposal-access', 'activity', 'suggest-copy-slug', 'validate', 'proposal-schema', 'event-layout-schema', 'check-reservas-link', 'list-media']);
 
 function unauthorized() {
   return json({ code: 'unauthorized', error: 'Se requiere una clave de servicio CMS válida.' }, 401,
@@ -36,7 +36,7 @@ export async function onRequest({ request, env, params }: CmsContext) {
     if (action === 'lookup') {
       const entry = await loadEntryBySlug(db, parseKind(input.kind), parseSlug(input.slug));
       if (!entry) throw new CmsError(404, 'No encontramos esa página.', 'entry_not_found');
-      return json(await entryDetails(env, entry));
+      return json(await entryDetails(env, entry, new URL(request.url).origin));
     }
     return await editorialAction(action, env, db, who, input, request.url);
   } catch (error) {

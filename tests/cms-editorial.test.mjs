@@ -32,6 +32,7 @@ const liveProposal = {
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../cms/migrations/0001_editorial.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../cms/migrations/0002_proposal_access.sql', import.meta.url), 'utf8'));
   const CMS_DB = { prepare(sql) {
     const s = sqlite.prepare(sql);
     const statement = (...args) => ({
@@ -593,7 +594,7 @@ test('proposal access is private, expires, and rejects replaced and withdrawn li
   const get = () => proposal.onRequestGet(context(f.env, path, { id: draft.id }));
   const view = (token) => proposal.onRequestPost(context(f.env, path, { id: draft.id },
     { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }));
-  const shell = get();
+  const shell = await get();
   assert.doesNotMatch(await shell.text(), /Cliente privado de prueba/);
   assert.match(shell.headers.get('Cache-Control'), /no-store/);
   assert.equal(shell.headers.get('Referrer-Policy'), 'no-referrer');
@@ -610,6 +611,58 @@ test('proposal access is private, expires, and rejects replaced and withdrawn li
   assert.equal((await send('unpublish', action(next))).status, 200);
   assert.equal((await view(nextToken)).status, 404);
   assert.deepEqual(await (await call(f.env, 'calendar')).json(), { cards: [] });
+});
+
+test('proposal access can switch among public, password and rotated tokens without exposing the draft', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const { Authorization } = await serviceKey(f);
+  const create = await (await call(f.env, 'create', { kind: 'proposal', slug: 'clean-proposal', draft: liveProposal }, { Cookie })).json();
+  const change = (entry, mode, extra = {}) => serviceCall(f.env, 'set-proposal-access',
+    { ...action(entry), mode, ...extra }, { Authorization });
+  const draftPublic = await (await change(create, 'public')).json();
+  const path = '/presupuestos/clean-proposal';
+  const route = (payload, requestOrigin = origin, ip = '192.0.2.4') => ({
+    ...context(f.env, path, { slug: 'clean-proposal' }, payload === undefined ? {} : {
+      method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+      body: JSON.stringify(payload),
+    }), next: async () => new Response('fallback', { status: 404 }),
+  });
+  assert.equal((await proposalBySlug.onRequestGet(route())).status, 404);
+  assert.equal((await serviceCall(f.env, 'set-proposal-access', { ...action(draftPublic), mode: 'public' })).status, 401);
+  const published = await (await call(f.env, 'publish', action(draftPublic), { Cookie })).json();
+  assert.equal(published.link, path);
+  assert.match(await (await proposalBySlug.onRequestGet(route())).text(), /Cliente privado de prueba/);
+  const edited = await (await call(f.env, 'save', { ...action(published), draft: { ...liveProposal, client: 'Cambio reservado' } }, { Cookie })).json();
+  assert.doesNotMatch(await (await proposalBySlug.onRequestGet(route())).text(), /Cambio reservado/);
+  const tokenized = await (await change(edited, 'token')).json();
+  const token = tokenized.link.split('#')[1];
+  assert.match(token, /^[a-f0-9]{64}$/);
+  assert.equal((await change(edited, 'public')).status, 409);
+  assert.doesNotMatch(await (await proposalBySlug.onRequestGet(route())).text(), /Cliente privado de prueba/);
+  const originalIdContext = { ...route({ token }), params: { id: tokenized.id } };
+  assert.equal((await proposal.onRequestPost(originalIdContext)).status, 200);
+  const credentials = { username: 'colegio', password: 'fixture-long-password' };
+  const protectedEntry = await (await change(tokenized, 'password', credentials)).json();
+  assert.equal(protectedEntry.link, path);
+  assert.deepEqual(protectedEntry.proposalAccess, { mode: 'password', username: 'colegio' });
+  assert.doesNotMatch(JSON.stringify(protectedEntry), /fixture-long-password|digest|salt/);
+  const stored = f.sqlite.prepare('SELECT proposal_access FROM cms_entries WHERE id=?').get(protectedEntry.id).proposal_access;
+  assert.doesNotMatch(stored, /fixture-long-password/);
+  const gate = await proposalBySlug.onRequestGet(route());
+  assert.match(await gate.text(), /cms-proposal-login/);
+  assert.equal((await proposalBySlug.onRequestPost(route({ token }))).status, 404);
+  assert.equal((await proposalBySlug.onRequestPost(route(credentials, 'https://other.test'))).status, 404);
+  assert.equal((await proposalBySlug.onRequestPost(route({ ...credentials, username: 'otra' }))).status, 404);
+  assert.match(await (await proposalBySlug.onRequestPost(route(credentials))).text(), /Cliente privado de prueba/);
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await proposalBySlug.onRequestPost(route({ ...credentials, password: 'no' }, origin, '192.0.2.5'))).status, 404);
+  }
+  assert.equal((await proposalBySlug.onRequestPost(route(credentials, origin, '192.0.2.5'))).status, 429);
+  const renewed = await (await change(protectedEntry, 'token')).json();
+  assert.notEqual(renewed.link.split('#')[1], token);
+  assert.equal((await proposalBySlug.onRequestPost(route(credentials))).status, 404);
+  assert.equal((await proposalBySlug.onRequestPost(route({ token }))).status, 404);
 });
 
 test('D1 audit changes are not conflicts; duplicate suggestions and draft URLs are safe', async () => {
