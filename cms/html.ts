@@ -38,10 +38,10 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css?v=9">' +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=10">' +
     (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '21' : script === 'draft-preview' ? '8' : '7') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '22' : script === 'draft-preview' ? '8' : '8') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -91,10 +91,14 @@ export function page(data: Content, options: Options = {}) {
   const title = (data.title || (data.kind === 'proposal' ? 'Propuesta personalizada' : 'Evento')) + ' · Pueblo Mágico';
   return html(title, shellTop + '<main id="cms-page">' + pageParts(data, options.previewFrame) + '</main>' + shellEnd, options);
 }
-export function proposalShell() {
+export function proposalShell(withPassword = false) {
+  const gate = withPassword ? '<div class="hero"><h1>Ingresá para ver el presupuesto</h1>' +
+    '<form id="cms-proposal-login" method="post"><label>Usuario<input name="username" autocomplete="username" maxlength="100" required></label>' +
+    '<label>Contraseña<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>' +
+    '<button type="submit">Abrir presupuesto</button></form><p role="status" id="cms-proposal-status"></p></div>'
+    : '<div class="hero"><p role="status" id="cms-proposal-status">Abriendo la propuesta…</p></div>';
   return html('Propuesta personalizada · Pueblo Mágico', shellTop +
-    '<main id="cms-page"><div class="hero"><p role="status" id="cms-proposal-status">Abriendo la propuesta…</p>' +
-    '<noscript>Activá JavaScript para abrir este enlace.</noscript></div></main>' + shellEnd, { script: 'proposal' });
+    '<main id="cms-page">' + gate + '<noscript>Activá JavaScript para abrir este enlace.</noscript></main>' + shellEnd, { script: 'proposal' });
 }
 export function notFound(message = 'Esta página no está disponible.', status = 404) {
   return html('Pueblo Mágico', shellTop + '<main><div class="hero"><h1>' + escape(message) +

@@ -23,6 +23,7 @@ export type Entry = {
   id: string; kind: Kind; slug: string; draft: string; published: string | null;
   share_nonce: string | null; version: number; updated_at: number;
   slug_locked?: number;
+  proposal_access?: string | null;
 };
 export type Actor = { digest: string; label: string };
 const COOKIE = '__Host-pm_cms';
@@ -155,12 +156,57 @@ async function hmacKey(env: Env) {
 }
 const shareMessage = (entry: Entry) => encoder.encode('pm-cms:v1:' + entry.id + ':' + entry.share_nonce);
 
-export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
-  if (!entry.published || !entry.share_nonce || typeof token !== 'string' || !TOKEN.test(token)) return false;
+type ProposalAccess = { mode: 'public' | 'token' } | { mode: 'password'; username: string; salt: string; digest: string };
+
+export function proposalAccess(entry: Entry, origin?: string): ProposalAccess {
+  if (entry.proposal_access) {
+    const access = JSON.parse(entry.proposal_access);
+    if (access?.mode === 'public' || access?.mode === 'token') return { mode: access.mode };
+    if (access?.mode === 'password' && typeof access.username === 'string' &&
+      typeof access.salt === 'string' && TOKEN.test(access.salt) &&
+      typeof access.digest === 'string' && TOKEN.test(access.digest)) return access;
+    throw new CmsError(503, 'El acceso al presupuesto no está disponible.');
+  }
+  return { mode: entry.slug === 'british-aires' && origin === 'https://experienciamagico.com' ? 'public' : 'token' };
+}
+
+function privateAccessIsCurrent(entry: Entry) {
+  if (!entry.published) return false;
   const content = JSON.parse(entry.published);
   const expires = content.composer?.linkExpiresOn ?? content.validThrough;
-  if (!expires || expires < cordobaDay()) return false;
+  return !!expires && expires >= cordobaDay();
+}
+
+export async function canReadProposal(env: Env, entry: Entry, token: unknown) {
+  if (proposalAccess(entry).mode !== 'token' || !entry.share_nonce || typeof token !== 'string' ||
+      !TOKEN.test(token) || !privateAccessIsCurrent(entry)) return false;
   return crypto.subtle.verify('HMAC', await hmacKey(env), bytes(token), shareMessage(entry));
+}
+
+async function passwordDigest(env: Env, id: string, username: string, password: string, salt: string) {
+  const peppered = await crypto.subtle.sign('HMAC', await hmacKey(env),
+    encoder.encode(JSON.stringify(['pm-cms:proposal-password:v1', id, username, password])));
+  const key = await crypto.subtle.importKey('raw', peppered, 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(salt), iterations: 100_000 }, key, 256));
+}
+
+export async function canReadProposalWithPassword(env: Env, db: Db, entry: Entry, input: Record<string, unknown>, request: Request) {
+  const access = proposalAccess(entry);
+  const { username, password } = input;
+  if (access.mode !== 'password' || !privateAccessIsCurrent(entry) ||
+    typeof username !== 'string' || username.length > 100 || typeof password !== 'string' || password.length > 128) return false;
+  const bucket = Math.floor(Date.now() / 600_000);
+  const key = await hash(env.CMS_LINK_SECRET + ':proposal-rate:' + entry.id + ':' + (request.headers.get('CF-Connecting-IP') || 'unknown'));
+  const attempt = await db.prepare(
+    'INSERT INTO cms_login_limits(ip_digest,bucket,attempts) VALUES(?,?,1) ON CONFLICT(ip_digest) DO UPDATE SET bucket=excluded.bucket, ' +
+    'attempts=CASE WHEN bucket=excluded.bucket THEN MIN(attempts+1,11) ELSE 1 END RETURNING attempts',
+  ).bind(key, bucket).first<{ attempts: number }>();
+  if (!attempt || attempt.attempts > 10) throw new CmsError(429, 'Demasiados intentos. Probá de nuevo en unos minutos.');
+  if (attempt.attempts === 1) await db.prepare('DELETE FROM cms_login_limits WHERE bucket<?').bind(bucket - 6).run();
+  const digest = await passwordDigest(env, entry.id, username.trim(), password, access.salt);
+  let difference = 0;
+  for (let i = 0; i < digest.length; i++) difference |= digest.charCodeAt(i) ^ access.digest.charCodeAt(i);
+  return difference === 0;
 }
 
 const DRAFT_PREVIEW_SECONDS = 24 * 60 * 60;
@@ -220,7 +266,7 @@ export async function readPreviewImage(env: Env, db: Db, origin: string, ticket:
   return entry && String(entry.version) === version ? { entry, digest } : null;
 }
 
-const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at';
+const ENTRY_COLUMNS = 'id,kind,slug,draft,published,share_nonce,version,updated_at,proposal_access';
 const CONFLICT = 'Otra persona cambió esta página. Reabrila para ver la última versión.';
 const SLUG_USED = 'Ese identificador ya está en uso. Elegí otro para guardar esta página.';
 const slugInUse = () => new CmsError(409, SLUG_USED, 'slug_in_use', { slug: SLUG_USED });
@@ -260,22 +306,26 @@ export async function publicCards(db: Db) {
 const quoteSummary = (content: Content) => content.kind === 'proposal' && content.composer
   ? { quoteTotals: content.composer.options.map(option => ({ id: option.id, ...optionTotals(option.pricing) })) } : {};
 
-export async function entryDetails(env: Env, entry: Entry) {
+export async function entryDetails(env: Env, entry: Entry, origin = env.CMS_PUBLIC_ORIGIN) {
   const draft = JSON.parse(entry.draft) as Content;
+  const access = entry.kind === 'proposal' ? proposalAccess(entry, origin) : undefined;
   let link = '';
   if (entry.published) {
-    if (entry.kind === 'proposal' && entry.share_nonce) {
-      const token = hex(await crypto.subtle.sign('HMAC', await hmacKey(env), shareMessage(entry)));
+    if (access) {
       const published = JSON.parse(entry.published) as Content;
       const preset = published.kind === 'proposal' ? published.composer?.preset : undefined;
-      const path = preset?.startsWith('aula-verde-') || preset?.startsWith('retreat-') ? proposalPath(entry.slug) : undefined;
-      link = (path || '/presupuestos/cms/' + entry.id) + '#' + token;
+      const path = access.mode !== 'token' || preset?.startsWith('aula-verde-') || preset?.startsWith('retreat-')
+        ? proposalPath(entry.slug) : undefined;
+      const address = path || '/presupuestos/cms/' + entry.id;
+      if (access.mode !== 'token') link = address;
+      else if (entry.share_nonce) link = address + '#' + hex(await crypto.subtle.sign('HMAC', await hmacKey(env), shareMessage(entry)));
     } else if (entry.kind === 'event') link = '/eventos/' + entry.slug;
   }
   return { id: entry.id, kind: entry.kind, slug: entry.slug, draft, version: entry.version,
     ...quoteSummary(draft),
     isPublished: !!entry.published, slugLocked: !!(entry.slug_locked || entry.published),
-    hasUnpublishedChanges: !!entry.published && entry.draft !== entry.published, link };
+    hasUnpublishedChanges: !!entry.published && entry.draft !== entry.published, link,
+    ...(access ? { proposalAccess: access.mode === 'password' ? { mode: access.mode, username: access.username } : { mode: access.mode } } : {}) };
 }
 
 async function suggestCopySlug(db: Db, kind: Kind, source: string) {
@@ -307,7 +357,7 @@ async function verifyBookingOnPublish(content: Content, env: Env, previous?: Con
   }
 }
 
-export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>) {
+export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, origin?: string) {
   if (action === 'list') {
     const { results } = await db.prepare(
       "SELECT id,kind,slug,version,updated_at AS updatedAt, json_extract(draft,'$.title') AS title, " +
@@ -339,14 +389,14 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     ).bind(crypto.randomUUID(), kind, slug, draft, publish ? draft : null,
       publish && kind === 'proposal' ? random() : null, Date.now(), who.digest, publish ? 'publish' : 'create').first<Entry>();
     if (!result) throw slugInUse();
-    return json(await entryDetails(env, result), 201);
+    return json(await entryDetails(env, result, origin), 201);
   }
-  if (!['open', 'save', 'publish', 'unpublish', 'rotate-link', 'activity'].includes(action)) {
+  if (!['open', 'save', 'publish', 'unpublish', 'rotate-link', 'set-proposal-access', 'activity'].includes(action)) {
     throw new CmsError(404, 'No encontramos esa acción.');
   }
   const entry = await loadEntry(db, input.id);
   if (!entry) throw new CmsError(404, 'No encontramos esa página.');
-  if (action === 'open') return json(await entryDetails(env, entry));
+  if (action === 'open') return json(await entryDetails(env, entry, origin));
   if (action === 'activity') {
     const { results } = await db.prepare(
       'SELECT a.action,a.version,a.occurred_at AS occurredAt,k.label ' +
@@ -356,6 +406,25 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
   }
 
   if (input.version !== entry.version) throw new CmsError(409, CONFLICT, 'version_conflict');
+  if (action === 'set-proposal-access') {
+    if (entry.kind !== 'proposal') throw new CmsError(400, 'El modo de acceso solo se puede cambiar en presupuestos.');
+    let access: ProposalAccess;
+    if (input.mode === 'public' || input.mode === 'token') access = { mode: input.mode };
+    else if (input.mode === 'password') {
+      const username = typeof input.username === 'string' ? input.username.trim() : '';
+      const password = input.password;
+      if (!username || username.length > 100 || typeof password !== 'string' || password.length < 12 || password.length > 128) {
+        throw new CmsError(400, 'Ingresá un usuario y una contraseña de entre 12 y 128 caracteres.');
+      }
+      const salt = random();
+      access = { mode: 'password', username, salt, digest: await passwordDigest(env, entry.id, username, password, salt) };
+    } else throw new CmsError(400, 'Elegí acceso público, por enlace privado o con contraseña.');
+    const result = await db.prepare('UPDATE cms_entries SET proposal_access=?, share_nonce=?, version=version+1, updated_at=?, actor=?, action=? ' +
+      'WHERE id=? AND version=? RETURNING ' + ENTRY_COLUMNS)
+      .bind(JSON.stringify(access), access.mode === 'token' && entry.published ? random() : null, Date.now(), who.digest, action, entry.id, entry.version).first<Entry>();
+    if (!result) throw new CmsError(409, CONFLICT, 'version_conflict');
+    return json(await entryDetails(env, { ...result, slug_locked: entry.slug_locked }, origin));
+  }
   const locked = !!(entry.slug_locked || entry.published);
   let { slug, draft, published, share_nonce } = entry;
   if (action === 'save' || action === 'publish') {
@@ -385,7 +454,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     share_nonce = null;
   }
   if (action === 'rotate-link') {
-    if (!published || entry.kind !== 'proposal') throw new CmsError(409, 'No hay un enlace de presupuesto activo.');
+    if (!published || entry.kind !== 'proposal' || proposalAccess(entry, origin).mode !== 'token') throw new CmsError(409, 'No hay un enlace de presupuesto activo.');
     share_nonce = random();
   }
   const result = await db.prepare(
@@ -398,5 +467,5 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     const current = await loadEntry(db, entry.id);
     throw current?.version === entry.version ? slugInUse() : new CmsError(409, CONFLICT, 'version_conflict');
   }
-  return json(await entryDetails(env, { ...result, slug_locked: locked || action === 'publish' ? 1 : 0 }));
+  return json(await entryDetails(env, { ...result, slug_locked: locked || action === 'publish' ? 1 : 0 }, origin));
 }
