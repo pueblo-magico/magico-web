@@ -1,4 +1,5 @@
 import { optionTotals } from './proposal-layout.ts';
+import { proposalPath } from './proposal-path.ts';
 import { fetchReservasEventOffer, linkedReservasPricing, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
 import { formatCalendarEventDates } from '../src/utils/eventCalendar.ts';
 import { CmsError, cordobaDay, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
@@ -266,7 +267,10 @@ export async function entryDetails(env: Env, entry: Entry) {
   if (entry.published) {
     if (entry.kind === 'proposal' && entry.share_nonce) {
       const token = hex(await crypto.subtle.sign('HMAC', await hmacKey(env), shareMessage(entry)));
-      link = '/presupuestos/cms/' + entry.id + '#' + token;
+      const published = JSON.parse(entry.published) as Content;
+      const preset = published.kind === 'proposal' ? published.composer?.preset : undefined;
+      const path = preset?.startsWith('aula-verde-') || preset?.startsWith('retreat-') ? proposalPath(entry.slug) : undefined;
+      link = (path || '/presupuestos/cms/' + entry.id) + '#' + token;
     } else if (entry.kind === 'event') link = '/eventos/' + entry.slug;
   }
   return { id: entry.id, kind: entry.kind, slug: entry.slug, draft, version: entry.version,

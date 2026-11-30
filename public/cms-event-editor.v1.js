@@ -52,7 +52,7 @@ export function createEventFields(data, ui, config = {}) {
     } else {
       const show = type === 'price' && typeof value === 'number' ? (value / 100).toFixed(2).replace('.', ',') : value;
       node = inputField('', label, show, type === 'rich' ? { long: true, placeholder: 'Formato: **negrita**, *itálica*, listas y enlaces Markdown.' }
-        : type === 'price' ? { inputmode: 'decimal' } : {});
+        : type === 'price' ? { inputmode: 'decimal' } : key === 'src' ? { imagePicker: true, maxlength: 500 } : {});
       control = node.querySelector('input,textarea');
     }
     return { node, read(path) {
@@ -203,6 +203,7 @@ export function createEventFields(data, ui, config = {}) {
     let nested;
     if (type === 'text') extras = fields([
       sel('imagePosition', 'Posición de la imagen', { left: 'Izquierda', right: 'Derecha', stacked: 'Debajo del texto' }, 'right'),
+      ...(config.proposalTextAlign ? [sel('textAlign', 'Alineación del texto', { start: 'Izquierda', center: 'Centrada' }, 'start')] : []),
       ['image', 'Imagen de la sección', 'photo'],
     ], enabled);
     if (type === 'list') extras = fields([sel('layout', 'Diseño de la lista', {

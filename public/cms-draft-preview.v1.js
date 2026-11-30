@@ -23,7 +23,7 @@ async function openDraftPreview() {
     if (controller.signal.aborted) return;
     const frame = document.createElement('iframe');
     frame.title = 'Vista previa privada del borrador';
-    frame.setAttribute('sandbox', response.headers.get('X-CMS-Preview-Booking-Links') === '1'
+    frame.setAttribute('sandbox', response.headers.get('X-CMS-Preview-Booking-Links') === '1' || response.headers.get('X-CMS-Preview-External-Links') === '1'
       ? 'allow-popups allow-popups-to-escape-sandbox' : '');
     frame.referrerPolicy = 'no-referrer';
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#fff';

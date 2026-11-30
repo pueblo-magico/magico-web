@@ -1,4 +1,11 @@
 import { eventSection, safeEventLink, type EventSection } from './event-layout.ts';
+import { programs } from '../src/data/aula-verde-360.ts';
+
+const aulaBlocks = [
+  { id: 'experiencia', type: 'list', title: 'Un viaje que sigue en la escuela' },
+  { id: 'lugar', type: 'text', title: 'Un aula abierta en las Sierras Grandes' },
+  { id: 'organizacion', type: 'list', title: 'De la planificación al regreso' },
+];
 
 export const PROPOSAL_PRESETS = {
   retreat: { label: 'Retiro y estadía grupal', defaultSections: [
@@ -10,20 +17,50 @@ export const PROPOSAL_PRESETS = {
     { id: 'lugar', type: 'gallery', title: 'El lugar' },
     { id: 'experiencias', type: 'list', title: 'Experiencias para el equipo' },
   ] },
+  'aula-verde-school': { label: 'Aula Verde · Escuela', defaultSections: [
+    ...aulaBlocks, { id: 'actividades', type: 'list', title: 'Catálogo de actividades' },
+    { id: 'preguntas', type: 'faq', title: 'Preguntas frecuentes' },
+  ] },
+  'aula-verde-empresa': { label: 'Aula Verde · Empresa', defaultSections: aulaBlocks, reference: {
+    path: '/presupuestos/aulas-verdes-360-travel',
+    image: '/uploads/Aula%20Verde/IMG-20251118-WA0085.jpg',
+    placeImage: '/uploads/domos_2.jpg',
+    programs,
+    included: ['Alojamiento', 'Pensión completa', 'Programa pedagógico', 'Actividades acordadas', 'Facilitación', 'Materiales', 'Cierre'],
+    terms: 'Tarifas netas por estudiante para la agencia. Transporte por separado. La agencia establece su precio de reventa sin descontar una comisión adicional. Capacidad, fechas, impuestos, vigencia, pagos y cancelaciones se confirman en la cotización definitiva.',
+  } },
+  'retreat-default': { label: 'Retiro · Estándar', defaultSections: [
+    { id: 'experiencia', type: 'text', title: 'Tu retiro en Pueblo Mágico' },
+    { id: 'espacios', type: 'gallery', title: 'Alojamiento y espacios' },
+    { id: 'actividades', type: 'list', title: 'Actividades y servicios' },
+  ] },
+  'retreat-premium': { label: 'Retiro · Premium', defaultSections: [
+    { id: 'experiencia', type: 'text', title: 'Una experiencia a medida' },
+    { id: 'programa', type: 'list', title: 'Diseño de la experiencia' },
+    { id: 'espacios', type: 'gallery', title: 'Espacios y alojamiento' },
+    { id: 'equipo', type: 'team', title: 'Equipo y acompañamiento' },
+  ] },
 } as const;
 
 export const PROPOSAL_SECTION_TYPES = ['text', 'list', 'gallery', 'faq', 'team'] as const;
 export const PROPOSAL_PRICE_MODES = ['group', 'per_person', 'pending'] as const;
+export const PROPOSAL_SERVICES_LAYOUTS = ['per_offer', 'below_offers'] as const;
 export type ProposalPreset = keyof typeof PROPOSAL_PRESETS;
-export type ProposalSection = Extract<EventSection, { type: typeof PROPOSAL_SECTION_TYPES[number] }>;
+export const PROPOSAL_PALETTES = ['forest', 'gold', 'earth'] as const;
+export const PROPOSAL_TEXT_ALIGNS = ['start', 'center'] as const;
+type ProposalTextSection = Extract<EventSection, { type: 'text' }> & { textAlign?: typeof PROPOSAL_TEXT_ALIGNS[number] };
+export type ProposalSection = ProposalTextSection | Extract<EventSection, { type: Exclude<typeof PROPOSAL_SECTION_TYPES[number], 'text'> }>;
 export type QuoteOption = {
   id: string; title: string; duration: string; description: string; recommended: boolean;
   pricing: { mode: typeof PROPOSAL_PRICE_MODES[number]; amountMinor: number | null; quantity: number | null; advanceMinor: number | null };
   scope: { included: string[]; excluded: string[]; optional: string[] };
-  itinerary: { title: string; text: string }[];
+  highlights?: string[];
+  itinerary: { title: string; text: string; purpose?: string }[];
 };
 export type ProposalComposer = {
   preset: ProposalPreset; status: 'preliminary' | 'firm'; linkExpiresOn: string;
+  heroTitle?: string; heroNote?: string; palette?: typeof PROPOSAL_PALETTES[number];
+  servicesLayout?: typeof PROPOSAL_SERVICES_LAYOUTS[number];
   options: QuoteOption[]; blocks: ProposalSection[]; contact: { label: string; href: string } | null;
 };
 
@@ -69,7 +106,7 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     }
   });
   const v = obj(input, 'composer');
-  const preset = choice(v.preset, 'composer.preset', ['retreat', 'corporate'] as const, 'retreat');
+  const preset = choice(v.preset, 'composer.preset', Object.keys(PROPOSAL_PRESETS) as ProposalPreset[], 'retreat');
   const status = choice(v.status, 'composer.status', ['preliminary', 'firm'] as const, 'preliminary');
   let expires = '';
   try { expires = dateField(v.linkExpiresOn, 'Vencimiento del enlace'); }
@@ -97,12 +134,16 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     if (advanceMinor !== null && totalMinor !== null && advanceMinor > totalMinor) error(prefix + '.advanceMinor', 'La seña no puede superar el total.');
     if (o.recommended != null && typeof o.recommended !== 'boolean') error(p + '.recommended', 'Elegí sí o no.');
     const s = o.scope == null ? {} : obj(o.scope, p + '.scope');
+    const highlights = list(o.highlights, p + '.highlights');
     return { id, title: text(o.title, p + '.title', 110, 'Nombrá esta opción.'), duration: text(o.duration, p + '.duration', 130),
       description: text(o.description, p + '.description', 1800), recommended: o.recommended === true, pricing,
+      ...(highlights.length ? { highlights } : {}),
       scope: { included: list(s.included, p + '.scope.included'), excluded: list(s.excluded, p + '.scope.excluded'), optional: list(s.optional, p + '.scope.optional') },
       itinerary: rows(o.itinerary, p + '.itinerary', 16, (day, path) => {
         const d = obj(day, path);
-        return { title: text(d.title, path + '.title', 110, 'Nombrá esta jornada.'), text: text(d.text, path + '.text', 1600, 'Describí esta jornada.') };
+        const purpose = text(d.purpose, path + '.purpose', 160);
+        return { title: text(d.title, path + '.title', 110, 'Nombrá esta jornada.'), text: text(d.text, path + '.text', 1600, 'Describí esta jornada.'),
+          ...(purpose ? { purpose } : {}) };
       }) };
   });
   if (publish && !options.length) error('composer.options', 'Agregá al menos una opción al presupuesto.');
@@ -114,12 +155,19 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     const photo = (image: { src: string } | null, path: string) => {
       if (image?.src && !image.src.startsWith('/uploads/')) error(path + '.src', 'Usá una imagen del sitio (/uploads/) en propuestas privadas.');
     };
-    if (parsed.type === 'text') photo(parsed.image, p + '.image');
+    if (parsed.type === 'text') {
+      photo(parsed.image, p + '.image');
+      const textAlign = choice(block.textAlign, p + '.textAlign', PROPOSAL_TEXT_ALIGNS, 'start');
+      return block.textAlign == null ? parsed : { ...parsed, textAlign };
+    }
     if (parsed.type === 'gallery') parsed.items.forEach((im, i) => photo(im, p + '.items.' + i));
     if (parsed.type === 'list' || parsed.type === 'team') parsed.items.forEach((item, i) => photo(item.image, p + '.items.' + i + '.image'));
     return parsed;
   });
-  distinct(blocks, 'composer.blocks', ['inversion', 'condiciones', 'contacto', 'cms-page']);
+  const reserved = ['inversion', 'condiciones', 'contacto', 'cms-page'];
+  if (preset.startsWith('aula-verde-')) reserved.push('inicio', 'programas', 'itinerario',
+    ...options.flatMap((_, i) => ['jornadas-' + (i + 1), 'elegir-jornadas-' + (i + 1)]));
+  distinct(blocks, 'composer.blocks', reserved);
   blocks.forEach((block, i) => { if (block.id.startsWith('opcion-')) error('composer.blocks.' + i + '.id', 'El prefijo opcion- está reservado.'); });
   let contact: ProposalComposer['contact'] = null;
   if (v.contact != null) {
@@ -134,5 +182,12 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     }
     if (label || raw) contact = { label, href };
   }
-  return { preset, status, linkExpiresOn: expires, options, blocks, contact };
+  const heroTitle = text(v.heroTitle, 'composer.heroTitle', 110);
+  const heroNote = text(v.heroNote, 'composer.heroNote', 300);
+  const palette = v.palette == null ? undefined : choice(v.palette, 'composer.palette', PROPOSAL_PALETTES, 'forest');
+  const servicesLayout = v.servicesLayout == null ? undefined
+    : choice(v.servicesLayout, 'composer.servicesLayout', PROPOSAL_SERVICES_LAYOUTS, 'per_offer');
+  return { preset, status, linkExpiresOn: expires, options, blocks, contact,
+    ...(heroTitle ? { heroTitle } : {}), ...(heroNote ? { heroNote } : {}), ...(palette ? { palette } : {}),
+    ...(servicesLayout ? { servicesLayout } : {}) };
 }

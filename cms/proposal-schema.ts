@@ -1,4 +1,4 @@
-import { PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES } from './proposal-layout.ts';
+import { PROPOSAL_PALETTES, PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES, PROPOSAL_SERVICES_LAYOUTS, PROPOSAL_TEXT_ALIGNS } from './proposal-layout.ts';
 import { ICON_NAMES, LIST_LAYOUTS } from './event-layout.ts';
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
@@ -14,7 +14,8 @@ const localImage = { ...text(500), pattern: '^(?:/uploads/.*)?$' };
 const photo = obj({ src: localImage, alt: text(180), caption: text(180) });
 const props = { id: id(64), title: text(110), subtitle: text(160), body: text(3600), navLabel: text(48), showInNav: boolean };
 const blockProps = {
-  text: { image: nullable(photo), imagePosition: enumOf(['left', 'right', 'stacked']) },
+  text: { image: nullable(photo), imagePosition: enumOf(['left', 'right', 'stacked']),
+    textAlign: { ...enumOf(PROPOSAL_TEXT_ALIGNS), description: 'Alineación del título, subtítulo y texto de este bloque. Usá center para centrar una sección de vigencia.' } },
   list: { layout: enumOf(LIST_LAYOUTS), items: list(obj({ title: text(120), text: text(800), icon: enumOf(['', ...ICON_NAMES]), image: nullable(photo) }), 20) },
   gallery: { layout: enumOf(['grid', 'rail']), items: list(photo, 16) },
   faq: { items: list(obj({ question: text(180), answer: text(2400) }), 18) },
@@ -26,11 +27,12 @@ const option = obj({
   id: id(40), title: text(110), duration: text(130), description: text(1800), recommended: boolean,
   pricing: obj({ mode: enumOf(PROPOSAL_PRICE_MODES), amountMinor: amount, quantity: nullable(integer(1, 10000)), advanceMinor: amount }),
   scope: obj({ included: list(text(280), 16), excluded: list(text(280), 16), optional: list(text(280), 16) }),
-  itinerary: list(obj({ title: text(110), text: text(1600) }), 16),
+  highlights: list(text(280), 16),
+  itinerary: list(obj({ title: text(110), text: text(1600), purpose: text(160) }), 16),
 });
 
 export const proposalContract = {
-  revision: 1,
+  revision: 4,
   presets: PROPOSAL_PRESETS,
   draftSchema: {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -42,6 +44,9 @@ export const proposalContract = {
       currency: enumOf(['ARS', 'USD']), terms: text(3200),
       composer: obj({
         preset: enumOf(Object.keys(PROPOSAL_PRESETS)), status: enumOf(['preliminary', 'firm']),
+        heroTitle: text(110), heroNote: text(300), palette: enumOf(PROPOSAL_PALETTES),
+        servicesLayout: { ...enumOf(PROPOSAL_SERVICES_LAYOUTS),
+          description: 'Dónde mostrar Incluye y No incluye. per_offer los muestra dentro de cada opción. below_offers agrupa ambos debajo de las tarjetas y distingue las diferencias por opción.' },
         linkExpiresOn: date, options: list(option, 6), blocks: list(block, 10),
         contact: nullable(obj({ label: text(70), href: text(500) })),
       }),

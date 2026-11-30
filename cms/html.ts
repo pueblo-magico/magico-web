@@ -10,7 +10,7 @@ const editorFrameAncestors = [
   'https://magico-staff-portal-dev.dev-pueblomagico.workers.dev',
   'https://admin.experienciamagico.com',
 ].join(' ');
-type Options = { script?: 'editor' | 'proposal' | 'draft-preview'; canonical?: string; description?: string; shareImage?: string };
+type Options = { script?: 'editor' | 'proposal' | 'draft-preview'; canonical?: string; description?: string; shareImage?: string; previewFrame?: boolean };
 export function html(title: string, markup: string, options: Options = {}, status = 200) {
   const { script, canonical, description, shareImage } = options;
   const nonce = script === 'draft-preview' ? crypto.randomUUID() : undefined;
@@ -36,9 +36,10 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css?v=5">' +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=9">' +
+    (script === 'proposal' || markup.includes('class="av360') ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '16' : script === 'draft-preview' ? '7' : '5') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '21' : script === 'draft-preview' ? '8' : '7') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -52,8 +53,8 @@ function section(s: Section) {
 }
 const shellTop = '<header class="brandbar"><a href="/">Pueblo Mágico</a><span>Los Gigantes · Córdoba</span></header>';
 const shellEnd = '<footer class="brandbar"><a href="/">Pueblo Mágico</a><span>Los Gigantes · Córdoba</span></footer>';
-function pageParts(data: Content) {
-  if (data.kind === 'proposal' && data.composer) return quoteBody(data, escape, dateLabel, cordobaDay());
+function pageParts(data: Content, previewFrame?: boolean) {
+  if (data.kind === 'proposal' && data.composer) return quoteBody(data, escape, dateLabel, cordobaDay(), previewFrame);
   const event = data.kind === 'event';
   const eyebrow = event ? 'Experiencias · Pueblo Mágico' : 'Propuesta personalizada · Pueblo Mágico';
   const title = escape(data.title || 'Vista previa sin título');
@@ -85,8 +86,8 @@ function pageParts(data: Content) {
   return content;
 }
 export function page(data: Content, options: Options = {}) {
-  const title = data.kind === 'proposal' ? 'Propuesta personalizada · Pueblo Mágico' : data.title + ' · Pueblo Mágico';
-  return html(title, shellTop + '<main id="cms-page">' + pageParts(data) + '</main>' + shellEnd, options);
+  const title = (data.title || (data.kind === 'proposal' ? 'Propuesta personalizada' : 'Evento')) + ' · Pueblo Mágico';
+  return html(title, shellTop + '<main id="cms-page">' + pageParts(data, options.previewFrame) + '</main>' + shellEnd, options);
 }
 export function proposalShell() {
   return html('Propuesta personalizada · Pueblo Mágico', shellTop +

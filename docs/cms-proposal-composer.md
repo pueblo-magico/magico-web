@@ -1,6 +1,6 @@
 # Presupuestos compuestos — API editorial v1
 
-Primer corte: **Retiro y estadía grupal** (`retreat`) y **Encuentro corporativo** (`corporate`). La plantilla ayuda a empezar; no restringe qué opciones puede cotizar el equipo. Los documentos existentes sin `composer` conservan sus ítems, vista y reglas de acceso. No se modifica Reservas ni se requiere una migración D1.
+Plantillas: **Retiro y estadía grupal** (`retreat`), **Encuentro corporativo** (`corporate`) y **Aula Verde** (`aula-verde`). Aula Verde muestra navegación, portada dividida, datos del viaje, itinerario visible y contacto con su presentación propia. El mismo contenido se usa en la vista privada y en la publicación. Los documentos existentes sin `composer` conservan sus ítems, vista y reglas de acceso.
 
 ## Contrato y flujo
 
@@ -44,4 +44,4 @@ Para el ejemplo: total `22500000`; saldo `18500000`. `group` usa el valor como t
 
 `validThrough` es la vigencia comercial y se exige al publicar propuestas firmes. `composer.linkExpiresOn` es la fecha inclusive de acceso al enlace y se exige para cualquier propuesta compuesta publicada. Ambas fechas usan el día de Córdoba. Pasada la vigencia comercial, un enlace aún activo muestra que la vigencia venció. El enlace se puede revocar o renovar como antes. No registrar ni compartir el fragmento del enlace salvo con el destinatario.
 
-Los bloques editoriales (`text`, `list`, `gallery`, `faq`, `team`) usan el mismo contrato base que los eventos; se pueden reordenar. Las imágenes son archivos existentes en `/uploads/`; requieren descripción al publicar. Los identificadores son únicos y no deben usar los anclajes del sistema (`inversion`, `condiciones`, `contacto`, `cms-page` y el prefijo `opcion-`). Los campos `lines`, `includes` y `sections` del formato clásico no se usan al componer; cada opción tiene su propio alcance e itinerario. No se incluyen Aula Verde, coproducción, subida de archivos ni checkout en esta entrega.
+Los bloques editoriales (`text`, `list`, `gallery`, `faq`, `team`) usan el mismo contrato base que los eventos; se pueden reordenar. Las imágenes son archivos existentes en `/uploads/`; requieren descripción al publicar. Los identificadores son únicos y no deben usar los anclajes del sistema (`inversion`, `condiciones`, `contacto`, `cms-page` y el prefijo `opcion-`). Aula Verde también reserva `inicio`, `programas` e `itinerario`. Los campos `lines`, `includes` y `sections` del formato clásico no se usan al componer; cada opción tiene su propio alcance e itinerario.
