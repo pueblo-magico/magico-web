@@ -235,7 +235,7 @@ export const Header: React.FC<HeaderProps> = ({ subNavigation }) => {
           }}>
             <img
               src="/uploads/pueblo_magico_logo_marron.svg"
-              alt="Pueblo M�gico"
+              alt="Pueblo Mágico"
               width="134"
               height="65"
               className={logoClasses}
@@ -404,4 +404,3 @@ export const Header: React.FC<HeaderProps> = ({ subNavigation }) => {
 
   );
 };
-

@@ -1058,7 +1058,7 @@ const Estadia: React.FC = () => {
           <Alojamientos />
           <section className="bg-bone px-6 pb-16">
             <div className="mx-auto max-w-4xl">
-              <BookingReassurance showCta={false} />
+              <BookingReassurance showCta={false} showRates={false} />
             </div>
           </section>
           <SectionRegeneracion />

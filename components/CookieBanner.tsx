@@ -10,7 +10,7 @@ export const CookieBanner: React.FC = () => {
 
   useEffect(() => {
     if (!localStorage.getItem(STORAGE_KEY)) {
-      // Pequeno delay para no distraer apenas carga la p�gina
+      // Pequeno delay para no distraer apenas carga la página
       const timer = setTimeout(() => setVisible(true), 1500);
       return () => clearTimeout(timer);
     }
@@ -28,7 +28,7 @@ export const CookieBanner: React.FC = () => {
     };
   }, [visible]);
 
-  // Avisa la decisi�n a Microsoft Clarity (Consent API v2). El stub se define en index.html.
+  // Avisa la decisión a Microsoft Clarity (Consent API v2). El stub se define en index.html.
   const sendClarityConsent = (analytics: 'granted' | 'denied') => {
     (window as any).clarity?.('consentv2', { ad_Storage: 'denied', analytics_Storage: analytics });
   };
@@ -70,7 +70,7 @@ export const CookieBanner: React.FC = () => {
 
         <div className="flex items-start gap-3 md:gap-4">
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-brand/5 text-lg md:h-10 md:w-10 md:text-xl">
-            ??
+            🍃
           </div>
           <div className="min-w-0 flex-1 pt-1">
             <h3 className="text-brand font-serif text-lg leading-none mb-2">
@@ -105,4 +105,3 @@ export const CookieBanner: React.FC = () => {
     </div>
   );
 };
-

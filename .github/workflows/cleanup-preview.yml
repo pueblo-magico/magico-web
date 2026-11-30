@@ -38,4 +38,3 @@ jobs:
           CLOUDFLARE_PROJECT_NAME: pueblo-magico-web
           CLOUDFLARE_PREVIEW_BRANCH: pr-${{ github.event.pull_request.number }}
         run: node scripts/cloudflare/cleanup-pages-preview.mjs
-
