@@ -739,7 +739,9 @@ test('proposal schema and composed quote work end-to-end through the service API
   const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
   assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
   const schema = await (await invoke('proposal-schema')).json();
-  assert.equal(schema.revision, 2);
+  assert.equal(schema.revision, 3);
+  const textBlock = schema.draftSchema.properties.composer.properties.blocks.items.oneOf.find(block => block.properties.type.const === 'text');
+  assert.deepEqual(textBlock.properties.textAlign.enum, ['start', 'center']);
   assert.deepEqual(Object.keys(schema.presets), ['retreat', 'corporate', 'aula-verde-school', 'aula-verde-empresa', 'retreat-default', 'retreat-premium']);
   assert.match(schema.draftSchema.$schema, /2020-12/);
   const body = { kind: 'proposal', slug: 'cotizacion-prueba', draft: composedQuote };
@@ -798,7 +800,8 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
     ...composedQuote, title: 'Aula Verde para British Aires', client: 'British Aires', image: '/uploads/domos_2.jpg',
     dates: 'Agosto de 2027 · fechas a confirmar', guests: '50 estudiantes y 15 adultos acompañantes',
     terms: 'Adultos acompañantes bonificados al 100%. Presupuesto válido por 15 días desde su fecha de emisión.',
-    composer: { ...composedQuote.composer, preset: 'aula-verde-empresa', status: 'preliminary', options: [{
+    composer: { ...composedQuote.composer, preset: 'aula-verde-empresa', status: 'preliminary',
+      blocks: [{ id: 'vigencia', type: 'text', title: 'Vigencia', body: 'Válido por 15 días.', textAlign: 'center' }], options: [{
       id: 'explorar-y-convivir', title: 'Explorar y convivir', duration: '4 días · 3 noches',
       pricing: { mode: 'per_person', amountMinor: 45_000_000, quantity: 50 },
       itinerary: ['Llegar', 'Trekking guiado en inglés', 'Aprender', 'Regresar'].map(title => ({ title, text: title })),
@@ -834,6 +837,7 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   const markup = await shared.text();
   assert.match(markup, /<title>Aula Verde para British Aires · Pueblo Mágico<\/title>/);
   assert.match(markup, /href="about:srcdoc#jornadas-2"/);
+  assert.match(markup, /id="vigencia"><div class="quote-text-centered"><h2>Vigencia<\/h2>/);
   assert.match(markup, /noindex,nofollow,noarchive,nosnippet/);
   const proposalRoute = (slug, token) => ({
     ...context(f.env, '/presupuestos/' + slug, { slug }, token === undefined ? {} : {

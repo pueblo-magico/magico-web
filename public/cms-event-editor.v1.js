@@ -203,6 +203,7 @@ export function createEventFields(data, ui, config = {}) {
     let nested;
     if (type === 'text') extras = fields([
       sel('imagePosition', 'Posición de la imagen', { left: 'Izquierda', right: 'Derecha', stacked: 'Debajo del texto' }, 'right'),
+      ...(config.proposalTextAlign ? [sel('textAlign', 'Alineación del texto', { start: 'Izquierda', center: 'Centrada' }, 'start')] : []),
       ['image', 'Imagen de la sección', 'photo'],
     ], enabled);
     if (type === 'list') extras = fields([sel('layout', 'Diseño de la lista', {

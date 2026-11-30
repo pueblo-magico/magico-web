@@ -72,6 +72,10 @@ iframe { width: 100%; min-height: 500px; border: 1px solid var(--line); border-r
 .quote-page figcaption { color: #506258; margin: .45rem 0; font-size: .95rem; }
 .quote-hero { background:#edf3ea; border-radius:1.2rem; padding:clamp(1.4rem,5vw,3rem); }
 .quote-validity { color:#315145; font-weight:650; }
+.quote-text-centered { text-align: center; }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.quote-page, .av360) { scroll-behavior: smooth; }
+}
 .quote-nav { display:flex; gap:.55rem 1rem; overflow-x:auto; padding:1rem .25rem; margin-block:.5rem; border-bottom:1px solid #d8e0d5; }
 .quote-nav a { flex:none; }
 .quote-page section, .quote-page article { scroll-margin:1rem; }
