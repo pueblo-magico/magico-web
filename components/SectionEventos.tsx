@@ -4,7 +4,7 @@ import { ArrowRight, CalendarDays } from 'lucide-react';
 import { HorizontalCardRail } from './HorizontalCardRail';
 import { formatCalendarEventDates, shouldShowMainCalendarEvent } from '../src/utils/eventCalendar';
 
-type CmsCard = { title: string; desc: string; image: string; imageAlt: string; date: string; btn: string; link: string; startDate: string; endDate: string };
+type CmsCard = { title: string; desc: string; image: string; imageAlt: string; date: string; btn: string; link: string; startDate: string; endDate: string; labels?: string[] };
 
 export const SectionEventos: React.FC = () => {
   const { t, language } = useLanguage();

@@ -8,6 +8,7 @@ const feedback = document.querySelector('#cms-feedback');
 const API = '/api/v1/cms/';
 const editorPath = '/admin/contenido';
 const newEntryFormats = new Map([
+  ['evento-agenda', 'event'],
   ['evento', 'event'],
   ['presupuesto', 'proposal'],
   ['presupuesto-compuesto', 'proposal'],
@@ -198,7 +199,7 @@ async function showList() {
   note();
   const list = el('ul', { className: 'entries' });
   for (const entry of entries) {
-    const label = entry.kind === 'event' ? 'Evento' : 'Presupuesto';
+    const label = entry.kind === 'event' ? (entry.calendarOnly ? 'Evento solo en agenda' : 'Evento') : 'Presupuesto';
     list.append(el('li', {},
       el('div', {}, el('strong', {}, entry.title || entry.slug),
         el('small', {}, label + ' · ' + (entry.isPublished ? 'Publicado' : 'Borrador'))),
@@ -209,6 +210,7 @@ async function showList() {
       button('Cerrar sesión', () => void work(async () => { await api('logout'); note(); showLogin(); }))),
     el('div', { className: 'toolbar' },
       routeLink('Nuevo evento', editorUrl({ nuevo: 'evento' }), 'primary'),
+      routeLink('Nuevo evento solo en agenda', editorUrl({ nuevo: 'evento-agenda' })),
       routeLink('Nuevo presupuesto', editorUrl({ nuevo: 'presupuesto' })),
       routeLink('Nuevo presupuesto compuesto', editorUrl({ nuevo: 'presupuesto-compuesto' }), 'primary')),
     entries.length ? list : el('p', {}, 'Todavía no hay páginas. Creá un evento o un presupuesto para empezar.'));
@@ -236,7 +238,7 @@ async function openForRoute(id) {
   }
 }
 async function renderEditor(entry) {
-  const contract = entry.kind === 'event' ? await getEventLayoutContract()
+  const contract = entry.kind === 'event' && !entry.draft.calendarOnly ? await getEventLayoutContract()
     : entry.draft.composer ? await getProposalContract() : null;
   activeEditor = showEditor(entry, contract);
 }
@@ -270,6 +272,7 @@ async function renderRoute() {
     }
     const entry = blank(newEntryFormats.get(format));
     if (format === 'presupuesto-compuesto') entry.draft.composer = {};
+    if (format === 'evento-agenda') entry.draft.calendarOnly = true;
     await renderEditor(entry);
     return;
   }
@@ -331,7 +334,8 @@ function showEditor(entry, contract = null) {
   note();
   const event = entry.kind === 'event';
   const data = entry.draft;
-  const eventFields = event ? createEventFields(data, { el, inputField, button, note }, {
+  const calendarOnly = event && data.calendarOnly === true;
+  const eventFields = event && !calendarOnly ? createEventFields(data, { el, inputField, button, note }, {
     layoutSchema: contract, checkReservas: bookingUrl => api('check-reservas-link', { bookingUrl }),
   }) : null;
   const quote = !event && data.composer ? createProposalFields(data.composer, contract, { el, inputField, button, note }) : null;
@@ -343,9 +347,10 @@ function showEditor(entry, contract = null) {
   } },
     el('fieldset', { className: 'panel' }, el('legend', {}, 'Contenido principal'),
       inputField('title', 'Título', data.title, { maxlength: '110' }),
-      inputField('slug', 'Identificador de la página', entry.slug, { maxlength: '64', readOnly: !!entry.slugLocked }),
-      el('p', { className: 'facts' }, event ? 'Podés cambiar la URL hasta la primera publicación.' : 'Podés cambiar el identificador hasta la primera publicación.'),
-      inputField('intro', event ? 'Introducción para la agenda' : 'Introducción', data.intro, { long: true, maxlength: '1800' }),
+      inputField('slug', calendarOnly ? 'Identificador del evento' : 'Identificador de la página', entry.slug, { maxlength: '64', readOnly: !!entry.slugLocked }),
+      el('p', { className: 'facts' }, calendarOnly ? 'Al publicar, el evento aparece solo en la agenda.' : event ? 'Podés cambiar la URL hasta la primera publicación.' : 'Podés cambiar el identificador hasta la primera publicación.'),
+      inputField('intro', calendarOnly ? 'Descripción breve' : event ? 'Introducción para la agenda' : 'Introducción', data.intro,
+        { long: true, maxlength: calendarOnly ? '360' : '1800' }),
       el('div', { className: 'grid' },
         inputField('image', 'Imagen de portada', data.image, { maxlength: '500', imagePicker: true }),
         inputField('alt', 'Descripción de portada', data.alt, { maxlength: '180' }))),
@@ -354,8 +359,12 @@ function showEditor(entry, contract = null) {
           el('div', { className: 'grid' },
             inputField('start', 'Fecha de inicio', data.start, { type: 'date' }),
             inputField('end', 'Fecha de fin (opcional)', data.end, { type: 'date' })),
-          inputField('location', 'Lugar', data.location, { maxlength: '220' }),
-          el('label', { className: 'check' }, el('input', { name: 'showInAgenda', type: 'checkbox', checked: data.showInAgenda !== false }), 'Mostrar en la agenda'))
+          inputField('labels', 'Etiquetas (separadas por comas)', (data.labels || []).join(', '), { maxlength: '250' }),
+          calendarOnly ? el('div', { className: 'grid' },
+            inputField('ctaLabel', 'Texto del botón', data.ctaLabel, { maxlength: '64' }),
+            inputField('ctaUrl', 'Enlace HTTPS del botón', data.ctaUrl, { type: 'url', maxlength: '500', placeholder: 'https://wa.me/…' }))
+            : inputField('location', 'Lugar', data.location, { maxlength: '220' }),
+          !calendarOnly && el('label', { className: 'check' }, el('input', { name: 'showInAgenda', type: 'checkbox', checked: data.showInAgenda !== false }), 'Mostrar en la agenda'))
       : el('fieldset', { className: 'panel' }, el('legend', {}, 'Presupuesto'),
           inputField('client', 'Cliente o grupo', data.client, { maxlength: '180' }),
           el('div', { className: 'grid' },
@@ -386,8 +395,12 @@ function showEditor(entry, contract = null) {
     const rows = (block, prefix) => [...block.querySelectorAll('.collection-row')].map(row => key =>
       row.querySelector('[name="' + prefix + key + '"]').value.trim());
     const base = { title: v('title'), intro: v('intro'), image: v('image'), alt: v('alt') };
-    if (event) return { ...base, start: v('start'), end: v('end'), location: v('location'),
-      ...eventFields.read(), showInAgenda: form.elements.namedItem('showInAgenda').checked };
+    if (event) {
+      const agenda = { ...base, start: v('start'), end: v('end'), labels: v('labels').split(',').map(label => label.trim()).filter(Boolean) };
+      if (calendarOnly) return { ...agenda, calendarOnly: true, ctaLabel: v('ctaLabel'), ctaUrl: v('ctaUrl') };
+      return { ...agenda, location: v('location'), ...eventFields.read(),
+        showInAgenda: form.elements.namedItem('showInAgenda').checked };
+    }
     if (quote) return { ...base, composer: quote.read(), client: v('client'), dates: v('dates'), guests: v('guests'),
       currency: v('currency'), validThrough: v('validThrough'), terms: v('terms') };
     const lines = rows(pricing, 'line').map(get => {
@@ -514,13 +527,17 @@ function showEditor(entry, contract = null) {
       el('button', { type: 'submit' }, 'Guardar acceso')));
     }
     if (!entry.isPublished) return;
-    const link = new URL(entry.link, location.origin).href;
-    links.append(el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Abrir enlace'));
-    links.append(button('Copiar enlace', () => void work(async () => {
-      if (await copyLink(link, links, 'Enlace para copiar')) note('Enlace copiado.');
-    })));
+    if (entry.link) {
+      const link = new URL(entry.link, location.origin).href;
+      links.append(el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Abrir enlace'));
+      links.append(button('Copiar enlace', () => void work(async () => {
+        if (await copyLink(link, links, 'Enlace para copiar')) note('Enlace copiado.');
+      })));
+    } else if (calendarOnly) {
+      links.append(el('a', { href: '/#eventos', target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Ver agenda'));
+    }
     links.append(button('Retirar publicación', () => void work(async () => {
-      if (!confirm('¿Querés retirar la página? Su enlace dejará de funcionar.')) return;
+      if (!confirm(calendarOnly ? '¿Querés retirar el evento de la agenda?' : '¿Querés retirar la página? Su enlace dejará de funcionar.')) return;
       entry = await api('unpublish', { id: entry.id, version: entry.version });
       refresh(); note('Publicación retirada.');
     })));
@@ -533,7 +550,7 @@ function showEditor(entry, contract = null) {
   root.replaceChildren(
     el('div', { className: 'toolbar' }, routeLink('Volver a la lista', editorPath, 'secondary',
       () => confirm('¿Volver a la lista? Los cambios no guardados se perderán.')), status),
-    el('h2', {}, event ? 'Evento' : 'Presupuesto'), form,
+    el('h2', {}, calendarOnly ? 'Evento solo en agenda' : event ? 'Evento' : 'Presupuesto'), form,
     el('div', { className: 'toolbar' },
       el('button', { type: 'submit', form: 'cms-content-form' }, 'Guardar borrador'),
       button('Vista previa', () => void work(async () => {
@@ -545,7 +562,7 @@ function showEditor(entry, contract = null) {
         const draft = values();
         await api('validate', { kind: entry.kind, slug: slug.value.trim(), draft });
         if (!confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
-        await save('Página publicada.', true, draft);
+        await save(calendarOnly ? 'Evento publicado en la agenda.' : 'Página publicada.', true, draft);
       }), 'primary')),
     links, accessPanel, previewBox, historyBox);
   refresh();

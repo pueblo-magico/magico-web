@@ -73,6 +73,45 @@ async function serve({ oidc = false } = {}) {
   };
 }
 
+test('a mobile editor can publish a calendar card with a direct external CTA', { timeout: 30_000 }, async t => {
+  const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
+    ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const editorContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await editorContext.route(origin + '/**', await serve());
+  const page = await editorContext.newPage();
+  page.setDefaultTimeout(6000);
+  page.on('dialog', dialog => void dialog.accept());
+  await page.goto(origin + '/admin/contenido');
+  await page.getByLabel('Tu clave personal').fill(key);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('link', { name: 'Nuevo evento solo en agenda', exact: true }).click();
+  assert.equal(new URL(page.url()).searchParams.get('nuevo'), 'evento-agenda');
+  await page.getByLabel('Título', { exact: true }).fill('Fogón abierto');
+  await page.getByLabel('Descripción breve').fill('Una tarde para cantar en comunidad.');
+  await page.getByLabel('Imagen de portada', { exact: true }).fill('/uploads/refu.webp');
+  await page.getByLabel('Descripción de portada').fill('El refugio');
+  await page.getByLabel('Fecha de inicio').fill('2099-02-04');
+  await page.getByLabel('Fecha de fin (opcional)').fill('2099-02-05');
+  await page.getByLabel('Etiquetas (separadas por comas)').fill('Música, Encuentro');
+  await page.getByLabel('Texto del botón').fill('Reservar por WhatsApp');
+  await page.getByLabel('Enlace HTTPS del botón').fill('https://wa.me/54912345');
+  assert.equal(await page.getByLabel('Lugar', { exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Vista previa', exact: true }).click();
+  const card = page.frameLocator('[title="Vista previa del borrador"]');
+  await card.getByRole('heading', { name: 'Fogón abierto' }).waitFor();
+  assert.equal(await card.getByText('Música', { exact: true }).count(), 1);
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await page.getByRole('link', { name: 'Ver agenda' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Abrir enlace' }).count(), 0);
+  const [published] = await page.evaluate(async () => (await (await fetch('/api/v1/cms/calendar', { method: 'POST' })).json()).cards);
+  assert.equal(published.link, 'https://wa.me/54912345');
+  assert.equal(published.btn, 'Reservar por WhatsApp');
+  assert.deepEqual(published.labels, ['Música', 'Encuentro']);
+  assert.equal((await page.goto(origin + '/eventos/fogon-abierto')).status(), 404);
+});
+
 test('CMS sign-in and account switch open a sized popup and refresh the editor in place', { timeout: 30_000 }, async t => {
   const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
     ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
@@ -151,7 +190,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.goto(origin + '/admin/contenido');
   await page.getByLabel('Tu clave personal').fill(key);
   await page.getByRole('button', { name: 'Ingresar' }).click();
-  await page.getByRole('link', { name: 'Nuevo evento' }).click();
+  await page.getByRole('link', { name: 'Nuevo evento', exact: true }).click();
   assert.equal(new URL(page.url()).searchParams.get('nuevo'), 'evento');
   await page.locator('[name="title"]').fill('Trekking ficticio');
   await page.getByLabel('Destino del botón').fill('http://example.test');

@@ -12,6 +12,11 @@ Para integraciones backend con claves propias, ver la [API editorial v1](cms-ser
   publicar en /eventos/<slug>. La agenda solo muestra eventos publicados, marcados
   para aparecer y vigentes en hora de Córdoba. Las páginas pasadas siguen
   accesibles si no se retiran, pero salen de la agenda.
+- **Evento solo en agenda:** elegí **Nuevo evento solo en agenda** y cargá el título,
+  fechas, foto y su descripción alternativa, texto breve, etiquetas y un botón con
+  enlace HTTPS, por ejemplo WhatsApp. Al publicar aparece una tarjeta en la agenda
+  con el enlace directo. La vista previa muestra la tarjeta. No se genera una página
+  en /eventos/<slug>.
 - **Presupuesto:** cliente/grupo, fechas, personas, vigencia, ARS o USD por
   propuesta, ítems y total, inclusiones, condiciones y secciones. Se comparte
   por enlace no listado, revocable y vigente hasta el final de la fecha indicada

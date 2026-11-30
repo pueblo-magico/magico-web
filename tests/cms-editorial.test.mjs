@@ -618,6 +618,60 @@ test('public events see published snapshots only; stale editor saves fail; publi
   assert.ok(trail.items.every(i => i.label === 'Editora de prueba'));
 });
 
+test('calendar-only events publish a direct link without creating a public landing page', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const send = (name, input) => serviceCall(f.env, name, input, { Authorization });
+  const list = async () => (await (await call(f.env, 'calendar')).json()).cards;
+  const slug = 'evento-agenda';
+  const landing = () => event.onRequestGet(context(f.env, '/eventos/' + slug, { slug }));
+  const draft = {
+    calendarOnly: true, title: 'Fogón en las sierras', intro: 'Una tarde de música.',
+    start: '2099-02-04', end: '2099-02-05', image: '/uploads/refu.webp', alt: 'Refugio',
+    labels: ['Música', ' Encuentro ', 'Música'], ctaLabel: 'Consultar por WhatsApp', ctaUrl: 'https://wa.me/54912345',
+  };
+  const invalid = await send('validate', { kind: 'event', slug, draft: { ...draft, ctaUrl: 'javascript:alert(1)', showInAgenda: false } });
+  assert.equal(invalid.status, 400);
+  const { fields } = await invalid.json();
+  assert.ok(fields.ctaUrl);
+  assert.ok(fields.showInAgenda);
+  assert.equal((await send('validate', { kind: 'event', slug, draft: { ...draft, sections: liveEvent.sections } })).status, 400);
+
+  const savedResponse = await send('create', { kind: 'event', slug, draft });
+  assert.equal(savedResponse.status, 201);
+  const saved = await savedResponse.json();
+  assert.deepEqual(await list(), []);
+  const preview = await (await send('preview', action(saved))).json();
+  assert.match(preview.markup, /cms-card-preview/);
+  assert.match(preview.markup, /Consultar por WhatsApp/);
+  assert.equal(preview.interactive, false);
+  const shared = await (await send('preview-link', { ...action(saved), ttlSeconds: 7200 })).json();
+  const token = shared.link.split('#')[1];
+  const sharedCard = await sharedPreview.onRequestPost(context(f.env, '/vista-previa', {}, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+  }));
+  assert.equal(sharedCard.status, 200);
+  assert.match(await sharedCard.text(), /Música/);
+
+  const publishedResponse = await send('publish', action(saved));
+  assert.equal(publishedResponse.status, 200);
+  const published = await publishedResponse.json();
+  assert.equal(published.link, '');
+  assert.equal(published.isPublished, true);
+  assert.equal((await landing()).status, 404);
+  const [card] = await list();
+  assert.deepEqual(card, {
+    title: draft.title, desc: draft.intro, image: draft.image, imageAlt: draft.alt,
+    date: '4–5 febrero 2099', btn: draft.ctaLabel, link: draft.ctaUrl,
+    startDate: draft.start, endDate: draft.end, labels: ['Música', 'Encuentro'],
+  });
+  const editedResponse = await send('save', { ...action(published), draft: { ...draft, ctaUrl: 'https://example.test/inscripcion' } });
+  assert.equal(editedResponse.status, 200);
+  assert.equal((await list())[0].link, draft.ctaUrl);
+  assert.equal((await send('unpublish', action(await editedResponse.json()))).status, 200);
+  assert.deepEqual(await list(), []);
+});
+
 test('proposal access is private, expires, and rejects replaced and withdrawn links', async () => {
   const f = fixture();
   const { Cookie } = await team(f);

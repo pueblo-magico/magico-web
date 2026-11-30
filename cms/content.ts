@@ -10,6 +10,7 @@ export type Line = { label: string; quantity: number; amountMinor: number };
 type Common = { title: string; intro: string; image: string; alt: string; sections: Section[] };
 export type EventContent = Omit<Common, 'sections'> & {
   kind: 'event'; start: string; end: string; location: string; showInAgenda: boolean;
+  calendarOnly?: true; labels?: string[];
   ctaLabel: string; ctaUrl: string;
   hero?: EventHero;
   sections: (Section | EventSection)[];
@@ -136,9 +137,10 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     check.take(path, '', () => url(value, label, kind === 'proposal' ? 'local' : 'image'));
   const date = (path: string, value: unknown, label: string) =>
     check.take(path, '', () => dateField(value, label));
+  const calendarOnly = kind === 'event' && v.calendarOnly === true;
   const base = {
     title: text('title', v.title, 110, 'Título'),
-    intro: text('intro', v.intro, 1800, 'Introducción'),
+    intro: text('intro', v.intro, calendarOnly ? 360 : 1800, calendarOnly ? 'Descripción breve' : 'Introducción'),
     image: image('image', v.image, 'Portada'),
     alt: text('alt', v.alt, 180, 'Descripción de portada'),
   };
@@ -158,7 +160,16 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     const end = date('end', v.end, 'Fin');
     if (start && end && end < start) check.fields.end = 'Elegí una fecha de fin igual o posterior al inicio.';
     if (v.showInAgenda != null && typeof v.showInAgenda !== 'boolean') check.fields.showInAgenda = 'Indicá si el evento debe aparecer en la agenda.';
-    const composed = sections.map((entry, index) =>
+    if (v.calendarOnly != null && typeof v.calendarOnly !== 'boolean') check.fields.calendarOnly = 'Elegí el formato del evento.';
+    const labels = check.take('labels', [], () => [...new Set(
+      readList(v.labels, 6, 'Etiquetas').map(value => field(value, 40, 'Etiqueta')).filter(Boolean),
+    )]);
+    if (calendarOnly) {
+      if (sections.length) check.fields.sections ??= 'Los eventos solo en agenda no tienen secciones.';
+      if (v.hero != null) check.fields.hero = 'Los eventos solo en agenda no tienen un encabezado de página.';
+      if (v.showInAgenda === false) check.fields.showInAgenda = 'Los eventos solo en agenda aparecen en la agenda al publicarse.';
+    }
+    const composed = (calendarOnly ? [] : sections).map((entry, index) =>
       entry && typeof entry === 'object' && !Array.isArray(entry) && 'type' in entry
         ? eventSection(entry, 'sections.' + index, check.fields, forPublish)
         : legacySection(entry, index));
@@ -166,11 +177,12 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     if (pricing.length > 1 && pricing.some(({ section }) => section.source === 'reservas')) {
       for (const { i } of pricing) check.fields['sections.' + i + '.source'] ??= 'El evento vinculado usa una sola sección de precios de Reservas.';
     }
-    const hero = v.hero == null ? undefined : eventHero(v.hero, check.fields, forPublish);
+    const hero = calendarOnly || v.hero == null ? undefined : eventHero(v.hero, check.fields, forPublish);
     if (forPublish) validateLayoutLinks(hero, composed.map(s => 'type' in s ? s : {}), check.fields);
     const result: EventContent = {
-      ...base, kind, start, end, location: text('location', v.location, 220, 'Lugar'),
-      showInAgenda: v.showInAgenda !== false, ctaLabel: text('ctaLabel', v.ctaLabel, 64, 'Texto del botón'),
+      ...base, kind, start, end, location: calendarOnly ? '' : text('location', v.location, 220, 'Lugar'),
+      showInAgenda: calendarOnly || v.showInAgenda !== false, ctaLabel: text('ctaLabel', v.ctaLabel, 64, 'Texto del botón'),
+      ...(calendarOnly ? { calendarOnly: true } : {}), ...(labels.length ? { labels } : {}),
       ctaUrl: check.take('ctaUrl', '', () => url(v.ctaUrl, 'Enlace de inscripción', 'https')),
       sections: composed, ...(hero ? { hero } : {}),
     };
@@ -236,7 +248,7 @@ function addPublishIssues(content: Content, fields: Record<string, string>, toda
   });
   if (content.kind === 'event') {
     if (!content.start) fields.start ??= 'Elegí la fecha de inicio del evento.';
-    if (!content.location) fields.location ??= 'Indicá dónde se realiza el evento.';
+    if (!content.calendarOnly && !content.location) fields.location ??= 'Indicá dónde se realiza el evento.';
     if (!content.hero) {
       if (!content.ctaLabel) fields.ctaLabel ??= 'Escribí el texto del botón (ej.: Inscribirme).';
       if (!content.ctaUrl) fields.ctaUrl ??= 'Agregá un enlace HTTPS de WhatsApp o inscripción.';

@@ -1,4 +1,4 @@
-import { escape, page } from './html.ts';
+import { calendarCardPreview, escape, page } from './html.ts';
 import type { EventContent } from './content.ts';
 import { eventPreviewMedia, mapEventImages } from './event-preview-media.ts';
 import { privateHeaders, type Env } from './store.ts';
@@ -20,6 +20,7 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
       return image.origin === url.origin ? source : copies?.get(image.href) ?? eventPreviewMedia.get(image.href) ?? '';
     } catch { return ''; }
   }) : content;
+  if (event.calendarOnly) return calendarCardPreview(event);
   const canonical = !preview && url.origin === env.CMS_PUBLIC_ORIGIN ? url.origin + url.pathname.replace(/\/$/, '') : undefined;
   const description = event.intro.slice(0, 155);
   // Tests without a Pages asset binding and pre-build fixtures can still exercise the route.
