@@ -28,6 +28,12 @@ Hay writers legacy en magico-web. Antes de apagar rutas o redirigir APIs: comple
 - La administración de formularios e interesados del sitio permanece en `/admin/sitio`; no expone las vistas legacy de Reservas.
 - Rollback técnico: revertir este release. Rehabilitar writers requiere antes detener el módulo standalone y reconciliar datos para no crear doble escritura.
 
+## Retiro del panel administrativo heredado
+
+La limpieza usa una rama de revisión separada. Web conserva el redirect de /admin/reservas hacia Reservas y el 410 reservas_cutover en las rutas de API retiradas. /admin/sitio usa su propio componente para mantener formularios, interesados, usuarios y actividad del sitio.
+
+La revisión previa a publicar debe confirmar [WRESERV-29](https://experienciamagico.atlassian.net/browse/WRESERV-29), la reconciliación de autoridad y el estado de los consumidores externos. La eliminación de código por sí sola deja pendientes la verificación de tráfico cero, la aceptación operativa y la aprobación para producción. Las rutas públicas heredadas y las migraciones de datos requieren su revisión propia.
+
 ## Precedencia/historia
 
 El Masterplan v1.1 aceptado el 27/10/2026 supersede OS Base obligatorio y tenancy compartida como requisito Reservas v0.1. Se conservan Jira/historia Git, las fuentes de verdad por dominio y las decisiones propias de cada repo. Esta ADR local no es una copia canónica de los cinco ADRs transversales y está en una PR docs draft (sin aprobación productiva implícita).

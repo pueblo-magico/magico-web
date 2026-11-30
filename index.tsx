@@ -50,7 +50,7 @@ const TerminosYCondiciones = lazy(() => import('./src/TerminosYCondiciones'));
 const PoliticaPrivacidad = lazy(() => import('./src/PoliticaPrivacidad'));
 const Cuenta = lazy(() => import('./src/Cuenta'));
 const NotFound = lazy(() => import('./src/NotFound'));
-const PanelSitio = lazy(() => import('./src/PanelReservas'));
+const PanelSitio = lazy(() => import('./src/PanelSitio'));
 
 const PRIVATE_PROPOSAL_PREFIXES = [
   '/presupuesto/',
@@ -180,7 +180,7 @@ root.render(
               <Route path="/politica-de-privacidad" element={<PoliticaPrivacidad />} />
               <Route path={ROUTES.ACCOUNT} element={<Cuenta />} />
               <Route path="/admin/reservas" element={<ExternalRedirect to={RESERVAS_ADMIN_URL} />} />
-              <Route path="/admin/sitio" element={<PanelSitio siteOnly />} />
+              <Route path="/admin/sitio" element={<PanelSitio />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
