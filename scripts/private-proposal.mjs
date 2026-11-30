@@ -1,5 +1,6 @@
 // Separate from public prerender routes: never add these proposals to discovery lists.
 export const PRIVATE_PROPOSALS = [
+  { path: '/presupuestos/british-aires', title: 'Aula Verde · Propuesta para British Aires' },
   { path: '/presupuestos/aulas-verdes-360-travel', title: 'Aula Verde · Propuesta para 360 Travel' },
   { path: '/presupuestos/aulas-verdes-729-salvador-mazza', title: 'Aula Verde · Escuela N.º 729 Dr. Salvador Mazza' },
   { path: '/presupuestos/calma-magico', title: 'Calma Mágica · Propuesta para Calma Yoga' },
