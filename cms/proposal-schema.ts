@@ -1,4 +1,4 @@
-import { PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES } from './proposal-layout.ts';
+import { PROPOSAL_PALETTES, PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES } from './proposal-layout.ts';
 import { ICON_NAMES, LIST_LAYOUTS } from './event-layout.ts';
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
@@ -26,11 +26,12 @@ const option = obj({
   id: id(40), title: text(110), duration: text(130), description: text(1800), recommended: boolean,
   pricing: obj({ mode: enumOf(PROPOSAL_PRICE_MODES), amountMinor: amount, quantity: nullable(integer(1, 10000)), advanceMinor: amount }),
   scope: obj({ included: list(text(280), 16), excluded: list(text(280), 16), optional: list(text(280), 16) }),
-  itinerary: list(obj({ title: text(110), text: text(1600) }), 16),
+  highlights: list(text(280), 16),
+  itinerary: list(obj({ title: text(110), text: text(1600), purpose: text(160) }), 16),
 });
 
 export const proposalContract = {
-  revision: 1,
+  revision: 2,
   presets: PROPOSAL_PRESETS,
   draftSchema: {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -42,6 +43,7 @@ export const proposalContract = {
       currency: enumOf(['ARS', 'USD']), terms: text(3200),
       composer: obj({
         preset: enumOf(Object.keys(PROPOSAL_PRESETS)), status: enumOf(['preliminary', 'firm']),
+        heroTitle: text(110), heroNote: text(300), palette: enumOf(PROPOSAL_PALETTES),
         linkExpiresOn: date, options: list(option, 6), blocks: list(block, 10),
         contact: nullable(obj({ label: text(70), href: text(500) })),
       }),

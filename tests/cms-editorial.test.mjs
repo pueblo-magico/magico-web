@@ -11,6 +11,7 @@ import * as api from '../functions/api/v1/cms/[action].ts';
 import * as service from '../functions/api/v1/cms/service/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
+import * as proposalBySlug from '../functions/presupuestos/[slug].ts';
 import * as editor from '../functions/admin/contenido.ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
 import * as previewImage from '../functions/vista-previa/media/[ticket].ts';
@@ -738,8 +739,8 @@ test('proposal schema and composed quote work end-to-end through the service API
   const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
   assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
   const schema = await (await invoke('proposal-schema')).json();
-  assert.equal(schema.revision, 1);
-  assert.deepEqual(Object.keys(schema.presets), ['retreat', 'corporate']);
+  assert.equal(schema.revision, 2);
+  assert.deepEqual(Object.keys(schema.presets), ['retreat', 'corporate', 'aula-verde-school', 'aula-verde-empresa', 'retreat-default', 'retreat-premium']);
   assert.match(schema.draftSchema.$schema, /2020-12/);
   const body = { kind: 'proposal', slug: 'cotizacion-prueba', draft: composedQuote };
   const totals = [
@@ -787,6 +788,65 @@ test('proposal schema and composed quote work end-to-end through the service API
   snapshot.composer.linkExpiresOn = '2000-01-01';
   f.sqlite.prepare('UPDATE cms_entries SET published=? WHERE id=?').run(JSON.stringify(snapshot), published.id);
   assert.equal((await open(token)).status, 404);
+});
+
+test('Aula Verde renders a branded private proposal with an open itinerary', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, body) => serviceCall(f.env, name, body, { Authorization });
+  const draft = await (await invoke('create', { kind: 'proposal', slug: 'british-aires', draft: {
+    ...composedQuote, title: 'Aula Verde para British Aires', client: 'British Aires', image: '/uploads/domos_2.jpg',
+    dates: 'Agosto de 2027 · fechas a confirmar', guests: '50 estudiantes y 15 adultos acompañantes',
+    terms: 'Adultos acompañantes bonificados al 100%. Presupuesto válido por 15 días desde su fecha de emisión.',
+    composer: { ...composedQuote.composer, preset: 'aula-verde-empresa', status: 'preliminary', options: [{
+      id: 'explorar-y-convivir', title: 'Explorar y convivir', duration: '4 días · 3 noches',
+      pricing: { mode: 'per_person', amountMinor: 45_000_000, quantity: 50 },
+      itinerary: ['Llegar', 'Trekking guiado en inglés', 'Aprender', 'Regresar'].map(title => ({ title, text: title })),
+    }, {
+      id: 'investigar-y-crear', title: 'Investigar y crear', duration: '5 días · 4 noches',
+      pricing: { mode: 'per_person', amountMinor: 54_000_000, quantity: 50 },
+      itinerary: ['Llegar', 'Trekking guiado en inglés', 'Investigar', 'Crear', 'Regresar'].map(title => ({ title, text: title })),
+    }] },
+  } })).json();
+  assert.equal(draft.isPublished, false);
+  assert.deepEqual(draft.quoteTotals.map(option => option.totalMinor), [2_250_000_000, 2_700_000_000]);
+  const preview = await (await invoke('preview', { id: draft.id })).json();
+  assert.match(preview.markup, /<header class="av-header">.*<nav aria-label="Secciones de la propuesta">/s);
+  assert.match(preview.markup, /<section id="inicio" class="av-hero">/);
+  assert.match(preview.markup, /<div class="av-facts".*4 días · 3 noches.*50 estudiantes/s);
+  assert.match(preview.markup, /<section id="itinerario".*id="jornadas-1".*Trekking guiado en inglés.*id="jornadas-2".*Trekking guiado en inglés/s);
+  assert.doesNotMatch(preview.markup, /<summary>Ver itinerario/);
+  assert.match(preview.markup, /450\.000/);
+  assert.match(preview.markup, /540\.000/);
+  assert.match(preview.markup, /Adultos acompañantes bonificados al 100%/);
+  assert.match(preview.markup, /15 días desde su fecha de emisión/);
+  assert.match(preview.markup, /<footer class="av-footer">.*Aula Verde × British Aires/s);
+  const previewLink = await (await invoke('preview-link', { id: draft.id, version: draft.version })).json();
+  const shared = await sharedPreview.onRequestPost(context(f.env, '/vista-previa', {}, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: new URL(previewLink.link, origin).hash.slice(1) }),
+  }));
+  assert.equal(shared.status, 200);
+  const markup = await shared.text();
+  assert.match(markup, /href="about:srcdoc#jornadas-2"/);
+  assert.match(markup, /noindex,nofollow,noarchive,nosnippet/);
+  const proposalRoute = (slug, token) => ({
+    ...context(f.env, '/presupuestos/' + slug, { slug }, token === undefined ? {} : {
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    }),
+    next: async () => new Response('static fallback'),
+  });
+  assert.equal(await (await proposalBySlug.onRequestGet(proposalRoute('british-aires'))).text(), 'static fallback');
+  assert.equal(await (await proposalBySlug.onRequestGet(proposalRoute('aulas-verdes-360-travel'))).text(), 'static fallback');
+  const released = await (await invoke('publish', action(draft))).json();
+  const sharedLink = new URL(released.link, origin);
+  assert.equal(sharedLink.pathname, '/presupuestos/british-aires');
+  const shell = await proposalBySlug.onRequestGet(proposalRoute('british-aires'));
+  assert.doesNotMatch(await shell.text(), /British Aires/);
+  assert.equal((await proposalBySlug.onRequestPost(proposalRoute('british-aires', 'invalid'))).status, 404);
+  const redeemed = await proposalBySlug.onRequestPost(proposalRoute('british-aires', sharedLink.hash.slice(1)));
+  assert.equal(redeemed.status, 200);
+  assert.match(await redeemed.text(), /Aula Verde × British Aires/);
 });
 
 test('proposal options reject invalid prices, duplicate anchors and remote private media; preliminary can leave price pending', async () => {

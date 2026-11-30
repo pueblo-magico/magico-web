@@ -50,7 +50,8 @@ export function createProposalFields(data, contract, ui) {
   const readGroup = (bits, path) => Object.fromEntries(Object.entries(bits).map(([key, x]) => [key, x.read(path + '.' + key)]));
   const grid = bits => el('div', { className: 'grid' }, ...Object.values(bits).map(x => x.node));
 
-  const presets = select('Plantilla de presupuesto', Object.fromEntries(Object.entries(contract.presets).map(([key, value]) => [key, value.label])), data.preset || 'retreat');
+  const presets = select('Plantilla de presupuesto', Object.fromEntries(Object.entries(contract.presets)
+    .filter(([key]) => key === data.preset || (key !== 'retreat' && key !== 'corporate')).map(([key, value]) => [key, value.label])), data.preset || 'retreat-default');
   const status = select('Estado comercial', { preliminary: 'Preliminar', firm: 'Firme' }, data.status || 'preliminary');
   const expiry = text('Vencimiento del enlace privado (inclusive)', data.linkExpiresOn, { type: 'date' });
   const blocks = createEventFields({ sections: data.blocks || [] }, ui, {
@@ -85,25 +86,36 @@ export function createProposalFields(data, contract, ui) {
     changeMode();
     const scope = Object.fromEntries([['included', 'Incluye'], ['excluded', 'No incluye'], ['optional', 'Opcionales']].map(([key, label]) =>
       [key, collection(label, 'Agregar detalle', option.scope?.[key], 16, value => text(label + ': detalle', value))]));
+    const highlights = collection('Actividades destacadas', 'Agregar actividad', option.highlights, 16, value => text('Actividad', value));
     const itinerary = collection('Itinerario de la opción', 'Agregar jornada', option.itinerary, 16, (day = {}) => {
-      const fields = { title: text('Nombre de la jornada', day.title), text: text('Descripción de la jornada', day.text, { long: true }) };
+      const fields = { title: text('Nombre de la jornada', day.title), text: text('Descripción de la jornada', day.text, { long: true }),
+        purpose: text('Objetivo de la jornada', day.purpose) };
       return { node: grid(fields), read: path => readGroup(fields, path) };
     });
-    return { node: el('div', {}, grid(copy), block('Precio de esta opción', grid(price)), ...Object.values(scope).map(x => x.node), itinerary.node),
+    return { node: el('div', {}, grid(copy), block('Precio de esta opción', grid(price)), ...Object.values(scope).map(x => x.node), highlights.node, itinerary.node),
       read(path) {
         const pricing = readGroup(price, path + '.pricing');
         if (pricing.mode !== 'per_person') pricing.quantity = null;
         if (pricing.mode === 'pending') pricing.amountMinor = pricing.advanceMinor = null;
-        return { ...readGroup(copy, path), pricing, scope: readGroup(scope, path + '.scope'), itinerary: itinerary.read(path + '.itinerary') };
+        return { ...readGroup(copy, path), pricing, scope: readGroup(scope, path + '.scope'), highlights: highlights.read(path + '.highlights'),
+          itinerary: itinerary.read(path + '.itinerary') };
       } };
   });
   const contact = { label: text('Texto del botón de contacto', data.contact?.label), href: text('Enlace de contacto HTTPS', data.contact?.href) };
+  const design = {
+    heroTitle: text('Título de portada', data.heroTitle),
+    heroNote: text('Texto de apoyo de la portada', data.heroNote),
+    palette: select('Paleta de marca', { '': 'Predeterminada', forest: 'Bosque', gold: 'Dorado', earth: 'Tierra' }, data.palette || ''),
+  };
   return { node: el('div', {},
     block('Plantilla y acceso', grid({ presets, status, expiry }), el('p', { className: 'facts' }, 'La vigencia comercial y el vencimiento del enlace son fechas independientes.'), addStarters),
+    block('Diseño', grid(design)),
     options.node, blocks.sections, block('Próximo paso (opcional)', grid(contact))),
   read() {
     const call = readGroup(contact, 'composer.contact');
+    const visual = readGroup(design, 'composer');
     return { preset: presets.read('composer.preset'), status: status.read('composer.status'), linkExpiresOn: expiry.read('composer.linkExpiresOn'),
+      ...Object.fromEntries(Object.entries(visual).filter(([, value]) => value)),
       options: options.read('composer.options'), blocks: blocks.readSections('composer.blocks'), contact: Object.values(call).some(Boolean) ? call : null };
   } };
 }
