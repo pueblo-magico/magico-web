@@ -190,7 +190,7 @@ function showLogin(accessDenied = false) {
   input.focus();
 }
 const actionLabels = { create: 'Creó el borrador', save: 'Guardó el borrador', publish: 'Publicó',
-  unpublish: 'Retiró la publicación', 'rotate-link': 'Renovó el enlace' };
+  unpublish: 'Retiró la publicación', 'rotate-link': 'Renovó el enlace', 'set-proposal-access': 'Cambió el acceso al presupuesto' };
 
 async function showList() {
   const { entries, actor } = await api('list');
@@ -370,6 +370,7 @@ function showEditor(entry, contract = null) {
     pricing, sectionFields, eventFields?.hero, eventFields?.sections, quote?.node);
   const status = el('p', { className: 'eyebrow' });
   const links = el('div', { className: 'toolbar' });
+  const accessPanel = el('div');
   const previewBox = el('div');
   const historyBox = el('div');
   const slug = form.elements.namedItem('slug');
@@ -477,6 +478,7 @@ function showEditor(entry, contract = null) {
     slug.readOnly = !!entry.slugLocked;
     status.textContent = !entry.isPublished ? 'Borrador' : entry.hasUnpublishedChanges ? 'Publicado · cambios en borrador' : 'Publicado';
     links.replaceChildren();
+    accessPanel.replaceChildren();
     if (!entry.id) return;
     links.append(
       routeLink('Duplicar como borrador', editorUrl({ duplicar: entry.id }), 'secondary', () => {
@@ -484,6 +486,33 @@ function showEditor(entry, contract = null) {
       }),
       routeLink('Ver historial', editUrl(entry.id, 'historial')),
     );
+    if (!event && entry.proposalAccess) {
+      const modes = { token: 'Enlace privado', public: 'Público con la URL', password: 'Usuario y contraseña' };
+      const mode = el('select', {}, ...Object.entries(modes).map(([value, label]) =>
+        el('option', { value, selected: entry.proposalAccess.mode === value }, label)));
+      const username = el('input', { value: entry.proposalAccess.username || '', maxlength: 100, autocomplete: 'off' });
+      const password = el('input', { type: 'password', minlength: 12, maxlength: 128, autocomplete: 'new-password' });
+      const credentials = el('div', { className: 'grid cms-proposal-credentials' }, el('label', {}, 'Usuario', username),
+        el('label', {}, 'Contraseña nueva', password));
+      const update = () => {
+        credentials.hidden = mode.value !== 'password';
+        username.required = password.required = mode.value === 'password';
+      };
+      mode.addEventListener('change', update);
+      update();
+      accessPanel.append(el('form', { className: 'panel', onsubmit: event => {
+        event.preventDefault();
+        void work(async () => {
+          if (mode.value === 'public' && !confirm('¿Permitir que cualquiera con la URL abra el presupuesto?')) return;
+          const auth = mode.value === 'password' ? { username: username.value.trim(), password: password.value } : {};
+          entry = await api('set-proposal-access', { id: entry.id, version: entry.version, mode: mode.value, ...auth });
+          refresh();
+          note('Acceso actualizado.');
+        });
+      } }, el('h3', {}, 'Acceso al presupuesto'), el('label', {}, 'Quién puede abrirlo', mode), credentials,
+      el('p', { className: 'facts' }, 'Guardar el acceso no publica el borrador. Si el presupuesto ya está publicado, el cambio se aplica de inmediato.'),
+      el('button', { type: 'submit' }, 'Guardar acceso')));
+    }
     if (!entry.isPublished) return;
     const link = new URL(entry.link, location.origin).href;
     links.append(el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', className: 'button secondary' }, 'Abrir enlace'));
@@ -495,7 +524,7 @@ function showEditor(entry, contract = null) {
       entry = await api('unpublish', { id: entry.id, version: entry.version });
       refresh(); note('Publicación retirada.');
     })));
-    if (!event) links.append(button('Renovar enlace', () => void work(async () => {
+    if (!event && entry.proposalAccess?.mode === 'token') links.append(button('Renovar enlace', () => void work(async () => {
       if (!confirm('¿Querés invalidar el enlace anterior y generar uno nuevo?')) return;
       entry = await api('rotate-link', { id: entry.id, version: entry.version });
       refresh(); note('Enlace renovado. El anterior ya no funciona.');
@@ -518,7 +547,7 @@ function showEditor(entry, contract = null) {
         if (!confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;
         await save('Página publicada.', true, draft);
       }), 'primary')),
-    links, previewBox, historyBox);
+    links, accessPanel, previewBox, historyBox);
   refresh();
   return { id: () => entry.id, showPanel };
 }

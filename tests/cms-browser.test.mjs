@@ -7,6 +7,7 @@ import * as editor from '../functions/admin/contenido.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
+import * as proposalBySlug from '../functions/presupuestos/[slug].ts';
 import * as sharedPreview from '../functions/vista-previa.ts';
 import { hash } from '../cms/store.ts';
 import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
@@ -20,6 +21,7 @@ const websiteIssuer = 'https://auth.example.com';
 async function serve({ oidc = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(readFileSync(new URL('../cms/migrations/0001_editorial.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../cms/migrations/0002_proposal_access.sql', import.meta.url), 'utf8'));
   sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(await hash(key), 'Equipo de prueba');
   const env = { CMS_LINK_SECRET: 'cc'.repeat(32), RESERVAS_PUBLIC_ORIGIN: reservasTestOrigin, CMS_DB: { prepare(sql) {
     const statement = sqlite.prepare(sql);
@@ -50,8 +52,13 @@ async function serve({ oidc = false } = {}) {
       if (url.pathname === '/vista-previa') response = get ? sharedPreview.onRequestGet() : await sharedPreview.onRequestPost({ request, env, params: {} });
       if (url.pathname.startsWith('/eventos/')) response = await event.onRequestGet({ request, env, params: { slug: parts[2] } });
       if (url.pathname.startsWith('/presupuestos/cms/')) response = await (get ? proposal.onRequestGet : proposal.onRequestPost)({ request, env, params: { id: parts[3] } });
-      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview)\.v1\.(?:css|js)$/.test(url.pathname)
-        || url.pathname === '/website-auth-popup.v1.js') {
+      else if (parts.length === 3 && parts[1] === 'presupuestos') {
+        response = await (get ? proposalBySlug.onRequestGet : proposalBySlug.onRequestPost)({
+          request, env, params: { slug: parts[2] }, next: () => new Response(null, { status: 404 }),
+        });
+      }
+      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview|media-picker)\.v1\.(?:css|js)$/.test(url.pathname)
+        || url.pathname === '/website-auth-popup.v1.js' || url.pathname === '/aula-verde.v1.css') {
         const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
         response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
       }
@@ -165,7 +172,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
     return (await result.json()).entries.length;
   }), 0);
   await page.getByLabel('Introducción').fill('Una jornada en la sierra.');
-  await page.getByLabel('Portada (URL').fill('/uploads/refu.webp');
+  await page.getByLabel('Imagen de portada', { exact: true }).fill('/uploads/refu.webp');
   await page.getByLabel('Descripción de portada').fill('El refugio');
   await page.getByLabel('Fecha de inicio').fill('2099-03-01');
   await page.getByLabel('Lugar').fill('Los Gigantes');
@@ -306,7 +313,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   });
   await recipientContext.route('https://outside.test/**', route => route.abort());
   const externalCover = 'https://outside.test/cover.webp';
-  await page.getByLabel('Portada (URL').fill(externalCover);
+  await page.getByLabel('Imagen de portada', { exact: true }).fill(externalCover);
   await page.getByRole('button', { name: 'Vista previa' }).click();
   await page.frameLocator('iframe').locator('img[src="' + externalCover + '"]').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Copiar enlace temporal' }).click();
@@ -329,7 +336,7 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await page.getByRole('link', { name: 'Cerrar historial' }).click();
   assert.equal(new URL(page.url()).searchParams.get('vista'), null);
   await page.getByLabel('Lugar', { exact: true }).fill('Los Gigantes');
-  await page.getByLabel('Portada (URL').fill('/uploads/refu.webp');
+  await page.getByLabel('Imagen de portada', { exact: true }).fill('/uploads/refu.webp');
   assert.equal(await page.evaluate(async () => (await fetch('/eventos/trekking-ficticio')).status), 404);
   await page.getByLabel('Identificador de la página').fill('trekking-ficticio-renombrado');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
@@ -409,6 +416,59 @@ test('mobile editor: create, preview, publish, and revoke a client link', { time
   await client.reload();
   await client.getByText('La propuesta no está disponible', { exact: false }).waitFor();
   await client.goto(current);
+  await client.getByRole('heading', { name: 'Retiro de prueba' }).waitFor();
+});
+
+test('proposal access controls switch a published clean link between password and public', { timeout: 20_000 }, async t => {
+  const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
+    ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const handler = await serve();
+  const editorContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await editorContext.route(origin + '/**', handler);
+  const page = await editorContext.newPage();
+  page.on('dialog', d => void d.accept());
+  await page.goto(origin + '/admin/contenido');
+  await page.getByLabel('Tu clave personal').fill(key);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('link', { name: 'Nuevo presupuesto', exact: true }).waitFor();
+  const id = await page.evaluate(async () => {
+    const res = await fetch('/api/v1/cms/create', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'proposal', slug: 'retiro-de-prueba', publish: true, draft: {
+        title: 'Retiro de prueba', intro: 'Un retiro en la sierra.', client: 'Cliente de prueba',
+        validThrough: '2099-03-01', currency: 'ARS', lines: [{ label: 'Estadía', quantity: 1, amountMinor: 100000 }],
+      } }),
+    });
+    return (await res.json()).id;
+  });
+  assert.ok(id);
+  await page.goto(origin + '/admin/contenido?editar=' + id);
+  const link = page.getByRole('link', { name: 'Abrir enlace' });
+  const clientContext = await browser.newContext();
+  await clientContext.route(origin + '/**', handler);
+  const client = await clientContext.newPage();
+  const access = page.getByLabel('Quién puede abrirlo');
+  await access.selectOption('password');
+  await page.getByLabel('Usuario', { exact: true }).fill('colegio');
+  await page.getByLabel('Contraseña nueva').fill('fixture-long-password');
+  await page.getByRole('button', { name: 'Guardar acceso' }).click();
+  await page.getByText('Acceso actualizado.').waitFor();
+  assert.equal(await link.getAttribute('href'), origin + '/presupuestos/retiro-de-prueba');
+  await client.goto(origin + '/presupuestos/retiro-de-prueba');
+  assert.equal(await client.getByRole('heading', { name: 'Retiro de prueba' }).count(), 0);
+  await client.getByLabel('Usuario', { exact: true }).fill('colegio');
+  await client.getByLabel('Contraseña', { exact: true }).fill('incorrecta');
+  await client.getByRole('button', { name: 'Abrir presupuesto' }).click();
+  await client.getByText('El usuario o la contraseña no son válidos', { exact: false }).waitFor();
+  await client.getByLabel('Contraseña', { exact: true }).fill('fixture-long-password');
+  await client.getByRole('button', { name: 'Abrir presupuesto' }).click();
+  await client.getByRole('heading', { name: 'Retiro de prueba' }).waitFor();
+  await access.selectOption('public');
+  await page.getByRole('button', { name: 'Guardar acceso' }).click();
+  await page.getByText('Acceso actualizado.').waitFor();
+  await client.reload();
   await client.getByRole('heading', { name: 'Retiro de prueba' }).waitFor();
 });
 
