@@ -1,4 +1,4 @@
-import { PROPOSAL_PALETTES, PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES } from './proposal-layout.ts';
+import { PROPOSAL_PALETTES, PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES, PROPOSAL_TEXT_ALIGNS } from './proposal-layout.ts';
 import { ICON_NAMES, LIST_LAYOUTS } from './event-layout.ts';
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
@@ -14,7 +14,8 @@ const localImage = { ...text(500), pattern: '^(?:/uploads/.*)?$' };
 const photo = obj({ src: localImage, alt: text(180), caption: text(180) });
 const props = { id: id(64), title: text(110), subtitle: text(160), body: text(3600), navLabel: text(48), showInNav: boolean };
 const blockProps = {
-  text: { image: nullable(photo), imagePosition: enumOf(['left', 'right', 'stacked']) },
+  text: { image: nullable(photo), imagePosition: enumOf(['left', 'right', 'stacked']),
+    textAlign: { ...enumOf(PROPOSAL_TEXT_ALIGNS), description: 'Alineación del título, subtítulo y texto de este bloque. Usá center para centrar una sección de vigencia.' } },
   list: { layout: enumOf(LIST_LAYOUTS), items: list(obj({ title: text(120), text: text(800), icon: enumOf(['', ...ICON_NAMES]), image: nullable(photo) }), 20) },
   gallery: { layout: enumOf(['grid', 'rail']), items: list(photo, 16) },
   faq: { items: list(obj({ question: text(180), answer: text(2400) }), 18) },
@@ -31,7 +32,7 @@ const option = obj({
 });
 
 export const proposalContract = {
-  revision: 2,
+  revision: 3,
   presets: PROPOSAL_PRESETS,
   draftSchema: {
     $schema: 'https://json-schema.org/draft/2020-12/schema',

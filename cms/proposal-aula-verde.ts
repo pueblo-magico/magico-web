@@ -104,7 +104,8 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
         paragraph(day.text) + (day.purpose ? '<span class="av-purpose">' + esc(day.purpose) + '</span>' : '') +
         '</article>').join('') + '</div>').join('') + '</div></section>' : '') +
     (place?.type === 'text' ? '<section class="av-place" id="lugar">' + (place.image ? image(place.image.src, place.image.alt) : '') +
-      '<div><p class="av-eyebrow">Pueblo Mágico · Los Gigantes</p><h2>' + esc(place.title) + '</h2>' + paragraph(place.body) +
+      '<div>' + (place.textAlign === 'center' ? '<div class="quote-text-centered">' : '<div>') +
+      '<p class="av-eyebrow">Pueblo Mágico · Los Gigantes</p><h2>' + esc(place.title) + '</h2>' + paragraph(place.body) + '</div>' +
       '<ul><li>' + icon(Home) + 'Alojamiento grupal</li><li>' + icon(Utensils) + 'Comidas compartidas</li><li>' +
       icon(Mountain) + 'Espacios para aprender y encontrarse</li></ul></div></section>' : '') +
     (organization?.type === 'list' ? '<section id="organizacion" class="av-section"><p class="av-eyebrow">Una experiencia preparada en conjunto</p><h2>' +

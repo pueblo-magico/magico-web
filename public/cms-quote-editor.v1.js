@@ -1,9 +1,10 @@
-import { createEventFields } from './cms-event-editor.v1.js?v=5';
+import { createEventFields } from './cms-event-editor.v1.js?v=10';
 
 export function createProposalFields(data, contract, ui) {
   const { el, inputField, button, note } = ui;
   const composerProps = contract.draftSchema.properties.composer.properties;
   const sectionTypes = composerProps.blocks.items.oneOf.map(x => x.properties.type.const);
+  const textBlock = composerProps.blocks.items.oneOf.find(x => x.properties.type.const === 'text');
   const block = (label, ...children) => el('fieldset', { className: 'panel' }, el('legend', {}, label), ...children);
   const text = (label, initial, options = {}) => {
     const { parse, ...attrs } = options;
@@ -56,6 +57,7 @@ export function createProposalFields(data, contract, ui) {
   const expiry = text('Vencimiento del enlace privado (inclusive)', data.linkExpiresOn, { type: 'date' });
   const blocks = createEventFields({ sections: data.blocks || [] }, ui, {
     label: 'Bloques editoriales del presupuesto', sectionTypes, localImages: true, max: composerProps.blocks.maxItems,
+    proposalTextAlign: Boolean(textBlock?.properties.textAlign),
   });
   const addStarters = button('Agregar secciones de la plantilla', () => {
     const preset = contract.presets[presets.field.value];
