@@ -912,6 +912,12 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   const shell = await proposalBySlug.onRequestGet(proposalRoute('british-aires'));
   assert.match(shell.headers.get('Content-Security-Policy'), /; font-src 'self';/);
   assert.doesNotMatch(await shell.text(), /British Aires/);
+  const productionRoute = { ...proposalRoute('british-aires'),
+    request: new Request('https://experienciamagico.com/presupuestos/british-aires') };
+  const publicBritishAires = await proposalBySlug.onRequestGet(productionRoute);
+  assert.match(await publicBritishAires.text(), /Aula Verde × British Aires/);
+  assert.match(publicBritishAires.headers.get('X-Robots-Tag'), /noindex/);
+  assert.match(publicBritishAires.headers.get('Cache-Control'), /no-store/);
   assert.equal((await proposalBySlug.onRequestPost(proposalRoute('british-aires', 'invalid'))).status, 404);
   const redeemed = await proposalBySlug.onRequestPost(proposalRoute('british-aires', sharedLink.hash.slice(1)));
   assert.equal(redeemed.status, 200);
