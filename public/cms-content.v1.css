@@ -1,6 +1,20 @@
 :root { color-scheme: light; --cream: #fdfbf7; --paper: #f3eee5; --ink: #2a1708; --muted: #624f41; --forest: #005333; --line: #d7ccbe; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--cream); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+
+body:has(#cms-page > .av360) > .brandbar { display: none; }
+#cms-page:has(> .av360) { width: 100%; }
+.quote-hero-with-photo { position: relative; display: grid; align-items: end; min-height: 65svh; padding: 4rem max(5vw, 2rem); isolation: isolate; }
+.quote-hero-with-photo > figure, .quote-hero-with-photo > figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 0; z-index: -2; }
+.quote-hero-with-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg,#12251cf5,#12251c26); }
+.quote-hero-with-photo :is(h1,p,.facts,.eyebrow,.quote-validity) { color: white; }
+.quote-retreat-premium #inversion { padding: 2rem; background: #164936; color: #f8f5ec; }
+.quote-retreat-premium #inversion > h2 { color: #f8f5ec; }
+.quote-retreat-premium #inversion .quote-card { color: var(--ink); }
+.quote-palette-forest { --forest:#164936; }
+.quote-palette-gold { --forest:#695124; }
+.quote-palette-earth { --forest:#654735; }
+
 a { color: var(--forest); }
 .brandbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem max(5vw,calc((100vw - 1040px)/2)); border-bottom: 1px solid var(--line); }
 .brandbar a { font: 700 1.2rem Georgia, serif; text-decoration: none; }
