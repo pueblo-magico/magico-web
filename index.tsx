@@ -22,6 +22,7 @@ import { RESERVAS_ADMIN_URL, RESERVAS_PUBLIC_URL } from './src/data/config';
 
 const PropuestaCalmaYoga = lazy(() => import('./src/PropuestaCalmaYoga'));
 const PropuestaJesusCordoba = lazy(() => import('./src/PropuestaJesusCordoba'));
+const AulaVerdeBritishAires = lazy(() => import('./src/AulaVerdeBritishAires'));
 const AulaVerdeTravel360 = lazy(() => import('./src/AulaVerdeTravel360'));
 const AulaVerdeSalvadorMazza = lazy(() => import('./src/AulaVerdeSalvadorMazza'));
 const OrganizamosTuExperiencia = lazy(() => import('./src/OrganizamosTuExperiencia'));
@@ -131,6 +132,7 @@ root.render(
               <Route path="/familion" element={<Familion />} />
               <Route path="/gondorbows" element={<Gondorbows />} />
               <Route path="/escuelas" element={<AulaVerde />} />
+              <Route path="/presupuestos/british-aires" element={<AulaVerdeBritishAires />} />
               <Route path={ROUTES.PRESUPUESTO_360_TRAVEL} element={<AulaVerdeTravel360 />} />
               <Route path={ROUTES.PRESUPUESTO_SALVADOR_MAZZA} element={<AulaVerdeSalvadorMazza />} />
               <Route path="/presupuesto/aulas-verdes-360-travel" element={<Navigate to={ROUTES.PRESUPUESTO_360_TRAVEL} replace />} />
