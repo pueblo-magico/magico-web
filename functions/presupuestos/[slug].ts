@@ -12,6 +12,9 @@ async function load({ env, params }: Context) {
 
 export async function onRequestGet(context: Context) {
   const entry = await load(context);
+  if (entry?.published && entry.slug === 'british-aires' && new URL(context.request.url).origin === 'https://experienciamagico.com') {
+    return page(JSON.parse(entry.published));
+  }
   return entry?.published ? proposalShell() : context.next();
 }
 
