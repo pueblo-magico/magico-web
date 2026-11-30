@@ -79,6 +79,24 @@ async function serviceKey(f) {
   return { key, digest, Authorization: 'Bearer ' + key };
 }
 
+test('CMS image search is authenticated, accent-insensitive and paginated in both APIs', async () => {
+  const f = fixture();
+  const { Cookie } = await team(f);
+  const { Authorization } = await serviceKey(f);
+  const paths = ['/uploads/Aula%20Verde/Dom%C3%B3s.webp', '/uploads/Aula%20Verde/Domos%202.jpg', '/uploads/salon.webp'];
+  f.env.ASSETS = { async fetch(url) {
+    assert.equal(url.href, origin + '/cms-media-index.json');
+    return Response.json(paths);
+  } };
+  assert.equal((await call(f.env, 'list-media')).status, 401);
+  assert.equal((await serviceCall(f.env, 'list-media')).status, 401);
+  const first = await call(f.env, 'list-media', { query: 'AULA domos', limit: 1 }, { Cookie });
+  assert.deepEqual(await first.json(), { images: [{ src: paths[0], name: 'Domós.webp', folder: 'Aula Verde' }], total: 2, nextOffset: 1 });
+  const second = await serviceCall(f.env, 'list-media', { query: 'aula domos', offset: 1, limit: 1 }, { Authorization });
+  assert.deepEqual(await second.json(), { images: [{ src: paths[1], name: 'Domos 2.jpg', folder: 'Aula Verde' }], total: 2, nextOffset: null });
+  assert.equal((await serviceCall(f.env, 'list-media', { limit: 500 }, { Authorization })).status, 400);
+});
+
 test('Reservas links are environment-scoped and only new links need a successful publication check', async t => {
   const f = fixture();
   f.env.RESERVAS_PUBLIC_ORIGIN = reservasTestOrigin;

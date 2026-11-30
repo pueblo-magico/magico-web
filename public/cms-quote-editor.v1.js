@@ -1,4 +1,4 @@
-import { createEventFields } from './cms-event-editor.v1.js?v=10';
+import { createEventFields } from './cms-event-editor.v1.js?v=11';
 
 export function createProposalFields(data, contract, ui) {
   const { el, inputField, button, note } = ui;

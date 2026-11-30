@@ -2,6 +2,18 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'url'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+function mediaPaths(directory: string, parents: string[] = []): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const parts = [...parents, entry.name]
+    if (entry.isDirectory()) return mediaPaths(join(directory, entry.name), parts)
+    return entry.isFile() && /\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(entry.name)
+      ? ['/uploads/' + parts.map(part => encodeURIComponent(part).replace(/[()]/g, mark => mark === '(' ? '%28' : '%29')).join('/')]
+      : []
+  })
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -13,6 +25,13 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    {
+      name: 'cms-media-index',
+      generateBundle() {
+        const paths = mediaPaths(fileURLToPath(new URL('./public/uploads', import.meta.url))).sort()
+        this.emitFile({ type: 'asset', fileName: 'cms-media-index.json', source: JSON.stringify(paths) })
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: null,
