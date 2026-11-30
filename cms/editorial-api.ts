@@ -3,6 +3,7 @@ import { CmsError } from './content.ts';
 import { eventLayoutContract } from './event-layout-schema.ts';
 import { eventDocument } from './event-document.ts';
 import { page } from './html.ts';
+import { listMedia } from './media-library.ts';
 import { preparePreviewMedia } from './preview-media.ts';
 import { fetchReservasEventOffer, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
 import { adminAction, draftPreviewDuration, draftPreviewLink, json, loadEntry, type Actor, type Db, type Env } from './store.ts';
@@ -12,6 +13,7 @@ export async function editorialAction(
 ): Promise<Response> {
   if (action === 'proposal-schema') return json(proposalContract);
   if (action === 'event-layout-schema') return json(eventLayoutContract);
+  if (action === 'list-media') return json(await listMedia(env, input, requestUrl));
   if (action === 'check-reservas-link') {
     const reference = reservasBookingReference(input.bookingUrl);
     if (!reference || reference.origin !== reservasOrigin(env.RESERVAS_PUBLIC_ORIGIN)) {

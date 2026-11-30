@@ -1,6 +1,7 @@
 import './website-auth-popup.v1.js?v=1';
-import { createEventFields } from './cms-event-editor.v1.js?v=10';
-import { createProposalFields } from './cms-quote-editor.v1.js?v=7';
+import { createEventFields } from './cms-event-editor.v1.js?v=11';
+import { createProposalFields } from './cms-quote-editor.v1.js?v=8';
+import { openMediaPicker } from './cms-media-picker.v1.js?v=1';
 
 const root = document.querySelector('#cms-editor');
 const feedback = document.querySelector('#cms-feedback');
@@ -278,12 +279,16 @@ const slugify = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerC
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64).replace(/-$/, '');
 const valueOf = (form, name) => form.elements.namedItem(name).value.trim();
 function inputField(name, label, value = '', opts = {}) {
-  const { long, type = 'text', ...attrs } = opts;
+  const { long, type = 'text', imagePicker, ...attrs } = opts;
   const labelId = 'cms-label-' + (++nextLabelId);
   const field = long ? el('textarea', { name, rows: '4', ...attrs }, value)
     : el('input', { name, type, value, ...attrs });
   field.setAttribute('aria-labelledby', labelId);
-  return el('label', {}, el('span', { id: labelId, className: 'field-label' }, label), field);
+  const wrapper = el('label', {}, el('span', { id: labelId, className: 'field-label' }, label), field);
+  if (!imagePicker) return wrapper;
+  const choose = button('Elegir de la biblioteca', () => openMediaPicker(field, choose, { api, button, el }));
+  choose.setAttribute('aria-haspopup', 'dialog');
+  return el('div', { className: 'cms-image-field' }, wrapper, choose);
 }
 function makeCollection(title, rows, renderRow, max) {
   const items = el('div', { className: 'collection-items' });
@@ -314,7 +319,7 @@ function makeCollection(title, rows, renderRow, max) {
 const sectionsBlock = sections => makeCollection('Secciones', sections, s => el('div', { className: 'grid' },
   inputField('sectionTitle', 'Título (por ejemplo: Programa o Preguntas frecuentes)', s.title, { maxlength: '95' }),
   inputField('sectionText', 'Texto', s.text, { long: true, maxlength: '3200' }),
-  inputField('sectionImage', 'Imagen (opcional)', s.image, { maxlength: '500' }),
+  inputField('sectionImage', 'Imagen (opcional)', s.image, { maxlength: '500', imagePicker: true }),
   inputField('sectionAlt', 'Descripción de imagen', s.alt, { maxlength: '180' })), 10);
 const linesBlock = lines => makeCollection('Ítems', lines, l => el('div', { className: 'grid' },
   inputField('lineLabel', 'Concepto', l.label, { maxlength: '160' }),
@@ -342,7 +347,7 @@ function showEditor(entry, contract = null) {
       el('p', { className: 'facts' }, event ? 'Podés cambiar la URL hasta la primera publicación.' : 'Podés cambiar el identificador hasta la primera publicación.'),
       inputField('intro', event ? 'Introducción para la agenda' : 'Introducción', data.intro, { long: true, maxlength: '1800' }),
       el('div', { className: 'grid' },
-        inputField('image', event ? 'Portada (URL HTTPS o /uploads/...)' : 'Portada (una imagen existente de /uploads/...)', data.image, { maxlength: '500' }),
+        inputField('image', 'Imagen de portada', data.image, { maxlength: '500', imagePicker: true }),
         inputField('alt', 'Descripción de portada', data.alt, { maxlength: '180' }))),
     event
       ? el('fieldset', { className: 'panel' }, el('legend', {}, 'Evento y agenda'),

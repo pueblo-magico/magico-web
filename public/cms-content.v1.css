@@ -101,3 +101,23 @@ iframe { width: 100%; min-height: 500px; border: 1px solid var(--line); border-r
 }
 
 .editor label[hidden] { display:none; }
+.cms-image-field > button { margin-top: .4rem; }
+.cms-media-picker {
+  width: min(54rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 3vw, 2rem); border: 1px solid #d8e0d5; border-radius: 1rem;
+  background: #fff; color: var(--forest); overflow: auto;
+}
+.cms-media-picker::backdrop { background: #12251c99; }
+.cms-media-heading { justify-content: space-between; }
+.cms-media-heading h2 { margin: 0; }
+.cms-media-picker form { align-items: end; }
+.cms-media-picker form label { flex: 1 1 15rem; }
+.cms-media-grid {
+  display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+}
+.cms-media-choice {
+  display: flex; flex-direction: column; gap: .35rem; text-align: start;
+  padding: .45rem; overflow-wrap: anywhere;
+}
+.cms-media-choice img { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #f4f4ef; }
+.cms-media-choice small { font-weight: normal; }
