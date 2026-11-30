@@ -23,8 +23,10 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<meta property="og:description" content="' + escape(description || '') + '">',
     shareImage ? '<meta property="og:image" content="' + escape(new URL(shareImage, canonical).href) + '">' : '',
   ].join('') : '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">';
+  const proposalFonts = script === 'proposal' || markup.includes('class="av360');
   const security = "default-src 'none'; img-src 'self' https: data:; style-src 'self'" +
-    (script === 'editor' ? " 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" : '') + "; script-src " +
+    (script === 'editor' ? " 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" :
+      proposalFonts ? "; font-src 'self'" : '') + "; script-src " +
     (script ? "'self'" : "'none'") + "; connect-src 'self'; frame-src 'self'; base-uri 'none'; object-src 'none'; " +
     "form-action 'self'; frame-ancestors " + (script === 'editor' ? editorFrameAncestors : "'none'");
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
@@ -37,7 +39,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=9">' +
-    (script === 'proposal' || markup.includes('class="av360') ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
+    (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
       '.v1.js?v=' + (script === 'editor' ? '21' : script === 'draft-preview' ? '8' : '7') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
