@@ -876,10 +876,12 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   const sharedLink = new URL(released.link, origin);
   assert.equal(sharedLink.pathname, '/presupuestos/british-aires');
   const shell = await proposalBySlug.onRequestGet(proposalRoute('british-aires'));
+  assert.match(shell.headers.get('Content-Security-Policy'), /; font-src 'self';/);
   assert.doesNotMatch(await shell.text(), /British Aires/);
   assert.equal((await proposalBySlug.onRequestPost(proposalRoute('british-aires', 'invalid'))).status, 404);
   const redeemed = await proposalBySlug.onRequestPost(proposalRoute('british-aires', sharedLink.hash.slice(1)));
   assert.equal(redeemed.status, 200);
+  assert.match(redeemed.headers.get('Content-Security-Policy'), /; font-src 'self';/);
   assert.match(await redeemed.text(), /Aula Verde × British Aires/);
 
   const inCards = await invoke('save', { ...action(released), slug: released.slug,
