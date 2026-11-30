@@ -888,7 +888,10 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   assert.equal(shared.status, 200);
   const markup = await shared.text();
   assert.match(markup, /<title>Aula Verde para British Aires · Pueblo Mágico<\/title>/);
-  assert.match(markup, /href="about:srcdoc#jornadas-2"/);
+  assert.match(markup, /href="about:srcdoc#itinerario"/);
+  assert.match(markup, /id="elegir-jornadas-1" aria-controls="jornadas-1" checked><label[^>]*>Programa A/);
+  assert.match(markup, /id="elegir-jornadas-2" aria-controls="jornadas-2"><label[^>]*>Programa B/);
+  assert.doesNotMatch(markup, /href="(?:about:srcdoc)?#jornadas-/);
   assert.match(markup, /id="vigencia"><div class="quote-text-centered"><h2>Vigencia<\/h2>/);
   assert.match(markup, /noindex,nofollow,noarchive,nosnippet/);
   const proposalRoute = (slug, token) => ({

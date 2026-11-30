@@ -10,13 +10,22 @@
 #cms-page > .av360 :is(h1,h2,h3) { color: inherit; }
 #cms-page > .av360 .av-no-photo { grid-template-columns: 1fr; }
 #cms-page > .av360 .av-days { grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); scroll-margin-top: 110px; }
-#cms-page > .av360 .av-days ~ .av-days { display:none; }
-#cms-page > .av360 .av-itinerary:has(.av-days[data-active]) .av-days { display:none; }
-#cms-page > .av360 .av-itinerary .av-days[data-active] { display:grid; }
-#cms-page > .av360 .av-itinerary:has(.av-days:target) .av-days { display:none; }
-#cms-page > .av360 .av-itinerary:has(.av-days:target) .av-days:target { display:grid; }
-#cms-page > .av360 .av-selector a { display:inline-flex; padding:.55rem .8rem; border:1px solid currentColor; border-radius:4px; }
-#cms-page > .av360 .av-selector a:is(:hover,:focus-visible) { background:var(--av-green); color:white; }
+#cms-page > .av360 .av-itinerary .av-section-heading { margin-bottom:0; }
+#cms-page > .av360 .av-itinerary-programs {
+  position:relative; display:flex; flex-wrap:wrap; gap:.5rem; min-inline-size:0; margin:0; padding:0; border:0;
+}
+#cms-page > .av360 .av-visually-hidden {
+  position:absolute; width:1px; height:1px; margin:0; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+#cms-page > .av360 .av-itinerary-programs > label {
+  display:inline-flex; align-items:center; padding:.55rem .8rem; margin:0; border:1px solid var(--av-green); border-radius:4px;
+  cursor:pointer; font-size:.875rem; font-weight:500;
+}
+#cms-page > .av360 .av-itinerary-programs > label:hover { background:#16493615; }
+#cms-page > .av360 .av-itinerary-programs > input:checked + label { background:var(--av-green); color:white; }
+#cms-page > .av360 .av-itinerary-programs > input:focus-visible + label { outline:3px solid var(--av-gold); outline-offset:3px; }
+#cms-page > .av360 .av-itinerary-programs > .av-days { display:none; order:1; flex:0 0 100%; min-inline-size:0; }
+#cms-page > .av360 .av-itinerary-programs > input:checked + label + .av-days { display:grid; }
 #cms-page > .av360 .av-section { border:0; }
 #cms-page > .av360 .av-section .quote-card { min-width:0; }
 #cms-page > .av360 .av-hero-copy > .av-lead { white-space:pre-wrap; }
