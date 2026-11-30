@@ -52,7 +52,7 @@ export function createEventFields(data, ui, config = {}) {
     } else {
       const show = type === 'price' && typeof value === 'number' ? (value / 100).toFixed(2).replace('.', ',') : value;
       node = inputField('', label, show, type === 'rich' ? { long: true, placeholder: 'Formato: **negrita**, *itálica*, listas y enlaces Markdown.' }
-        : type === 'price' ? { inputmode: 'decimal' } : {});
+        : type === 'price' ? { inputmode: 'decimal' } : key === 'src' ? { imagePicker: true, maxlength: 500 } : {});
       control = node.querySelector('input,textarea');
     }
     return { node, read(path) {
