@@ -22,6 +22,7 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
   const options = quote.options.map((option, index) => ({
     ...option, letter: String.fromCharCode(65 + index), target: 'jornadas-' + (index + 1),
   }));
+  const included = (options[0]?.scope.included ?? []).filter(item => options.every(option => option.scope.included.includes(item)));
   const itineraries = options.filter(option => option.itinerary.length);
   const blocks = quote.blocks;
   const logo = '<img src="/uploads/pueblo_magico_logo_marron.svg" width="112" height="58" alt="Pueblo Mágico">';
@@ -56,7 +57,7 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
   const programPrice = (option: typeof options[number]) => option.pricing.amountMinor === null
     ? '<p class="av-price">A confirmar</p>'
     : '<p class="av-price"><small>' + esc(data.currency) + '</small> ' + rate(option.pricing.amountMinor) + '</p>' +
-      (option.pricing.mode === 'per_person' ? '<span>por persona · neto para agencia</span>' : '<span>por grupo</span>');
+      (option.pricing.mode === 'per_person' ? '<span>por estudiante · neto para agencia</span>' : '<span>por grupo</span>');
   return '<div class="av360' + (school ? ' av-school' : '') + (quote.palette ? ' av-palette-' + esc(quote.palette) : '') + '"><header class="av-header">' +
     '<a href="' + anchor('inicio') + '" aria-label="Pueblo Mágico, inicio de la propuesta">' + logo + '</a>' +
     '<nav aria-label="Secciones de la propuesta">' + nav.map(([id, title]) => link(id, title)).join('') + '</nav>' +
@@ -102,6 +103,7 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
       client + '</p><h2>Tarifas netas para la agencia.</h2>' + paragraph(data.guests, 'av-rates-intro') +
       '<div class="av-rate-grid">' + options.map(option => '<article><span class="av-eyebrow">Programa ' + option.letter + ' · ' +
         esc(option.duration) + '</span>' + programPrice(option) + button('Consultar Programa ' + option.letter, option) + '</article>').join('') + '</div>' +
+      paragraph(included.length ? 'Incluye ' + included.join(', ') + '.' : '') +
       paragraph(data.terms, 'multiline') + paragraph(validity, 'av-small') + '</div></section>' : '') +
     (contact ? '<section class="av-contact" id="contacto"><p class="av-eyebrow">Una primera escuela, un proyecto compartido</p>' +
       '<h2>Diseñemos la próxima<br>experiencia juntos.</h2>' + button(quote.contact!.label) + '</section>' : '') +
