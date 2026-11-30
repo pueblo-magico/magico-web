@@ -1,10 +1,24 @@
 const main = document.querySelector('#cms-page');
 let pending;
 
-async function openProposal() {
+async function fetchProposal(input) {
   pending?.abort();
   const controller = new AbortController();
   pending = controller;
+  const response = await fetch(location.pathname, {
+    method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  if (response.status === 429) return 'Demasiados intentos. Probá de nuevo en unos minutos.';
+  if (!response.ok) throw new Error();
+  const source = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const content = source.querySelector('#cms-page');
+  if (!content) throw new Error();
+  if (!controller.signal.aborted) main.replaceChildren(...content.childNodes);
+  return '';
+}
+
+async function openProposal() {
   const hero = document.createElement('div');
   hero.className = 'hero';
   const status = document.createElement('p');
@@ -19,18 +33,9 @@ async function openProposal() {
     return;
   }
   try {
-    const response = await fetch(location.pathname, {
-      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
-    });
-    if (!response.ok) throw new Error();
-    const source = new DOMParser().parseFromString(await response.text(), 'text/html');
-    const content = source.querySelector('#cms-page');
-    if (!content) throw new Error();
-    if (!controller.signal.aborted) main.replaceChildren(...content.childNodes);
+    await fetchProposal({ token });
   } catch {
-    if (!controller.signal.aborted) {
+    if (status.isConnected) {
       status.textContent = 'La propuesta no está disponible o el enlace ya venció. Pedile a Pueblo Mágico un enlace nuevo.';
     }
   }
@@ -48,5 +53,26 @@ main.addEventListener('click', event => {
     section.scrollIntoView({ block: 'start' });
   }
 });
-addEventListener('hashchange', openProposal);
-void openProposal();
+const login = document.querySelector('#cms-proposal-login');
+if (login) {
+  const status = document.querySelector('#cms-proposal-status');
+  const submit = login.querySelector('button');
+  login.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    status.textContent = 'Verificando acceso…';
+    const { username, password } = Object.fromEntries(new FormData(login));
+    try {
+      status.textContent = await fetchProposal({ username, password });
+    } catch {
+      status.textContent = 'El usuario o la contraseña no son válidos, o el acceso venció.';
+    } finally {
+      login.elements.password.value = '';
+      submit.disabled = false;
+    }
+  });
+} else {
+  addEventListener('hashchange', openProposal);
+  void openProposal();
+}
