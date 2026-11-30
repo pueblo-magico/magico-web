@@ -163,7 +163,8 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     return parsed;
   });
   const reserved = ['inversion', 'condiciones', 'contacto', 'cms-page'];
-  if (preset.startsWith('aula-verde-')) reserved.push('inicio', 'programas', 'itinerario', ...options.map((_, i) => 'jornadas-' + (i + 1)));
+  if (preset.startsWith('aula-verde-')) reserved.push('inicio', 'programas', 'itinerario',
+    ...options.flatMap((_, i) => ['jornadas-' + (i + 1), 'elegir-jornadas-' + (i + 1)]));
   distinct(blocks, 'composer.blocks', reserved);
   blocks.forEach((block, i) => { if (block.id.startsWith('opcion-')) error('composer.blocks.' + i + '.id', 'El prefijo opcion- está reservado.'); });
   let contact: ProposalComposer['contact'] = null;

@@ -94,15 +94,18 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
       (options.length > 1 ? 'Dos formas de vivir Aula Verde.' : 'El programa de Aula Verde.') + '</h2><div class="av-program-grid">' +
       options.map(option => '<article><span class="av-eyebrow">Programa ' + option.letter + '</span><h3>' + esc(option.title) + '</h3>' +
         paragraph(option.duration, 'av-duration') + paragraph(option.description) + list(option.highlights ?? option.scope.included) +
-        (option.itinerary.length ? link(option.target, 'Ver itinerario ' + option.letter, 'av-text-link', icon(ArrowRight, 17)) : '') + '</article>').join('') +
+        (option.itinerary.length ? link('itinerario', 'Ver itinerarios', 'av-text-link', icon(ArrowRight, 17)) : '') + '</article>').join('') +
       '</div></section>' : '') +
     (itineraries.length ? '<section id="itinerario" class="av-itinerary"><div class="av-section"><div class="av-section-heading"><div>' +
-      '<p class="av-eyebrow">El recorrido, día por día</p><h2>Así se vive la experiencia.</h2></div><nav class="av-selector" aria-label="Elegir programa">' +
-      itineraries.map(option => link(option.target, 'Programa ' + option.letter + ' · ' + option.duration)).join('') + '</nav></div>' +
-      itineraries.map(option => '<div class="av-days" id="' + option.target + '">' + option.itinerary.map((day, index) =>
+      '<p class="av-eyebrow">El recorrido, día por día</p><h2>Así se vive la experiencia.</h2></div></div>' +
+      '<fieldset class="av-itinerary-programs"><legend class="av-visually-hidden">Elegir programa</legend>' +
+      itineraries.map((option, i) => '<input type="radio" class="av-visually-hidden" name="itinerario-programa" id="elegir-' +
+        option.target + '" aria-controls="' + option.target + '"' + (i === 0 ? ' checked' : '') + '>' +
+        '<label for="elegir-' + option.target + '">Programa ' + option.letter + (option.duration ? ' · ' + esc(option.duration) : '') +
+        '</label><div class="av-days" id="' + option.target + '">' + option.itinerary.map((day, index) =>
         '<article><span class="av-day-number">' + String(index + 1).padStart(2, '0') + '</span><h3>' + esc(day.title) + '</h3>' +
         paragraph(day.text) + (day.purpose ? '<span class="av-purpose">' + esc(day.purpose) + '</span>' : '') +
-        '</article>').join('') + '</div>').join('') + '</div></section>' : '') +
+        '</article>').join('') + '</div>').join('') + '</fieldset></div></section>' : '') +
     (place?.type === 'text' ? '<section class="av-place" id="lugar">' + (place.image ? image(place.image.src, place.image.alt) : '') +
       '<div>' + (place.textAlign === 'center' ? '<div class="quote-text-centered">' : '<div>') +
       '<p class="av-eyebrow">Pueblo Mágico · Los Gigantes</p><h2>' + esc(place.title) + '</h2>' + paragraph(place.body) + '</div>' +
