@@ -50,7 +50,8 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
       details = '<' + tag + ' class="' + (s.layout === 'numbered' ? 'quote-numbered' : 'quote-grid quote-list quote-list-' + s.layout) + '">' +
         s.items.map(x => '<li class="quote-card">' + (s.layout === 'icons' && Object.hasOwn(icons, x.icon) ? '<span aria-hidden="true">' + icons[x.icon] + '</span>' : '') + photo(x.image) + '<h3>' + esc(x.title) + '</h3>' + rich(x.text) + '</li>').join('') + '</' + tag + '>';
     }
-    const intro = '<div><h2>' + esc(s.title) + '</h2>' + line(s.subtitle, 'facts') + rich(s.body) + '</div>';
+    const intro = (s.type === 'text' && s.textAlign === 'center' ? '<div class="quote-text-centered">' : '<div>') +
+      '<h2>' + esc(s.title) + '</h2>' + line(s.subtitle, 'facts') + rich(s.body) + '</div>';
     const layout = s.type === 'text' && s.image?.src ? ' quote-image-' + s.imagePosition : '';
     return '<section class="page-section' + layout + '"' + (s.id ? ' id="' + esc(s.id) + '"' : '') + '>' + intro + details + '</section>';
   };

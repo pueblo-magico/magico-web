@@ -46,7 +46,9 @@ export const PROPOSAL_SECTION_TYPES = ['text', 'list', 'gallery', 'faq', 'team']
 export const PROPOSAL_PRICE_MODES = ['group', 'per_person', 'pending'] as const;
 export type ProposalPreset = keyof typeof PROPOSAL_PRESETS;
 export const PROPOSAL_PALETTES = ['forest', 'gold', 'earth'] as const;
-export type ProposalSection = Extract<EventSection, { type: typeof PROPOSAL_SECTION_TYPES[number] }>;
+export const PROPOSAL_TEXT_ALIGNS = ['start', 'center'] as const;
+type ProposalTextSection = Extract<EventSection, { type: 'text' }> & { textAlign?: typeof PROPOSAL_TEXT_ALIGNS[number] };
+export type ProposalSection = ProposalTextSection | Extract<EventSection, { type: Exclude<typeof PROPOSAL_SECTION_TYPES[number], 'text'> }>;
 export type QuoteOption = {
   id: string; title: string; duration: string; description: string; recommended: boolean;
   pricing: { mode: typeof PROPOSAL_PRICE_MODES[number]; amountMinor: number | null; quantity: number | null; advanceMinor: number | null };
@@ -151,7 +153,11 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     const photo = (image: { src: string } | null, path: string) => {
       if (image?.src && !image.src.startsWith('/uploads/')) error(path + '.src', 'Usá una imagen del sitio (/uploads/) en propuestas privadas.');
     };
-    if (parsed.type === 'text') photo(parsed.image, p + '.image');
+    if (parsed.type === 'text') {
+      photo(parsed.image, p + '.image');
+      const textAlign = choice(block.textAlign, p + '.textAlign', PROPOSAL_TEXT_ALIGNS, 'start');
+      return block.textAlign == null ? parsed : { ...parsed, textAlign };
+    }
     if (parsed.type === 'gallery') parsed.items.forEach((im, i) => photo(im, p + '.items.' + i));
     if (parsed.type === 'list' || parsed.type === 'team') parsed.items.forEach((item, i) => photo(item.image, p + '.items.' + i + '.image'));
     return parsed;
