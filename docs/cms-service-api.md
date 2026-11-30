@@ -53,6 +53,14 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 Para duplicar: open → suggest-copy-slug → create sin publish. El identificador
 no cambia tras la primera publicación. Los objetos draft siguen el mismo modelo
 y validación que el editor: EventContent y ProposalContent en ../cms/content.ts.
+Para publicar una tarjeta sin página de evento, usá `kind: "event"` y
+`draft.calendarOnly: true`. Cargá `title`, `intro` (hasta 360 caracteres),
+`start`, `end` (opcional), `image`, `alt`, `ctaLabel` y `ctaUrl` (HTTPS).
+`labels` admite hasta seis nombres de hasta 40 caracteres cada uno. Omití
+`hero` y `sections`. La publicación deja `link` vacío en el resultado del
+editor y la agenda pública usa el enlace y texto del botón configurados. Los
+eventos con página siguen apareciendo en la agenda por defecto.
+
 Consultar el [contrato de la plantilla y secciones de eventos](cms-event-layout.md).
 Consultar el [contrato de Presupuestos compuestos](cms-proposal-composer.md) para el nuevo esquema, su vigencia y los totales calculados.
 kind admite event o proposal. Los importes de presupuesto van en unidades

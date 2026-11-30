@@ -1,6 +1,7 @@
 import { quoteBody } from './proposal-page.ts';
-import { cordobaDay, dateLabel, eventDateLabel, totalMinor, type Content, type Section } from './content.ts';
+import { cordobaDay, dateLabel, eventDateLabel, totalMinor, type Content, type EventContent, type Section } from './content.ts';
 import { privateHeaders } from './store.ts';
+import { formatCalendarEventDates } from '../src/utils/eventCalendar.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escape = (s: string) => s.replace(/[&<>"']/g, c => entities[c]);
@@ -38,10 +39,10 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css?v=10">' +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=11">' +
     (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '22' : script === 'draft-preview' ? '8' : '8') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '23' : script === 'draft-preview' ? '8' : '8') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -91,6 +92,18 @@ export function page(data: Content, options: Options = {}) {
   const title = (data.title || (data.kind === 'proposal' ? 'Propuesta personalizada' : 'Evento')) + ' · Pueblo Mágico';
   return html(title, shellTop + '<main id="cms-page">' + pageParts(data, options.previewFrame) + '</main>' + shellEnd, options);
 }
+export function calendarCardPreview(data: EventContent) {
+  const title = escape(data.title || 'Evento sin título');
+  const date = formatCalendarEventDates(data.start, data.end);
+  const labels = data.labels?.map(label => '<span>' + escape(label) + '</span>').join('') || '';
+  const cta = data.ctaLabel ? '<p class="cms-card-preview-cta">' + escape(data.ctaLabel) + ' →</p>' : '';
+  return html('Vista previa de la agenda · Pueblo Mágico',
+    '<main class="cms-card-preview"><article>' + image(data.image, data.alt, true) + '<div>' +
+    (labels ? '<div class="cms-card-preview-labels">' + labels + '</div>' : '') +
+    '<h1>' + title + '</h1>' + (date ? '<p class="facts">' + escape(date) + '</p>' : '') +
+    '<p class="multiline">' + escape(data.intro) + '</p>' + cta + '</div></article></main>');
+}
+
 export function proposalShell(withPassword = false) {
   const gate = withPassword ? '<div class="hero"><h1>Ingresá para ver el presupuesto</h1>' +
     '<form id="cms-proposal-login" method="post"><label>Usuario<input name="username" autocomplete="username" maxlength="100" required></label>' +

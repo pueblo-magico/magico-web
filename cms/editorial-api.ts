@@ -43,7 +43,7 @@ export async function editorialAction(
     }
     const preview = entry.kind === 'event' ? await eventDocument(content, env, requestUrl, true) : page(content);
     const bookingLinks = preview.headers.get('X-CMS-Preview-Booking-Links') === '1';
-    return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !!env.ASSETS,
+    return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !content.calendarOnly && !!env.ASSETS,
       ...(bookingLinks ? { bookingLinks } : {}) });
   }
   return adminAction(action, env, db, who, input, new URL(requestUrl).origin);

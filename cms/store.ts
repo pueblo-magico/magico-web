@@ -292,15 +292,17 @@ export async function publicCards(db: Db) {
   const today = cordobaDay();
   const { results } = await db.prepare(
     "SELECT slug,published FROM cms_entries WHERE kind='event' AND published IS NOT NULL " +
-    "AND json_extract(published,'$.showInAgenda')=1 " +
+    "AND COALESCE(json_extract(published,'$.showInAgenda'),1)=1 " +
     "AND COALESCE(NULLIF(json_extract(published,'$.end'),''),json_extract(published,'$.start'))>=? " +
     "ORDER BY json_extract(published,'$.start'),slug LIMIT 50",
   ).bind(today).all<{ slug: string; published: string }>();
   return results.map(row => {
     const content = JSON.parse(row.published) as EventContent;
     return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
-      date: formatCalendarEventDates(content.start, content.end), btn: 'Ver experiencia', link: '/eventos/' + row.slug,
-      startDate: content.start, endDate: content.end };
+      date: formatCalendarEventDates(content.start, content.end),
+      btn: content.calendarOnly ? content.ctaLabel : 'Ver experiencia',
+      link: content.calendarOnly ? content.ctaUrl : '/eventos/' + row.slug,
+      startDate: content.start, endDate: content.end, ...(content.labels?.length ? { labels: content.labels } : {}) };
   });
 }
 
@@ -312,15 +314,15 @@ export async function entryDetails(env: Env, entry: Entry, origin = env.CMS_PUBL
   const access = entry.kind === 'proposal' ? proposalAccess(entry, origin) : undefined;
   let link = '';
   if (entry.published) {
+    const published = JSON.parse(entry.published) as Content;
     if (access) {
-      const published = JSON.parse(entry.published) as Content;
       const preset = published.kind === 'proposal' ? published.composer?.preset : undefined;
       const path = access.mode !== 'token' || preset?.startsWith('aula-verde-') || preset?.startsWith('retreat-')
         ? proposalPath(entry.slug) : undefined;
       const address = path || '/presupuestos/cms/' + entry.id;
       if (access.mode !== 'token') link = address;
       else if (entry.share_nonce) link = address + '#' + hex(await crypto.subtle.sign('HMAC', await hmacKey(env), shareMessage(entry)));
-    } else if (entry.kind === 'event') link = '/eventos/' + entry.slug;
+    } else if (published.kind === 'event' && !published.calendarOnly) link = '/eventos/' + entry.slug;
   }
   return { id: entry.id, kind: entry.kind, slug: entry.slug, draft, version: entry.version,
     ...quoteSummary(draft),
@@ -362,7 +364,8 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
   if (action === 'list') {
     const { results } = await db.prepare(
       "SELECT id,kind,slug,version,updated_at AS updatedAt, json_extract(draft,'$.title') AS title, " +
-      "(published IS NOT NULL) AS isPublished FROM cms_entries ORDER BY updated_at DESC,id LIMIT 500",
+      "(published IS NOT NULL) AS isPublished, json_extract(draft,'$.calendarOnly') AS calendarOnly " +
+      "FROM cms_entries ORDER BY updated_at DESC,id LIMIT 500",
     ).all();
     return json({ entries: results, actor: who.label });
   }
