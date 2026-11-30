@@ -1,11 +1,13 @@
+import { aulaVerdeProposal } from './proposal-aula-verde.ts';
 import { marked, type Token } from 'marked';
 import type { ProposalContent } from './content.ts';
 import type { Photo } from './event-layout.ts';
 import { safeEventLink } from './event-layout.ts';
 import { optionTotals, PROPOSAL_PRESETS, type ProposalSection } from './proposal-layout.ts';
 
-export function quoteBody(data: ProposalContent, esc: (s: string) => string, date: (s: string) => string, today: string) {
+export function quoteBody(data: ProposalContent, esc: (s: string) => string, date: (s: string) => string, today: string, previewFrame = false) {
   const quote = data.composer!;
+  const aula = quote.preset.startsWith('aula-verde-');
   const summary = [data.client, data.dates, data.guests].filter(Boolean).map(esc).join(' · ');
   const money = (n: number) => esc(new Intl.NumberFormat('es-AR', { style: 'currency', currency: data.currency, currencyDisplay: 'code' }).format(n / 100));
   const line = (text: string, css = 'multiline') => text ? '<p class="' + css + '">' + esc(text) + '</p>' : '';
@@ -62,25 +64,36 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
   const scope = (label: string, list: string[]) => list.length ? '<h4>' + label + '</h4><ul>' + list.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
 
   const optionFacts = quote.options.map(option => ({ option, ...optionTotals(option.pricing) }));
+  const anchor = (id: string) => (aula && previewFrame ? 'about:srcdoc' : '') + '#' + esc(id);
+  const itinerary = (option: typeof quote.options[number]) => '<ol>' + option.itinerary.map(d =>
+    '<li><strong>' + esc(d.title) + '</strong>' + line(d.text) + '</li>').join('') + '</ol>';
   const pricing = optionFacts.length ? '<section id="inversion" class="page-section"><h2>Inversión y opciones</h2>' +
     (optionFacts.length > 1 ? '<div class="table-wrap"><table><caption>Comparación de opciones</caption><thead><tr><th scope="col">Opción</th><th scope="col">Formato</th><th scope="col">Total cotizado</th></tr></thead><tbody>' +
-      optionFacts.map(({ option, totalMinor }) => '<tr><th scope="row">' + (option.id ? '<a href="#opcion-' + esc(option.id) + '">' + esc(option.title) + '</a>' : esc(option.title)) +
+      optionFacts.map(({ option, totalMinor }) => '<tr><th scope="row">' + (option.id ? '<a href="' + anchor('opcion-' + option.id) + '">' + esc(option.title) + '</a>' : esc(option.title)) +
         '</th><td>' + esc(option.duration || 'A coordinar') + '</td><td>' + (totalMinor === null ? 'A confirmar' : money(totalMinor)) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
     '<div class="quote-grid">' + optionFacts.map(({ option: o, totalMinor, balanceMinor }) => {
       const { mode, amountMinor, quantity, advanceMinor } = o.pricing;
       const rate = mode === 'per_person' && amountMinor !== null ? line(money(amountMinor) + ' por persona' + (quantity === null ? '' : ' × ' + quantity + ' personas'), 'facts') : '';
       return '<article class="quote-card' + (o.recommended ? ' quote-recommended' : '') + '"' + (o.id ? ' id="opcion-' + esc(o.id) + '"' : '') + '>' +
         (o.recommended ? '<p class="eyebrow">Opción recomendada</p>' : '') + '<h3>' + esc(o.title) + '</h3>' + line(o.duration, 'facts') + line(o.description) +
-        '<p class="quote-total"><strong>' + (totalMinor === null ? 'A confirmar' : money(totalMinor)) + '</strong>' + (totalMinor === null ? '' : ' total cotizado') + '</p>' + rate +
+        '<p class="quote-total"><strong>' + (totalMinor === null ? 'A confirmar' : money(totalMinor)) + '</strong>' +
+        (totalMinor === null ? '' : aula && quote.status === 'preliminary' ? ' subtotal estimado' : ' total cotizado') + '</p>' + rate +
         (balanceMinor === null ? '' : line('Seña a cuenta: ' + money(advanceMinor!) + ' · Saldo: ' + money(balanceMinor), 'facts')) +
         scope('Incluye', o.scope.included) + scope('No incluye', o.scope.excluded) + scope('Opcionales', o.scope.optional) +
-        (o.itinerary.length ? '<details><summary>Ver itinerario</summary><ol>' + o.itinerary.map(d => '<li><strong>' + esc(d.title) + '</strong>' + line(d.text) + '</li>').join('') + '</ol></details>' : '') + '</article>';
+        (o.itinerary.length && !aula ? '<details><summary>Ver itinerario</summary>' + itinerary(o) + '</details>' : '') + '</article>';
     }).join('') + '</div></section>' : '';
   const contact = quote.contact && /^https:\/\//i.test(quote.contact.href) ? safeEventLink(quote.contact.href) : '';
-  return '<div class="quote-page"><div class="hero quote-hero"><p class="eyebrow">' + esc(PROPOSAL_PRESETS[quote.preset]?.label ?? 'Propuesta personalizada') + ' · Pueblo Mágico</p><h1>' +
-    esc(data.title || 'Vista previa sin título') + '</h1>' + (summary ? '<p class="facts">' + summary + '</p>' : '') +
+  if (aula) return aulaVerdeProposal(data, { esc, anchor, rate: n => esc(new Intl.NumberFormat('es-AR').format(n / 100)), block: section, validity, contact });
+  const retreat = quote.preset === 'retreat-default' || quote.preset === 'retreat-premium';
+  const variant = retreat ? ' quote-' + quote.preset : '';
+  const heroPhoto = photo(data.image ? { src: data.image, alt: data.alt, caption: '' } : null, 'cover');
+  return '<div class="quote-page' + variant + (quote.palette ? ' quote-palette-' + esc(quote.palette) : '') +
+    '"><div class="hero quote-hero' + (retreat && heroPhoto ? ' quote-hero-with-photo' : '') + '">' +
+    (retreat ? heroPhoto : '') + '<div class="quote-hero-copy"><p class="eyebrow">' + esc(PROPOSAL_PRESETS[quote.preset]?.label ?? 'Propuesta personalizada') + ' · Pueblo Mágico</p><h1>' +
+    esc(quote.heroTitle || data.title || 'Vista previa sin título') + '</h1>' + (summary ? '<p class="facts">' + summary + '</p>' : '') +
+    line(quote.heroNote || '') +
     line(data.intro) + '<p class="quote-validity">' + (quote.status === 'preliminary' ? 'Propuesta preliminar · ' : '') + esc(validity) + '</p></div>' +
-    photo(data.image ? { src: data.image, alt: data.alt, caption: '' } : null, 'cover') +
+    '</div>' + (retreat ? '' : heroPhoto) +
     (nav.length ? '<nav class="quote-nav" aria-label="Secciones del presupuesto">' +
       nav.map(([id, label]) => '<a href="#' + esc(id) + '">' + esc(label) + '</a>').join('') + '</nav>' : '') +
     quote.blocks.map(section).join('') + pricing +

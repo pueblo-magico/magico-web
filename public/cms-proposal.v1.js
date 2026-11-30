@@ -43,6 +43,10 @@ main.addEventListener('click', event => {
   event.preventDefault();
   const section = document.getElementById(link.getAttribute('href').slice(1));
   if (section && main.contains(section)) {
+    if (section.matches('.av-days')) {
+      section.closest('.av-itinerary')?.querySelectorAll('.av-days')
+        .forEach(days => days.toggleAttribute('data-active', days === section));
+    }
     section.setAttribute('tabindex', '-1');
     section.focus({ preventScroll: true });
     section.scrollIntoView({ block: 'start' });
