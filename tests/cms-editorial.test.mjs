@@ -804,7 +804,8 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
       itinerary: ['Llegar', 'Trekking guiado en inglés', 'Aprender', 'Regresar'].map(title => ({ title, text: title })),
     }, {
       id: 'investigar-y-crear', title: 'Investigar y crear', duration: '5 días · 4 noches',
-      pricing: { mode: 'per_person', amountMinor: 54_000_000, quantity: 50 },
+      pricing: { mode: 'per_person', amountMinor: 54_000_000, quantity: 50, advanceMinor: 100_000_000 },
+      scope: { included: ['Jornada adicional de investigación'], excluded: ['Transporte'], optional: ['Observación astronómica'] },
       itinerary: ['Llegar', 'Trekking guiado en inglés', 'Investigar', 'Crear', 'Regresar'].map(title => ({ title, text: title })),
     }] },
   } })).json();
@@ -818,6 +819,9 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   assert.doesNotMatch(preview.markup, /<summary>Ver itinerario/);
   assert.match(preview.markup, /450\.000/);
   assert.match(preview.markup, /540\.000/);
+  assert.match(preview.markup, /Seña a cuenta: ARS 1\.000\.000 · Saldo: ARS 26\.000\.000/);
+  assert.match(preview.markup, /Incluye en este programa.*Jornada adicional de investigación/s);
+  assert.match(preview.markup, /Opcionales.*Observación astronómica/s);
   assert.match(preview.markup, /Adultos acompañantes bonificados al 100%/);
   assert.match(preview.markup, /15 días desde su fecha de emisión/);
   assert.match(preview.markup, /<footer class="av-footer">.*Aula Verde × British Aires/s);
@@ -828,6 +832,7 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   }));
   assert.equal(shared.status, 200);
   const markup = await shared.text();
+  assert.match(markup, /<title>Aula Verde para British Aires · Pueblo Mágico<\/title>/);
   assert.match(markup, /href="about:srcdoc#jornadas-2"/);
   assert.match(markup, /noindex,nofollow,noarchive,nosnippet/);
   const proposalRoute = (slug, token) => ({

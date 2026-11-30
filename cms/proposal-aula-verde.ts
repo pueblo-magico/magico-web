@@ -1,4 +1,5 @@
 import type { ProposalContent } from './content.ts';
+import { optionTotals } from './proposal-layout.ts';
 import { ArrowDown, ArrowRight, BookOpen, Check, Compass, Home, Leaf, MapPin, Mountain, Plus, Users, Utensils, type LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -58,6 +59,19 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
     ? '<p class="av-price">A confirmar</p>'
     : '<p class="av-price"><small>' + esc(data.currency) + '</small> ' + rate(option.pricing.amountMinor) + '</p>' +
       (option.pricing.mode === 'per_person' ? '<span>por estudiante · neto para agencia</span>' : '<span>por grupo</span>');
+  const programTerms = (option: typeof options[number]) => {
+    const { balanceMinor } = optionTotals(option.pricing);
+    const distinct = option.scope.included.filter(item => !included.includes(item));
+    const scope = [
+      ['Incluye en este programa', distinct],
+      ['No incluye', option.scope.excluded],
+      ['Opcionales', option.scope.optional],
+    ] as const;
+    return (balanceMinor === null ? '' : paragraph('Seña a cuenta: ' + data.currency + ' ' + rate(option.pricing.advanceMinor!) +
+      ' · Saldo: ' + data.currency + ' ' + rate(balanceMinor), 'av-small')) +
+      scope.map(([title, items]) => items.length ? '<div class="av-rate-scope"><h4>' + title + '</h4>' +
+        '<ul>' + items.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></div>' : '').join('');
+  };
   return '<div class="av360' + (school ? ' av-school' : '') + (quote.palette ? ' av-palette-' + esc(quote.palette) : '') + '"><header class="av-header">' +
     '<a href="' + anchor('inicio') + '" aria-label="Pueblo Mágico, inicio de la propuesta">' + logo + '</a>' +
     '<nav aria-label="Secciones de la propuesta">' + nav.map(([id, title]) => link(id, title)).join('') + '</nav>' +
@@ -102,11 +116,14 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
     (options.length ? '<section class="av-rates" id="inversion"><div class="av-section"><p class="av-eyebrow">Propuesta comercial para ' +
       client + '</p><h2>Tarifas netas para la agencia.</h2>' + paragraph(data.guests, 'av-rates-intro') +
       '<div class="av-rate-grid">' + options.map(option => '<article><span class="av-eyebrow">Programa ' + option.letter + ' · ' +
-        esc(option.duration) + '</span>' + programPrice(option) + button('Consultar Programa ' + option.letter, option) + '</article>').join('') + '</div>' +
+        esc(option.duration) + '</span>' + programPrice(option) + programTerms(option) +
+        button('Consultar Programa ' + option.letter, option) + '</article>').join('') + '</div>' +
       paragraph(included.length ? 'Incluye ' + included.join(', ') + '.' : '') +
       paragraph(data.terms, 'multiline') + paragraph(data.validThrough ? validity : '', 'av-small') + '</div></section>' : '') +
     (contact ? '<section class="av-contact" id="contacto"><p class="av-eyebrow">Una primera escuela, un proyecto compartido</p>' +
-      '<h2>Diseñemos la próxima<br>experiencia juntos.</h2>' + button(quote.contact!.label) + '</section>' : '') +
+      '<h2>Diseñemos la próxima<br>experiencia juntos.</h2>' +
+      '<p>Elegimos el formato, acordamos los objetivos del grupo y coordinamos fechas, programa y logística.</p>' +
+      button(quote.contact!.label) + '</section>' : '') +
     '<footer class="av-footer">' + logo + '<span>Los Gigantes, Córdoba, Argentina</span><span>Aula Verde' +
     (client ? ' × ' + client : '') + (dates ? ' · ' + dates : '') + '</span></footer></div>';
 }

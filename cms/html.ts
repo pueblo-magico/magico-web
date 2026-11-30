@@ -86,7 +86,7 @@ function pageParts(data: Content, previewFrame?: boolean) {
   return content;
 }
 export function page(data: Content, options: Options = {}) {
-  const title = data.kind === 'proposal' ? 'Propuesta personalizada · Pueblo Mágico' : data.title + ' · Pueblo Mágico';
+  const title = (data.title || (data.kind === 'proposal' ? 'Propuesta personalizada' : 'Evento')) + ' · Pueblo Mágico';
   return html(title, shellTop + '<main id="cms-page">' + pageParts(data, options.previewFrame) + '</main>' + shellEnd, options);
 }
 export function proposalShell() {
