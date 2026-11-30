@@ -1,5 +1,6 @@
 import type { ProposalContent } from './content.ts';
 import { optionTotals } from './proposal-layout.ts';
+import { serviceList, serviceLists, servicesBelowOffers } from './proposal-services.ts';
 import { ArrowDown, ArrowRight, BookOpen, Check, Compass, Home, Leaf, MapPin, Mountain, Plus, Users, Utensils, type LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -23,7 +24,7 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
   const options = quote.options.map((option, index) => ({
     ...option, letter: String.fromCharCode(65 + index), target: 'jornadas-' + (index + 1),
   }));
-  const included = (options[0]?.scope.included ?? []).filter(item => options.every(option => option.scope.included.includes(item)));
+  const servicesInCards = quote.servicesLayout === 'per_offer';
   const itineraries = options.filter(option => option.itinerary.length);
   const blocks = quote.blocks;
   const logo = '<img src="/uploads/pueblo_magico_logo_marron.svg" width="112" height="58" alt="Pueblo Mágico">';
@@ -61,16 +62,9 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
       (option.pricing.mode === 'per_person' ? '<span>por estudiante · neto para agencia</span>' : '<span>por grupo</span>');
   const programTerms = (option: typeof options[number]) => {
     const { balanceMinor } = optionTotals(option.pricing);
-    const distinct = option.scope.included.filter(item => !included.includes(item));
-    const scope = [
-      ['Incluye en este programa', distinct],
-      ['No incluye', option.scope.excluded],
-      ['Opcionales', option.scope.optional],
-    ] as const;
     return (balanceMinor === null ? '' : paragraph('Seña a cuenta: ' + data.currency + ' ' + rate(option.pricing.advanceMinor!) +
       ' · Saldo: ' + data.currency + ' ' + rate(balanceMinor), 'av-small')) +
-      scope.map(([title, items]) => items.length ? '<div class="av-rate-scope"><h4>' + title + '</h4>' +
-        '<ul>' + items.map(item => '<li>' + esc(item) + '</li>').join('') + '</ul></div>' : '').join('');
+      (servicesInCards ? serviceLists(option.scope, esc) : '') + serviceList('Opcionales', option.scope.optional, esc);
   };
   return '<div class="av360' + (school ? ' av-school' : '') + (quote.palette ? ' av-palette-' + esc(quote.palette) : '') + '"><header class="av-header">' +
     '<a href="' + anchor('inicio') + '" aria-label="Pueblo Mágico, inicio de la propuesta">' + logo + '</a>' +
@@ -122,7 +116,9 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
       '<div class="av-rate-grid">' + options.map(option => '<article><span class="av-eyebrow">Programa ' + option.letter + ' · ' +
         esc(option.duration) + '</span>' + programPrice(option) + programTerms(option) +
         button('Consultar Programa ' + option.letter, option) + '</article>').join('') + '</div>' +
-      paragraph(included.length ? 'Incluye ' + included.join(', ') + '.' : '') +
+      (servicesInCards ? '' : servicesBelowOffers(options.map(option => ({
+        title: 'Programa ' + option.letter + (option.title ? ' · ' + option.title : ''), scope: option.scope,
+      })), esc)) +
       paragraph(data.terms, 'multiline') + paragraph(data.validThrough ? validity : '', 'av-small') + '</div></section>' : '') +
     (contact ? '<section class="av-contact" id="contacto"><p class="av-eyebrow">Una primera escuela, un proyecto compartido</p>' +
       '<h2>Diseñemos la próxima<br>experiencia juntos.</h2>' +

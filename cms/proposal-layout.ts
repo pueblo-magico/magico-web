@@ -44,6 +44,7 @@ export const PROPOSAL_PRESETS = {
 
 export const PROPOSAL_SECTION_TYPES = ['text', 'list', 'gallery', 'faq', 'team'] as const;
 export const PROPOSAL_PRICE_MODES = ['group', 'per_person', 'pending'] as const;
+export const PROPOSAL_SERVICES_LAYOUTS = ['per_offer', 'below_offers'] as const;
 export type ProposalPreset = keyof typeof PROPOSAL_PRESETS;
 export const PROPOSAL_PALETTES = ['forest', 'gold', 'earth'] as const;
 export const PROPOSAL_TEXT_ALIGNS = ['start', 'center'] as const;
@@ -59,6 +60,7 @@ export type QuoteOption = {
 export type ProposalComposer = {
   preset: ProposalPreset; status: 'preliminary' | 'firm'; linkExpiresOn: string;
   heroTitle?: string; heroNote?: string; palette?: typeof PROPOSAL_PALETTES[number];
+  servicesLayout?: typeof PROPOSAL_SERVICES_LAYOUTS[number];
   options: QuoteOption[]; blocks: ProposalSection[]; contact: { label: string; href: string } | null;
 };
 
@@ -183,6 +185,9 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
   const heroTitle = text(v.heroTitle, 'composer.heroTitle', 110);
   const heroNote = text(v.heroNote, 'composer.heroNote', 300);
   const palette = v.palette == null ? undefined : choice(v.palette, 'composer.palette', PROPOSAL_PALETTES, 'forest');
+  const servicesLayout = v.servicesLayout == null ? undefined
+    : choice(v.servicesLayout, 'composer.servicesLayout', PROPOSAL_SERVICES_LAYOUTS, 'per_offer');
   return { preset, status, linkExpiresOn: expires, options, blocks, contact,
-    ...(heroTitle ? { heroTitle } : {}), ...(heroNote ? { heroNote } : {}), ...(palette ? { palette } : {}) };
+    ...(heroTitle ? { heroTitle } : {}), ...(heroNote ? { heroNote } : {}), ...(palette ? { palette } : {}),
+    ...(servicesLayout ? { servicesLayout } : {}) };
 }

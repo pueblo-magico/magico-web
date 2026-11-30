@@ -109,6 +109,9 @@ export function createProposalFields(data, contract, ui) {
     heroNote: text('Texto de apoyo de la portada', data.heroNote),
     palette: select('Paleta de marca', { '': 'Predeterminada', forest: 'Bosque', gold: 'Dorado', earth: 'Tierra' }, data.palette || ''),
   };
+  if (composerProps.servicesLayout) design.servicesLayout = select('Mostrar servicios incluidos y excluidos', {
+    '': 'Según la plantilla', per_offer: 'Dentro de cada opción', below_offers: 'Debajo de las tarjetas de precios',
+  }, data.servicesLayout || '');
   return { node: el('div', {},
     block('Plantilla y acceso', grid({ presets, status, expiry }), el('p', { className: 'facts' }, 'La vigencia comercial y el vencimiento del enlace son fechas independientes.'), addStarters),
     block('Diseño', grid(design)),

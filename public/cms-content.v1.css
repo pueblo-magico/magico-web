@@ -89,6 +89,18 @@ iframe { width: 100%; min-height: 500px; border: 1px solid var(--line); border-r
 .quote-card { min-width:0; padding:1.1rem; border-radius:1rem; border:1px solid #d8e0d5; background:#fff; overflow-wrap:anywhere; }
 .quote-recommended { border:2px solid #8d5c2f; background:#fffdf5; }
 .quote-card h3,.quote-card h4 { margin:.65rem 0; }
+.quote-services-below {
+  margin: 1.5rem 0; padding: 1rem clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid #16493626; border-radius: .55rem; background: #fff5;
+}
+.quote-service-lists {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem 1rem;
+}
+.quote-service-list h4 { margin: .65rem 0 .35rem; font-size: .95rem; }
+#cms-page :is(.av360,.quote-page) .quote-service-list ul { margin: .35rem 0 .8rem; padding-inline-start: 1.25rem; list-style: disc; }
+#cms-page :is(.av360,.quote-page) .quote-service-list li { display: list-item; margin: .2rem 0; }
+.quote-service-offer { border-top: 1px solid #16493626; margin-top: .75rem; padding-top: .75rem; }
+#cms-page :is(.av360,.quote-page) .quote-service-offer h3 { margin: 0 0 .25rem; font: inherit; font-weight: 650; }
 .quote-total strong { color:#164a36; font-size:1.35rem; }
 .quote-page details { margin-top:.7rem; border:1px solid #d8e0d5; padding:.75rem; border-radius:.65rem; }
 .quote-page summary { cursor:pointer; color:#164a36; font-weight:650; }

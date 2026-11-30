@@ -3,6 +3,7 @@ import { marked, type Token } from 'marked';
 import type { ProposalContent } from './content.ts';
 import type { Photo } from './event-layout.ts';
 import { safeEventLink } from './event-layout.ts';
+import { serviceList, serviceLists, servicesBelowOffers } from './proposal-services.ts';
 import { optionTotals, PROPOSAL_PRESETS, type ProposalSection } from './proposal-layout.ts';
 
 export function quoteBody(data: ProposalContent, esc: (s: string) => string, date: (s: string) => string, today: string, previewFrame = false) {
@@ -62,7 +63,7 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
   const expired = !!data.validThrough && data.validThrough < today;
   const validity = data.validThrough ? (expired ? 'Vigencia comercial vencida el ' : 'Vigencia comercial hasta el ') + date(data.validThrough)
     : 'Vigencia comercial a confirmar';
-  const scope = (label: string, list: string[]) => list.length ? '<h4>' + label + '</h4><ul>' + list.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
+  const servicesInCards = quote.servicesLayout !== 'below_offers';
 
   const optionFacts = quote.options.map(option => ({ option, ...optionTotals(option.pricing) }));
   const anchor = (id: string) => (aula && previewFrame ? 'about:srcdoc' : '') + '#' + esc(id);
@@ -80,9 +81,9 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
         '<p class="quote-total"><strong>' + (totalMinor === null ? 'A confirmar' : money(totalMinor)) + '</strong>' +
         (totalMinor === null ? '' : aula && quote.status === 'preliminary' ? ' subtotal estimado' : ' total cotizado') + '</p>' + rate +
         (balanceMinor === null ? '' : line('Seña a cuenta: ' + money(advanceMinor!) + ' · Saldo: ' + money(balanceMinor), 'facts')) +
-        scope('Incluye', o.scope.included) + scope('No incluye', o.scope.excluded) + scope('Opcionales', o.scope.optional) +
+        (servicesInCards ? serviceLists(o.scope, esc) : '') + serviceList('Opcionales', o.scope.optional, esc) +
         (o.itinerary.length && !aula ? '<details><summary>Ver itinerario</summary>' + itinerary(o) + '</details>' : '') + '</article>';
-    }).join('') + '</div></section>' : '';
+    }).join('') + '</div>' + (servicesInCards ? '' : servicesBelowOffers(quote.options, esc)) + '</section>' : '';
   const contact = quote.contact && /^https:\/\//i.test(quote.contact.href) ? safeEventLink(quote.contact.href) : '';
   if (aula) return aulaVerdeProposal(data, { esc, anchor, rate: n => esc(new Intl.NumberFormat('es-AR').format(n / 100)), block: section, validity, contact });
   const retreat = quote.preset === 'retreat-default' || quote.preset === 'retreat-premium';
