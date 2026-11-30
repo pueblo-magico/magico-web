@@ -757,7 +757,8 @@ test('proposal schema and composed quote work end-to-end through the service API
   const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
   assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
   const schema = await (await invoke('proposal-schema')).json();
-  assert.equal(schema.revision, 3);
+  assert.equal(schema.revision, 4);
+  assert.deepEqual(schema.draftSchema.properties.composer.properties.servicesLayout.enum, ['per_offer', 'below_offers']);
   const textBlock = schema.draftSchema.properties.composer.properties.blocks.items.oneOf.find(block => block.properties.type.const === 'text');
   assert.deepEqual(textBlock.properties.textAlign.enum, ['start', 'center']);
   assert.deepEqual(Object.keys(schema.presets), ['retreat', 'corporate', 'aula-verde-school', 'aula-verde-empresa', 'retreat-default', 'retreat-premium']);
@@ -822,11 +823,12 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
       blocks: [{ id: 'vigencia', type: 'text', title: 'Vigencia', body: 'Válido por 15 días.', textAlign: 'center' }], options: [{
       id: 'explorar-y-convivir', title: 'Explorar y convivir', duration: '4 días · 3 noches',
       pricing: { mode: 'per_person', amountMinor: 45_000_000, quantity: 50 },
+      scope: { included: ['Alojamiento'], excluded: ['Transporte'] },
       itinerary: ['Llegar', 'Trekking guiado en inglés', 'Aprender', 'Regresar'].map(title => ({ title, text: title })),
     }, {
       id: 'investigar-y-crear', title: 'Investigar y crear', duration: '5 días · 4 noches',
       pricing: { mode: 'per_person', amountMinor: 54_000_000, quantity: 50, advanceMinor: 100_000_000 },
-      scope: { included: ['Jornada adicional de investigación'], excluded: ['Transporte'], optional: ['Observación astronómica'] },
+      scope: { included: ['Alojamiento', 'Jornada adicional de investigación'], excluded: ['Transporte'], optional: ['Observación astronómica'] },
       itinerary: ['Llegar', 'Trekking guiado en inglés', 'Investigar', 'Crear', 'Regresar'].map(title => ({ title, text: title })),
     }] },
   } })).json();
@@ -841,7 +843,9 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   assert.match(preview.markup, /450\.000/);
   assert.match(preview.markup, /540\.000/);
   assert.match(preview.markup, /Seña a cuenta: ARS 1\.000\.000 · Saldo: ARS 26\.000\.000/);
-  assert.match(preview.markup, /Incluye en este programa.*Jornada adicional de investigación/s);
+  const cards = /<div class="av-rate-grid">(.*?)<div class="quote-services-below">/s.exec(preview.markup)[1];
+  assert.doesNotMatch(cards, /<h4>(Incluye|No incluye)<\/h4>/);
+  assert.match(preview.markup, /class="quote-services-below".*En todas las opciones.*Incluye.*Alojamiento.*No incluye.*Transporte.*Investigar y crear.*Jornada adicional de investigación/s);
   assert.match(preview.markup, /Opcionales.*Observación astronómica/s);
   assert.match(preview.markup, /Adultos acompañantes bonificados al 100%/);
   assert.match(preview.markup, /15 días desde su fecha de emisión/);
@@ -877,6 +881,15 @@ test('Aula Verde renders a branded private proposal with an open itinerary', asy
   const redeemed = await proposalBySlug.onRequestPost(proposalRoute('british-aires', sharedLink.hash.slice(1)));
   assert.equal(redeemed.status, 200);
   assert.match(await redeemed.text(), /Aula Verde × British Aires/);
+
+  const inCards = await invoke('save', { ...action(released), slug: released.slug,
+    draft: { ...draft.draft, composer: { ...draft.draft.composer, servicesLayout: 'per_offer' } } });
+  assert.equal(inCards.status, 200);
+  assert.equal((await inCards.json()).draft.composer.servicesLayout, 'per_offer');
+  const inCardsPreview = await (await invoke('preview', { id: draft.id })).json();
+  assert.doesNotMatch(inCardsPreview.markup, /class="quote-services-below"/);
+  assert.equal((inCardsPreview.markup.match(/<h4>Incluye<\/h4>/g) ?? []).length, 2);
+  assert.equal((inCardsPreview.markup.match(/<h4>No incluye<\/h4>/g) ?? []).length, 2);
 });
 
 test('proposal options reject invalid prices, duplicate anchors and remote private media; preliminary can leave price pending', async () => {
