@@ -104,7 +104,7 @@ export function aulaVerdeProposal(data: ProposalContent, { esc, anchor, rate, bl
       '<div class="av-rate-grid">' + options.map(option => '<article><span class="av-eyebrow">Programa ' + option.letter + ' · ' +
         esc(option.duration) + '</span>' + programPrice(option) + button('Consultar Programa ' + option.letter, option) + '</article>').join('') + '</div>' +
       paragraph(included.length ? 'Incluye ' + included.join(', ') + '.' : '') +
-      paragraph(data.terms, 'multiline') + paragraph(validity, 'av-small') + '</div></section>' : '') +
+      paragraph(data.terms, 'multiline') + paragraph(data.validThrough ? validity : '', 'av-small') + '</div></section>' : '') +
     (contact ? '<section class="av-contact" id="contacto"><p class="av-eyebrow">Una primera escuela, un proyecto compartido</p>' +
       '<h2>Diseñemos la próxima<br>experiencia juntos.</h2>' + button(quote.contact!.label) + '</section>' : '') +
     '<footer class="av-footer">' + logo + '<span>Los Gigantes, Córdoba, Argentina</span><span>Aula Verde' +
