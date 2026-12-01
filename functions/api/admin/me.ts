@@ -8,7 +8,7 @@ export async function onRequestGet({ request, env }: any) {
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
 
-  return new Response(JSON.stringify({ email: auth.email, rol: auth.rol }), {
+  return new Response(JSON.stringify({ email: auth.email, rol: auth.rol, csrfToken: auth.csrfToken }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });

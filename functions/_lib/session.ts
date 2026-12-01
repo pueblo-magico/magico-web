@@ -5,6 +5,7 @@
 
 export const COOKIE_NAME = 'pm_admin_session';
 const SESSION_DIAS = 30;
+const CSRF_CONTEXT = 'pm_admin_csrf_v1';
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = '';
@@ -47,6 +48,26 @@ export async function verifySessionToken(token: string, secret: string): Promise
     return { email: payload.email };
   } catch {
     return null;
+  }
+}
+
+export async function createSessionCsrfToken(sessionToken: string, secret: string): Promise<string> {
+  const key = await hmacKey(secret);
+  const firma = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${CSRF_CONTEXT}:${sessionToken}`));
+  return toBase64Url(new Uint8Array(firma));
+}
+
+export async function verifySessionCsrfToken(csrfToken: string, sessionToken: string, secret: string): Promise<boolean> {
+  try {
+    const key = await hmacKey(secret);
+    return await crypto.subtle.verify(
+      'HMAC',
+      key,
+      fromBase64Url(csrfToken) as BufferSource,
+      new TextEncoder().encode(`${CSRF_CONTEXT}:${sessionToken}`)
+    );
+  } catch {
+    return false;
   }
 }
 
