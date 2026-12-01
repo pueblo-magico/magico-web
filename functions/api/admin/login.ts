@@ -8,7 +8,7 @@
 // bloquean ese email por 15 minutos (columnas intentos_fallidos/bloqueado_hasta).
 
 import { verifyPassword } from '../../_lib/passwords';
-import { createSessionToken, sessionCookieHeader } from '../../_lib/session';
+import { createSessionCsrfToken, createSessionToken, sessionCookieHeader } from '../../_lib/session';
 
 const MAX_INTENTOS = 5;
 const BLOQUEO_MINUTOS = 15;
@@ -66,5 +66,6 @@ export async function onRequestPost({ request, env }: any) {
     .run();
 
   const token = await createSessionToken(usuario.email, env.SESSION_SECRET);
-  return json({ ok: true, email: usuario.email, rol: usuario.rol }, 200, { 'Set-Cookie': sessionCookieHeader(token) });
+  const csrfToken = await createSessionCsrfToken(token, env.SESSION_SECRET);
+  return json({ ok: true, email: usuario.email, rol: usuario.rol, csrfToken }, 200, { 'Set-Cookie': sessionCookieHeader(token) });
 }
