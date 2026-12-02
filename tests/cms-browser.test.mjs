@@ -519,7 +519,7 @@ test('mobile composed proposal previews, publishes and navigates without overwri
   await page.getByLabel('Tu clave personal').fill(key);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   assert.equal(page.url(), newProposalUrl);
-  await page.getByLabel('Plantilla de presupuesto').selectOption('corporate');
+  await page.getByLabel('Plantilla de presupuesto').selectOption('retreat-default');
   await page.getByRole('button', { name: 'Agregar secciones de la plantilla' }).click();
   assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 3);
   for (let i = 0; i < 3; i++) {

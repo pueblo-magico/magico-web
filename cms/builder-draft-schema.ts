@@ -1,5 +1,6 @@
 import { COMPOSITION_LAYOUTS, ICON_NAMES, LIST_LAYOUTS, SECTION_TYPES } from './event-layout.ts';
 import { faqIcons, pricingAccents, pricingBackgrounds, teamCardBackgrounds, teamLayouts } from './event-layout-schema.ts';
+import { MAX_RESERVAS_PRICE_OPTIONS, RESERVAS_OPTION_CODE } from './reservas-event-pricing.ts';
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
 const enumeration = (values: readonly string[]) => ({ type: 'string', enum: values });
@@ -8,7 +9,7 @@ const object = (properties: object, required: string[] = []) =>
   ({ type: 'object', properties, additionalProperties: false, ...(required.length ? { required } : {}) });
 const nullable = (item: object) => ({ anyOf: [item, { type: 'null' }] });
 const boolean = { type: 'boolean' };
-const img = (local: boolean) => ({ ...text(500), pattern: local ? '^(?:/uploads/|$)' : '^(?:https://|/uploads/|$)' });
+const img = (local: boolean) => ({ ...text(500), pattern: local ? '^(?:/uploads/|$)' : '^(?:[Hh][Tt][Tt][Pp][Ss]://|/uploads/|$)' });
 const photo = (local: boolean) => object({ src: img(local), alt: text(180), caption: text(180) });
 const action = object({ label: text(70), href: text(500) });
 const actions = array(action, 2);
@@ -50,7 +51,8 @@ const sectionFields = {
     currency: enumeration(['ARS', 'USD']), unit: text(80), text: text(1000), highlighted: boolean,
     action: nullable(action), colors, badge: text(48), features: array(text(180), 12),
   }), 8), bookingUrl: text(500), showPaymentPlans: boolean, paymentPlansLayout: enumeration(['cards', 'below', 'summary']),
-    optionColors: { type: 'object', additionalProperties: colors } },
+    optionColors: { type: 'object', maxProperties: MAX_RESERVAS_PRICE_OPTIONS,
+      propertyNames: { pattern: RESERVAS_OPTION_CODE.source }, additionalProperties: colors } },
   team: { layout: enumeration(Object.keys(teamLayouts)), items: array(object({
     name: text(110), role: text(100), text: text(1000), image: eventPhoto, link: text(500),
     background: enumeration(Object.keys(teamCardBackgrounds)),

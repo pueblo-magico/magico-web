@@ -32,11 +32,11 @@ export type ReservasEventOffer = {
 };
 
 const bookingPath = /^\/(eventos|retiros)\/([a-f0-9]{32})\/?$/i;
-const optionCode = /^(?:general|op_[a-f0-9]{32})$/;
+export const RESERVAS_OPTION_CODE = /^(?:general|op_[a-f0-9]{32})$/;
 export const MAX_RESERVAS_PRICE_OPTIONS = 12;
 
 export function isReservasOptionCode(value: unknown): value is string {
-  return typeof value === 'string' && optionCode.test(value);
+  return typeof value === 'string' && RESERVAS_OPTION_CODE.test(value);
 }
 
 function httpsUrl(value: unknown) {

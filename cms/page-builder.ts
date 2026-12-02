@@ -14,7 +14,9 @@ const eventTemplates = {
 
 const templates = [
   ...Object.entries(eventTemplates).map(([id, value]) => ({ id, kind: 'event', ...value })),
-  ...Object.entries(PROPOSAL_PRESETS).map(([preset, { label }]) => ({ id: 'proposal-' + preset, kind: 'proposal', label })),
+  ...Object.entries(PROPOSAL_PRESETS)
+    .filter(([preset]) => preset !== 'retreat' && preset !== 'corporate')
+    .map(([preset, { label }]) => ({ id: 'proposal-' + preset, kind: 'proposal', label })),
 ];
 const sources = [{ id: festivalBuilderSource.id, kind: 'event', label: festivalBuilderSource.label, url: festivalBuilderSource.url }];
 
@@ -30,14 +32,14 @@ const serviceActions = {
   lookup: { input: '{kind, slug}', result: 'Same as open, by slug' },
   create: { input: '{kind, slug, draft, publish?}', result: 'Created entry; use publish:false to save as draft' },
   save: { input: '{id, version, draft, slug?}', result: 'Saved draft at the next version' },
-  preview: { input: '{id, version?}', result: 'Saved draft HTML and preview capabilities' },
-  'preview-link': { input: '{id, version, ttlSeconds?}', result: 'Private version-bound link and expiry' },
+  preview: { input: '{id, version?}', result: '{markup, interactive, bookingLinks?}' },
+  'preview-link': { input: '{id, version, ttlSeconds?}', result: '{link, expiresAt}; link is relative to the CMS origin and expires when the draft version changes' },
   validate: { input: '{kind, slug, draft}', result: 'Publish validation, with field errors on 400' },
   publish: { input: '{id, version, draft?, slug?}', result: 'Published entry' },
   unpublish: { input: '{id, version}', result: 'Entry with publication withdrawn' },
   'rotate-link': { input: '{id, version}', result: 'New link for a published proposal' },
   'set-proposal-access': { input: '{id, version, mode, username?, password?}', result: 'Updated access for the current proposal publication' },
-  activity: { input: '{id}', result: 'Up to 30 audited actions' },
+  activity: { input: '{id}', result: '{items}; up to 30 audited actions' },
   'suggest-copy-slug': { input: '{kind, slug}', result: 'Available slug suggestion' },
 };
 export const isEditorialServiceAction = (value: unknown): value is keyof typeof serviceActions =>
@@ -73,7 +75,7 @@ export function builderSchema(kind?: Kind) {
         '400': 'Invalid input or draft; fields maps field paths to messages when available.',
         '401': 'Missing or invalid service key.', '403': 'Requires HTTPS and a server-side request.',
         '404': 'Unknown action, source, or entry.', '409': 'Slug conflict or stale version.',
-        '413': 'Request body exceeds the CMS limit.', '415': 'Expected application/json.',
+        '405': 'Use POST.', '413': 'Request body exceeds 192,000 bytes.', '415': 'Expected application/json.',
         '422': 'Linked Reservas offer or preview image could not be prepared.', '503': 'CMS unavailable.',
       },
     },
