@@ -1,4 +1,5 @@
 import { aulaVerdeProposal } from './proposal-aula-verde.ts';
+import { retreatProposal } from './proposal-retreat.ts';
 import { marked, type Token } from 'marked';
 import type { ProposalContent } from './content.ts';
 import type { Photo } from './event-layout.ts';
@@ -79,6 +80,8 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
   const expired = !!data.validThrough && data.validThrough < today;
   const validity = data.validThrough ? (expired ? 'Vigencia comercial vencida el ' : 'Vigencia comercial hasta el ') + date(data.validThrough)
     : 'Vigencia comercial a confirmar';
+  const contact = quote.contact && /^https:\/\//i.test(quote.contact.href) ? safeEventLink(quote.contact.href) : '';
+  if (quote.retreatLayout) return retreatProposal(data, { esc, rich, section, validity, contact, previewFrame });
   const servicesInCards = quote.servicesLayout !== 'below_offers';
 
   const optionFacts = quote.options.map(option => ({ option, ...optionTotals(option.pricing) }));
@@ -100,7 +103,6 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
         (servicesInCards ? serviceLists(o.scope, esc) : '') + serviceList('Opcionales', o.scope.optional, esc) +
         (o.itinerary.length && !aula ? '<details><summary>Ver itinerario</summary>' + itinerary(o) + '</details>' : '') + '</article>';
     }).join('') + '</div>' + (servicesInCards ? '' : servicesBelowOffers(quote.options, esc)) + '</section>' : '';
-  const contact = quote.contact && /^https:\/\//i.test(quote.contact.href) ? safeEventLink(quote.contact.href) : '';
   if (aula) return aulaVerdeProposal(data, { esc, anchor, rate: n => esc(new Intl.NumberFormat('es-AR').format(n / 100)), block: section, validity, contact });
   const retreat = quote.preset === 'retreat-default' || quote.preset === 'retreat-premium';
   const variant = retreat ? ' quote-' + quote.preset : '';

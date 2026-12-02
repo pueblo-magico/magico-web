@@ -53,6 +53,13 @@ export function createProposalFields(data, contract, ui) {
 
   const presets = select('Plantilla de presupuesto', Object.fromEntries(Object.entries(contract.presets)
     .filter(([key]) => key === data.preset || (key !== 'retreat' && key !== 'corporate')).map(([key, value]) => [key, value.label])), data.preset || 'retreat-default');
+  let retreatLayout = data.retreatLayout;
+  presets.field.addEventListener('change', () => {
+    const preset = presets.field.value;
+    retreatLayout = preset === 'retreat-default' || preset === 'retreat-premium'
+      ? preset === data.preset ? data.retreatLayout : composerProps.retreatLayout?.const
+      : undefined;
+  });
   const status = select('Estado comercial', { preliminary: 'Preliminar', firm: 'Firme' }, data.status || 'preliminary');
   const expiry = text('Vencimiento del enlace privado (inclusive)', data.linkExpiresOn, { type: 'date' });
   const blocks = createEventFields({ sections: data.blocks || [] }, ui, {
@@ -120,6 +127,7 @@ export function createProposalFields(data, contract, ui) {
     const call = readGroup(contact, 'composer.contact');
     const visual = readGroup(design, 'composer');
     return { preset: presets.read('composer.preset'), status: status.read('composer.status'), linkExpiresOn: expiry.read('composer.linkExpiresOn'),
+      ...(retreatLayout ? { retreatLayout } : {}),
       ...Object.fromEntries(Object.entries(visual).filter(([, value]) => value)),
       options: options.read('composer.options'), blocks: blocks.readSections('composer.blocks'), contact: Object.values(call).some(Boolean) ? call : null };
   } };
