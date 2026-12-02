@@ -38,6 +38,7 @@ const serviceActions = {
   publish: { input: '{id, version, draft?, slug?}', result: 'Published entry' },
   unpublish: { input: '{id, version}', result: 'Entry with publication withdrawn' },
   'rotate-link': { input: '{id, version}', result: 'New link for a published proposal' },
+  'set-proposal-access': { input: '{id, version, mode, username?, password?}', result: 'Updated access for the current proposal publication' },
   activity: { input: '{id}', result: '{items}; up to 30 audited actions' },
   'suggest-copy-slug': { input: '{kind, slug}', result: 'Available slug suggestion' },
 };

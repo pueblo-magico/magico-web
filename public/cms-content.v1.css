@@ -113,6 +113,7 @@ iframe { width: 100%; min-height: 500px; border: 1px solid var(--line); border-r
 }
 
 .editor label[hidden] { display:none; }
+.cms-proposal-credentials[hidden] { display:none; }
 .cms-image-field > button { margin-top: .4rem; }
 .cms-media-picker {
   width: min(54rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem);

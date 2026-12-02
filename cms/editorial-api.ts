@@ -52,5 +52,5 @@ export async function editorialAction(
     return json({ markup: await preview.text(), interactive: entry.kind === 'event' && !!env.ASSETS,
       ...(bookingLinks ? { bookingLinks } : {}) });
   }
-  return adminAction(action, env, db, who, input);
+  return adminAction(action, env, db, who, input, new URL(requestUrl).origin);
 }

@@ -35,7 +35,7 @@ export async function onRequest({ request, env, params }: CmsContext) {
     if (action === 'lookup') {
       const entry = await loadEntryBySlug(db, parseKind(input.kind), parseSlug(input.slug));
       if (!entry) throw new CmsError(404, 'No encontramos esa página.', 'entry_not_found');
-      return json(await entryDetails(env, entry));
+      return json(await entryDetails(env, entry, new URL(request.url).origin));
     }
     return await editorialAction(action, env, db, who, input, request.url);
   } catch (error) {
