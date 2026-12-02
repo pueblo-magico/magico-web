@@ -1,0 +1,158 @@
+body:has(#cms-page > .retreat-template) > .brandbar { display: none; }
+#cms-page:has(> .retreat-template) { width: 100%; max-width: none; padding: 0; margin: 0; }
+
+.retreat-template {
+  --retreat-green: #005333;
+  --retreat-dark: #003d27;
+  --retreat-gold: #d4af37;
+  --retreat-sand: #f3eee5;
+  --retreat-cream: #fdfbf7;
+  --retreat-clay: #aa3e11;
+  --retreat-muted: #634733;
+  --retreat-header-height: 72px;
+  background: var(--retreat-cream);
+  color: var(--retreat-muted);
+  font-family: Jost, system-ui, sans-serif;
+  line-height: 1.65;
+}
+.retreat-premium {
+  --retreat-green: #064d3b;
+  --retreat-dark: #082f27;
+  --retreat-gold: #c9a94e;
+  --retreat-sand: #efe8da;
+  --retreat-cream: #fbf8f0;
+  --retreat-clay: #994f35;
+  --retreat-muted: #53635a;
+}
+.retreat-palette-gold { --retreat-gold: #e6bb5a; --retreat-sand: #faf1dc; }
+.retreat-palette-earth { --retreat-gold: #e2b58c; --retreat-sand: #f4e7dc; --retreat-clay: #833e2a; }
+.retreat-template h1, .retreat-template h2, .retreat-template h3, .retreat-amount strong, .retreat-duration {
+  font-family: 'Gilda Display', Georgia, serif;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--retreat-green);
+}
+.retreat-template h1 { font-size: clamp(2.4rem, 6vw, 4.7rem); margin: .2em 0; max-width: 58rem; }
+.retreat-template h2 { font-size: clamp(2rem, 4.2vw, 3.65rem); margin: .25em 0 .45em; }
+.retreat-template h3 { font-size: clamp(1.3rem, 2.2vw, 1.85rem); margin: .2em 0 .4em; }
+.retreat-template section[id] { scroll-margin-top: calc(var(--retreat-header-height) + 2rem); }
+.retreat-header, .retreat-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  background: var(--retreat-cream); padding: .35rem max(5vw, 1.2rem);
+}
+.retreat-header { position: sticky; top: 0; z-index: 10; height: var(--retreat-header-height); border-bottom: 1px solid #00533320; }
+.retreat-header img, .retreat-footer img { width: 112px; height: 58px; object-fit: contain; }
+.retreat-footer { padding-block: 1.5rem; border-top: 1px solid #00533320; }
+.retreat-validity {
+  position: fixed; inset: var(--retreat-header-height) max(5vw, 1.2rem) auto;
+  display: flex; justify-content: flex-end; z-index: 9; pointer-events: none;
+}
+.retreat-validity span {
+  color: white; background: var(--retreat-dark); border-radius: 0 0 .75rem .75rem; padding: .45rem .85rem;
+  text-align: center; text-transform: uppercase; letter-spacing: .12em; font-size: .72rem;
+}
+.retreat-inner { max-width: 72rem; padding-inline: clamp(1.25rem, 4.8vw, 3rem); margin: auto; width: 100%; }
+.retreat-hero, .retreat-closing-photo { position: relative; isolation: isolate; overflow: hidden; background: var(--retreat-dark); color: white; }
+.retreat-hero { display: flex; align-items: flex-end; min-height: 100svh; padding: 9rem 0 clamp(3.5rem, 8vw, 7rem); }
+.retreat-hero > img, .retreat-closing-photo > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-width: none;
+  object-fit: cover; border-radius: 0; z-index: -2;
+}
+.retreat-hero::before, .retreat-closing-photo::before { position: absolute; inset: 0; z-index: -1; content: ""; }
+.retreat-hero::before { background: linear-gradient(0deg, #000e, #0006 62%, #0002); }
+.retreat-premium .retreat-hero::before { background: linear-gradient(0deg, #061f1a, #082f27a6 60%, #0003); }
+.retreat-hero > .retreat-inner { margin-block: 0; }
+.retreat-hero h1, .retreat-closing-photo h2 { color: white; }
+.retreat-hero h1 em { color: var(--retreat-gold); font-style: normal; }
+.retreat-standard .retreat-hero h1 em { display: block; }
+.retreat-lead { max-width: 44rem; font-size: clamp(1rem, 1.8vw, 1.3rem); color: #fffd; }
+.retreat-eyebrow, .retreat-template .page-section h2 + .facts {
+  margin: 0; color: var(--retreat-clay); font-size: .72rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase;
+}
+.retreat-template .page-section div:has(> h2 + .facts) { display: flex; flex-direction: column; }
+.retreat-template .page-section h2 + .facts { order: -1; }
+.retreat-hero .retreat-eyebrow, .retreat-closing-photo .retreat-eyebrow, .retreat-rate .retreat-eyebrow { color: var(--retreat-gold); }
+.retreat-location { display: inline-flex; margin: 0 .45rem 1.25rem 0; padding: .35rem .8rem; border: 1px solid #fff5; border-radius: 2rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .14em; }
+.retreat-hero-actions, .retreat-summary { display: flex; flex-wrap: wrap; gap: .8rem 1.25rem; align-items: center; }
+.retreat-summary { color: #fffd; font-size: .85rem; font-weight: 600; }
+.retreat-button {
+  display: inline-flex; gap: .65rem; align-items: center; justify-content: center; min-height: 44px;
+  padding: .65rem 1.3rem; border-radius: 2rem; border: 1px solid transparent;
+  background: var(--retreat-gold); color: #201c10; text-decoration: none; font-size: .83rem; font-weight: 700;
+}
+.retreat-button:hover { background: #f1d582; color: #201c10; }
+.retreat-button-outline { background: transparent; border-color: #fff8; color: white; }
+.retreat-template :focus-visible { outline: 3px solid var(--retreat-gold); outline-offset: 4px; }
+
+.retreat-section { margin: 0; padding-block: clamp(3.4rem, 8vw, 7rem); background: white; }
+.retreat-template .page-section { margin: 0; padding: 0; background: none; border: 0; }
+.retreat-template .quote-rich { max-width: none; }
+.retreat-template .quote-card { padding: 1.5rem; border-radius: 1.15rem; border-color: #00533325; min-width: 0; }
+.retreat-template .quote-card figure { margin: 0 0 1rem; }
+.retreat-template .quote-card img { width: 100%; height: auto; object-fit: cover; }
+.retreat-slot-experiencia .quote-rich blockquote { margin: 1.5rem 0 0; padding: 1rem 1.25rem; border-left: 4px solid var(--retreat-gold); border-radius: 1rem; background: var(--retreat-cream); }
+.retreat-format, .retreat-slot-produccion, .retreat-slot-consulta-produccion, .retreat-premium .retreat-slot-alojamiento,
+.retreat-premium .retreat-slot-espacios, .retreat-slot-comodidades { background: var(--retreat-sand); }
+.retreat-format > .retreat-inner > :is(h2,p), .retreat-slot-produccion .page-section > div:first-child,
+.retreat-slot-experiencias-adicionales .page-section > div:first-child, .retreat-premium-pricing > .retreat-inner > :is(h2,p) { text-align: center; }
+.retreat-format-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.5rem; margin-top: 2rem; }
+.retreat-format-card, .retreat-meals { padding: clamp(1rem, 3vw, 2rem); border: 1px solid #00533320; border-radius: 1.6rem; background: white; }
+.retreat-facts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem; margin: 0 0 1.25rem; }
+.retreat-facts > div { border-radius: .75rem; background: var(--retreat-cream); padding: .65rem; }
+.retreat-facts dt { font-size: .72rem; text-transform: uppercase; font-weight: 700; }
+.retreat-facts dd { margin: 0; font-weight: 600; }
+.retreat-rate { overflow-wrap: anywhere; padding: 1.25rem; margin: 0 0 .75rem; background: var(--retreat-green); color: white; border-radius: 1rem; }
+.retreat-rate p:last-child { margin-bottom: 0; }
+.retreat-rate h3 { color: white; }
+.retreat-amount { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: baseline; margin: .7rem 0; }
+.retreat-amount strong { font-size: clamp(1.95rem, 4.4vw, 3.35rem); color: inherit; }
+.retreat-slot-alojamiento .quote-gallery-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+.retreat-slot-alojamiento .quote-gallery-grid > figure { margin: 0; }
+.retreat-slot-alojamiento .quote-gallery-grid > figure:first-child { grid-column: 1 / -1; }
+.retreat-slot-alojamiento .quote-gallery-grid img { width: 100%; height: clamp(7rem, 16vw, 11rem); object-fit: cover; border-radius: 1rem; }
+.retreat-slot-alojamiento .quote-gallery-grid > figure:first-child img { height: clamp(13rem, 27vw, 19rem); border-radius: 1.6rem; }
+.retreat-slot-consulta-produccion { padding-top: 0; text-align: center; }
+.retreat-slot-consulta-produccion .retreat-inner { max-width: 54rem; }
+.retreat-slot-consulta-produccion .retreat-button { margin-top: .5rem; }
+.retreat-standard .retreat-slot-experiencias-adicionales, .retreat-slot-hospitalidad, .retreat-premium .retreat-premium-pricing {
+  background: var(--retreat-green); color: white;
+}
+.retreat-standard .retreat-slot-experiencias-adicionales :is(h2,h3), .retreat-slot-hospitalidad h2,
+.retreat-premium .retreat-premium-pricing :is(h2,h3) { color: white; }
+.retreat-standard .retreat-slot-experiencias-adicionales .facts, .retreat-slot-hospitalidad .facts,
+.retreat-premium .retreat-premium-pricing .retreat-eyebrow { color: var(--retreat-gold); }
+.retreat-standard .retreat-slot-experiencias-adicionales .quote-card { background: #ffffff14; border-color: #fff3; }
+.retreat-standard .retreat-slot-experiencias-adicionales .quote-card h3 { font: inherit; margin: 0; }
+.retreat-slot-espacios { padding-top: 0; }
+.retreat-slot-gastronomia .quote-image-left { display: grid; align-items: center; gap: 2rem; }
+.retreat-slot-gastronomia .quote-image-left img { width: 100%; border-radius: 1.3rem; }
+.retreat-rate-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.25rem; margin-block: 2rem; }
+.retreat-premium .retreat-rate { background: #ffffff16; border: 1px solid #fff5; padding: clamp(1.25rem, 3.8vw, 2.5rem); }
+.retreat-premium .retreat-rate:first-child { background: var(--retreat-cream); color: var(--retreat-green); }
+.retreat-premium .retreat-rate:first-child :is(h3,.retreat-eyebrow) { color: var(--retreat-green); }
+.retreat-rate .retreat-duration { font-size: 1.6rem; color: inherit; }
+.retreat-terms { border-top: 1px solid #fff5; padding-top: 1.25rem; }
+.retreat-closing { text-align: center; }
+.retreat-closing .retreat-inner { max-width: 55rem; }
+.retreat-closing-photo { background: var(--retreat-dark); }
+.retreat-closing-photo::before { background: #003d27db; }
+.retreat-private-note { max-width: 32rem; margin: 1.5rem auto 0; border: 1px solid currentColor; border-radius: .8rem; padding: .8rem; font-size: .82rem; }
+
+@media (min-width: 800px) {
+  .retreat-standard .retreat-slot-alojamiento .page-section,
+  .retreat-slot-gastronomia .quote-image-left,
+  .retreat-standard .retreat-slot-experiencia .page-section > div:first-child {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2rem; align-items: center;
+  }
+  .retreat-standard .retreat-slot-experiencia .page-section > div:first-child > :is(h2,p) { grid-column: 1; }
+  .retreat-standard .retreat-slot-experiencia .page-section > div:first-child > .quote-rich { grid-column: 2; grid-row: 1 / span 2; }
+  .retreat-standard .retreat-slot-alojamiento .quote-gallery-grid, .retreat-slot-gastronomia figure { grid-column: 1; grid-row: 1; }
+  .retreat-standard .retreat-slot-alojamiento .page-section > div:first-child, .retreat-slot-gastronomia .quote-image-left > div { grid-column: 2; }
+}
+@media (max-width: 679px) {
+  .retreat-template { --retreat-header-height: 64px; }
+  .retreat-validity { justify-content: center; }
+  .retreat-format-grid, .retreat-rate-grid { grid-template-columns: minmax(0,1fr); }
+  .retreat-facts { grid-template-columns: repeat(auto-fit,minmax(6rem,1fr)); }
+  .retreat-header span { text-align: right; font-size: .85rem; }
+}

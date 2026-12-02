@@ -1,6 +1,6 @@
 import './website-auth-popup.v1.js?v=1';
 import { createEventFields } from './cms-event-editor.v1.js?v=12';
-import { createProposalFields } from './cms-quote-editor.v1.js?v=10';
+import { createProposalFields } from './cms-quote-editor.v1.js?v=11';
 import { openMediaPicker } from './cms-media-picker.v1.js?v=1';
 
 const root = document.querySelector('#cms-editor');
@@ -290,8 +290,9 @@ async function renderRoute() {
       await api('list');
       signedIn = true;
     }
-    const entry = blank(newEntryFormats.get(format));
-    if (format === 'presupuesto-compuesto') entry.draft.composer = {};
+    const entry = format === 'presupuesto-compuesto'
+      ? { ...await api('builder-compose', { template: 'proposal-retreat-default' }), slug: '' }
+      : blank(newEntryFormats.get(format));
     await renderEditor(entry);
     return;
   }

@@ -122,6 +122,53 @@ test('page builder discovers templates, composes Raíz Sonora without writing, a
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_entries').get().n, 1);
 });
 
+test('new retreats use the Jorgelina and Jesús designs and preserve older stored drafts', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, input = {}) => serviceCall(f.env, name, input, { Authorization });
+  for (const [variant, expectedBlocks] of [['default', 8], ['premium', 9]]) {
+    const slug = 'retiro-' + variant;
+    const result = await invoke('builder-compose', { template: 'proposal-retreat-' + variant, slug, draft: {
+      title: 'Retiro de prueba', client: 'Grupo de prueba', dates: 'Julio 2099',
+      composer: { linkExpiresOn: '2099-08-01' },
+    } });
+    assert.equal(result.status, 200);
+    const { draft } = await result.json();
+    assert.equal(draft.composer.retreatLayout, 'mountain-retreat');
+    assert.equal(draft.composer.blocks.length, expectedBlocks);
+    assert.match(draft.composer.contact.href, /^https:\/\/wa.me\//);
+    assert.ok(draft.composer.options.every(option => option.pricing.amountMinor === null));
+    assert.ok(!JSON.stringify(draft).includes('Jorgelina Asís'));
+    assert.ok(!JSON.stringify(draft).includes('Jesús Córdoba'));
+    draft.composer.options.forEach((option, index) => { option.pricing.amountMinor = 30_000_000 + index * 5_000_000; });
+    const payload = { kind: 'proposal', slug, draft };
+    assert.equal((await invoke('validate', payload)).status, 200);
+    const created = await invoke('create', payload);
+    assert.equal(created.status, 201);
+    const entry = await created.json();
+    const { markup } = await (await invoke('preview', action(entry))).json();
+    assert.match(markup, new RegExp('class="retreat-template retreat-' + (variant === 'default' ? 'standard' : 'premium')));
+    assert.match(markup, /cms-retreat\.v1\.css/);
+    assert.match(markup, /Grupo\+de\+prueba/);
+    assert.match(markup, /300\.000/);
+    if (variant === 'default') {
+      assert.match(markup, /retreat-format-grid.+id="inversion".+Alimentación incluida/s);
+      assert.ok(markup.indexOf('id="inversion"') < markup.indexOf('id="alojamiento"'));
+      assert.match(markup, /Pedir presupuesto de producción/);
+    } else {
+      assert.match(markup, /id="inversion".+Experiencia de 2 noches.+Experiencia de 3 noches/s);
+      assert.ok(markup.indexOf('id="comodidades"') < markup.indexOf('id="inversion"'));
+      assert.ok(markup.indexOf('id="inversion"') < markup.indexOf('id="equipo"'));
+    }
+    assert.equal((await invoke('publish', action(entry))).status, 200);
+  }
+  const old = await (await invoke('create', { kind: 'proposal', slug: 'retiro-anterior',
+    draft: { title: 'Versión anterior', composer: { preset: 'retreat-default' } } })).json();
+  const { markup } = await (await invoke('preview', action(old))).json();
+  assert.match(markup, /quote-page quote-retreat-default/);
+  assert.doesNotMatch(markup, /retreat-template/);
+});
+
 test('free landings publish without event dates and compositions validate links and private quote images', async () => {
   const f = fixture();
   const { Authorization } = await serviceKey(f);
@@ -926,7 +973,7 @@ test('proposal schema and composed quote work end-to-end through the service API
   const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
   assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
   const schema = await (await invoke('proposal-schema')).json();
-  assert.equal(schema.revision, 5);
+  assert.equal(schema.revision, 6);
   assert.deepEqual(schema.draftSchema.properties.composer.properties.servicesLayout.enum, ['per_offer', 'below_offers']);
   const textBlock = schema.draftSchema.properties.composer.properties.blocks.items.oneOf.find(block => block.properties.type.const === 'text');
   assert.deepEqual(textBlock.properties.textAlign.enum, ['start', 'center']);
