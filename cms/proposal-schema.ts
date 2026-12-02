@@ -1,6 +1,7 @@
 import { PROPOSAL_PALETTES, PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES, PROPOSAL_SERVICES_LAYOUTS, PROPOSAL_TEXT_ALIGNS } from './proposal-layout.ts';
 import { ICON_NAMES, LIST_LAYOUTS } from './event-layout.ts';
 import { compositionProperties } from './builder-draft-schema.ts';
+import { RETREAT_LAYOUT } from './retreat-template.ts';
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
 const enumOf = (values: readonly string[]) => ({ type: 'string', enum: values });
@@ -34,7 +35,7 @@ const option = obj({
 });
 
 export const proposalContract = {
-  revision: 5,
+  revision: 6,
   presets: PROPOSAL_PRESETS,
   draftSchema: {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -49,6 +50,8 @@ export const proposalContract = {
       composer: obj({
         preset: enumOf(Object.keys(PROPOSAL_PRESETS)), status: enumOf(['preliminary', 'firm']),
         heroTitle: text(110), heroNote: text(300), palette: enumOf(PROPOSAL_PALETTES),
+        retreatLayout: { const: RETREAT_LAYOUT,
+          description: 'Identifica el diseño del constructor para Retiro Estándar y Premium. La plantilla lo asigna al crear. Conservá este valor al editar.' },
         servicesLayout: { ...enumOf(PROPOSAL_SERVICES_LAYOUTS),
           description: 'Dónde mostrar Incluye y No incluye. per_offer los muestra dentro de cada opción. below_offers agrupa ambos debajo de las tarjetas y distingue las diferencias por opción.' },
         linkExpiresOn: date, options: list(option, 6), blocks: list(block, 10),
