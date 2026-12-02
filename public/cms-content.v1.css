@@ -133,3 +133,12 @@ iframe { width: 100%; min-height: 500px; border: 1px solid var(--line); border-r
 }
 .cms-media-choice img { width: 100%; aspect-ratio: 4/3; object-fit: contain; background: #f4f4ef; }
 .cms-media-choice small { font-weight: normal; }
+.cms-composition { display: grid; gap: clamp(0.75rem, 2vw, 1.5rem); align-items: start; }
+.cms-composition > * { min-width: 0; }
+.cms-composition img { max-width: 100%; }
+@media (min-width: 42rem) {
+  .cms-composition-two-columns, .cms-composition-three-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 64rem) {
+  .cms-composition-three-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

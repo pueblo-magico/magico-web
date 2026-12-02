@@ -36,6 +36,9 @@ export function mapEventImages(event: EventContent, map: (source: string, field:
         case 'list': return { ...section, items: items(section.items, path) };
         case 'team': return { ...section, items: items(section.items, path) };
         case 'testimonials': return { ...section, items: items(section.items, path) };
+        case 'composition': return { ...section, blocks: section.blocks.map((part, j) =>
+          part.type === 'image' || part.type === 'card'
+            ? { ...part, image: photo(part.image, path + '.blocks.' + j + '.image') } : part) };
         default: return section;
       }
     }),

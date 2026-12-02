@@ -33,6 +33,8 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 
 | Acción | Cuerpo | Resultado |
 | --- | --- | --- |
+| builder-schema | {kind?} | Catálogo de plantillas y fuentes, componentes, esquemas de borrador y referencia de acciones |
+| builder-compose | {kind?, template?, source?, sourceId?, slug?, draft?} | Borrador normalizado sin guardar. Ver [Constructor de páginas](cms-page-builder.md) |
 | proposal-schema | {} | Revisión, presets y JSON Schema de Presupuestos compuestos |
 | event-layout-schema | {} | Revisión, rutas y opciones de diseño para el equipo, paleta de precios, límites e íconos de preguntas frecuentes |
 | check-reservas-link | {bookingUrl} | {offer}, opciones vigentes con código, descripción, precio, checkout y recomendación de Reservas del mismo ambiente |
@@ -49,6 +51,8 @@ conflicto de versión: comparar el borrador nuevo con el reabierto.
 | rotate-link | {id, version} | Solo presupuesto publicado; revoca el enlace anterior |
 | activity | {id} | Hasta 30 acciones con fecha, versión y etiqueta |
 | suggest-copy-slug | {kind, slug} | {slug}, sugerencia disponible en ese momento |
+| list-media | {query?, offset?, limit?} | Imágenes de la biblioteca, total y próxima posición |
+| set-proposal-access | {id, version, mode, username?, password?} | Modifica el acceso a la publicación actual de un presupuesto |
 
 Para duplicar: open → suggest-copy-slug → create sin publish. El identificador
 no cambia tras la primera publicación. Los objetos draft siguen el mismo modelo

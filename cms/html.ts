@@ -1,6 +1,7 @@
 import { quoteBody } from './proposal-page.ts';
 import { cordobaDay, dateLabel, eventDateLabel, totalMinor, type Content, type Section } from './content.ts';
 import { privateHeaders } from './store.ts';
+import { safeEventLink, type Action, type EventSection, type Photo } from './event-layout.ts';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escape = (s: string) => s.replace(/[&<>"']/g, c => entities[c]);
@@ -38,10 +39,10 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css?v=9">' +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=11">' +
     (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '21' : script === 'draft-preview' ? '8' : '7') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '23' : script === 'draft-preview' ? '8' : '7') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -52,6 +53,24 @@ function image(src: string, alt: string, hero = false) {
 function section(s: Section) {
   return '<section class="page-section"><h2>' + escape(s.title) + '</h2>' +
     (s.text ? '<p class="multiline">' + escape(s.text) + '</p>' : '') + image(s.image, s.alt) + '</section>';
+}
+function composition(s: Extract<EventSection, { type: 'composition' }>) {
+  const photo = (value: Photo | null) => value ? image(value.src, value.alt) : '';
+  const buttons = (actions: Action[]) => actions.map(action => {
+    const href = safeEventLink(action.href);
+    return href && action.label ? '<a class="button" rel="noreferrer" href="' + escape(href) + '">' + escape(action.label) + '</a>' : '';
+  }).join(' ');
+  const text = (value: string) => value ? '<p class="multiline">' + escape(value) + '</p>' : '';
+  return '<div class="cms-composition cms-composition-' + s.layout + '">' + s.blocks.map(part => {
+    switch (part.type) {
+      case 'heading': return '<h3>' + escape(part.title) + '</h3>';
+      case 'text': return text(part.text);
+      case 'image': return photo(part.image);
+      case 'button': return '<div>' + buttons([part.action]) + '</div>';
+      case 'card': return '<article class="quote-card">' + photo(part.image) + '<h3>' + escape(part.title) + '</h3>' +
+        text(part.text) + buttons(part.actions) + '</article>';
+    }
+  }).join('') + '</div>';
 }
 const shellTop = '<header class="brandbar"><a href="/">Pueblo Mágico</a><span>Los Gigantes · Córdoba</span></header>';
 const shellEnd = '<footer class="brandbar"><a href="/">Pueblo Mágico</a><span>Los Gigantes · Córdoba</span></footer>';
@@ -82,7 +101,8 @@ function pageParts(data: Content, previewFrame?: boolean) {
     }
   }
   content += data.sections.map(s => 'type' in s
-    ? '<section id="' + escape(s.id) + '" class="page-section"><h2>' + escape(s.title) + '</h2>' + p(s.body) + '</section>'
+    ? '<section id="' + escape(s.id) + '" class="page-section"><h2>' + escape(s.title) + '</h2>' + p(s.body) +
+      (s.type === 'composition' ? composition(s) : '') + '</section>'
     : section(s)).join('');
   if (!event && data.terms) content += '<section class="page-section"><h2>Condiciones</h2>' + p(data.terms) + '</section>';
   return content;

@@ -97,3 +97,12 @@ ol.event-price-features { list-style:decimal; }
 .event-faq--static details[open] .pm-accordion__state-icon { background:var(--pm-color-action-primary); color:var(--pm-color-accent); }
 .event-faq--static details[open] .pm-accordion__chevron { transform:rotate(180deg); }
 @media(min-width:48rem) { .event-photo-left,.event-photo-right { grid-template-columns:1fr 1fr; }.event-photo-left .event-photo { grid-row:1; grid-column:1; }.event-photo-left .event-section-intro { grid-column:2; grid-row:1; } }
+.cms-composition { display: grid; gap: clamp(0.75rem, 2vw, 1.5rem); align-items: start; }
+.cms-composition > * { min-width: 0; }
+.cms-composition img { max-width: 100%; }
+@media (min-width: 42rem) {
+  .cms-composition-two-columns, .cms-composition-three-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 64rem) {
+  .cms-composition-three-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

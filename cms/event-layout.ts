@@ -1,13 +1,21 @@
 import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, teamCardBackgrounds, teamLayouts, type PricingColors } from './event-layout-schema.ts';
 import { isReservasOptionCode, MAX_RESERVAS_PRICE_OPTIONS, reservasBookingReference } from './reservas-event-pricing.ts';
 
-export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta'] as const;
+export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta', 'composition'] as const;
 export type SectionType = typeof SECTION_TYPES[number];
 export const LIST_LAYOUTS = ['numbered', 'cards', 'icons', 'logos'] as const;
 export const ICON_NAMES = ['mountain', 'calendar', 'pin', 'bed', 'food', 'fire', 'users', 'leaf', 'heart', 'check'] as const;
 
 export type Photo = { src: string; alt: string; caption: string };
 export type Action = { label: string; href: string };
+export const COMPOSITION_LAYOUTS = ['stack', 'two-columns', 'three-columns'] as const;
+export const COMPONENT_TYPES = ['heading', 'text', 'image', 'button', 'card'] as const;
+export type PageComponent =
+  | { type: 'heading'; title: string }
+  | { type: 'text'; text: string }
+  | { type: 'image'; image: Photo | null }
+  | { type: 'button'; action: Action }
+  | { type: 'card'; title: string; text: string; image: Photo | null; actions: Action[] };
 export type EventHero = { subtitle: string; description: string; tagsAbove: string[]; tagsBelow: string[]; actions: Action[] };
 type Base<K extends SectionType> = {
   id: string; type: K; title: string; subtitle: string; body: string; navLabel: string; showInNav: boolean;
@@ -32,7 +40,8 @@ export type EventSection =
   | (Base<'testimonials'> & { items: { name: string; text: string; image: Photo | null; videoId: string }[] })
   | (Base<'faq'> & { items: { question: string; answer: string; icon?: keyof typeof faqIcons }[] })
   | (Base<'gallery'> & { layout: 'grid' | 'rail'; items: Photo[] })
-  | (Base<'cta'> & { image: Photo | null; actions: Action[] });
+  | (Base<'cta'> & { image: Photo | null; actions: Action[] })
+  | (Base<'composition'> & { layout: typeof COMPOSITION_LAYOUTS[number]; blocks: PageComponent[] });
 
 type Fields = Record<string, string>;
 const stableId = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -115,7 +124,7 @@ function read(fields: Fields, publish: boolean) {
   return { issue, obj, text, flag, rows, choice, optionalChoice, photo, action, actions, link };
 }
 
-export function eventHero(input: unknown, fields: Fields, publish: boolean): EventHero {
+export function eventHero(input: unknown, fields: Fields, publish: boolean, requireAction = true): EventHero {
   const r = read(fields, publish);
   const v = r.obj(input, 'hero');
   return {
@@ -123,7 +132,7 @@ export function eventHero(input: unknown, fields: Fields, publish: boolean): Eve
     description: r.text(v.description, 'hero.description', 1800),
     tagsAbove: r.rows(v.tagsAbove, 'hero.tagsAbove', 6, (x, p) => r.text(x, p, 48, 'Escribí la etiqueta.')),
     tagsBelow: r.rows(v.tagsBelow, 'hero.tagsBelow', 6, (x, p) => r.text(x, p, 48, 'Escribí la etiqueta.')),
-    actions: r.actions(v.actions, 'hero.actions', 'Agregá al menos un botón al encabezado.'),
+    actions: r.actions(v.actions, 'hero.actions', requireAction ? 'Agregá al menos un botón al encabezado.' : undefined),
   };
 }
 
@@ -252,6 +261,22 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
       items: r.rows(v.items, key('items'), 16, (x, p) => r.photo(x, p, true)!, 'Agregá al menos una imagen.') };
     case 'cta': return { ...base, type, image: r.photo(v.image, key('image')),
       actions: r.actions(v.actions, key('actions'), 'Agregá al menos un botón.') };
+    case 'composition': return { ...base, type, layout: r.choice(v.layout, key('layout'), COMPOSITION_LAYOUTS, 'stack'),
+      blocks: r.rows(v.blocks, key('blocks'), 16, (input, path): PageComponent => {
+        const part = r.obj(input, path);
+        const type = r.choice(part.type, path + '.type', COMPONENT_TYPES, 'text');
+        if (part.type === undefined) r.issue(path + '.type', 'Elegí el tipo de componente.');
+        const title = () => r.text(part.title, path + '.title', 120, 'Escribí el título.');
+        const text = () => r.text(part.text, path + '.text', 1600, 'Escribí el texto.');
+        switch (type) {
+          case 'heading': return { type, title: title() };
+          case 'text': return { type, text: text() };
+          case 'image': return { type, image: r.photo(part.image, path + '.image', true) };
+          case 'button': return { type, action: r.action(part.action ?? {}, path + '.action') };
+          case 'card': return { type, title: title(), text: r.text(part.text, path + '.text', 1600),
+            image: r.photo(part.image, path + '.image'), actions: r.actions(part.actions, path + '.actions') };
+        }
+      }, 'Agregá al menos un componente.') };
   }
 }
 
@@ -270,5 +295,10 @@ export function validateLayoutLinks(hero: EventHero | undefined, sections: Array
     const typed = s as EventSection;
     if (typed.type === 'cta') typed.actions.forEach((a, i) => link(a, path + '.actions.' + i));
     if (typed.type === 'pricing' && typed.source !== 'reservas') typed.items.forEach((item, i) => link(item.action, path + '.items.' + i + '.action'));
+    if (typed.type === 'composition') typed.blocks.forEach((block, i) => {
+      const target = path + '.blocks.' + i;
+      if (block.type === 'button') link(block.action, target + '.action');
+      if (block.type === 'card') block.actions.forEach((action, j) => link(action, target + '.actions.' + j));
+    });
   });
 }

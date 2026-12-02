@@ -45,6 +45,22 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
       return '<article class="quote-card">' + photo(x.image) + '<h3>' + esc(x.name) + '</h3>' + line(x.role, 'facts') + rich(x.text) +
         (link ? '<a href="' + esc(link) + '" rel="noreferrer">Ver perfil</a>' : '') + '</article>';
     }).join('') + '</div>';
+    if (s.type === 'composition') {
+      const buttons = (actions: readonly { href: string; label: string }[]) => actions.map(({ href, label }) => {
+        const url = safeEventLink(href);
+        return url && label ? '<a class="button" href="' + esc(url) + '" rel="noreferrer">' + esc(label) + '</a>' : '';
+      }).join(' ');
+      details = '<div class="cms-composition cms-composition-' + s.layout + '">' + s.blocks.map(part => {
+        switch (part.type) {
+          case 'heading': return '<h3>' + esc(part.title) + '</h3>';
+          case 'text': return rich(part.text);
+          case 'image': return photo(part.image);
+          case 'button': return '<div>' + buttons([part.action]) + '</div>';
+          case 'card': return '<article class="quote-card">' + photo(part.image) +
+            '<h3>' + esc(part.title) + '</h3>' + rich(part.text) + buttons(part.actions) + '</article>';
+        }
+      }).join('') + '</div>';
+    }
     if (s.type === 'list') {
       const icons: Record<string, string> = { mountain: '⛰', calendar: '▦', pin: '⌖', bed: '◫', food: '♨', fire: '☀', users: '●', leaf: '❋', heart: '♥', check: '✓' };
       const tag = s.layout === 'numbered' ? 'ol' : 'ul';

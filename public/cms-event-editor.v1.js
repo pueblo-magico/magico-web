@@ -1,6 +1,6 @@
 const types = {
   text: 'Texto', list: 'Lista', pricing: 'Precios', team: 'Equipo', testimonials: 'Testimonios',
-  faq: 'Preguntas frecuentes', gallery: 'Galería', cta: 'Invitación final',
+  faq: 'Preguntas frecuentes', gallery: 'Galería', cta: 'Invitación final', composition: 'Composición libre',
 };
 const icons = { '': 'Sin ícono', mountain: 'Montaña', calendar: 'Calendario', pin: 'Lugar',
   bed: 'Alojamiento', food: 'Comidas', fire: 'Fuego', users: 'Personas', leaf: 'Naturaleza', heart: 'Corazón', check: 'Incluido' };
@@ -174,7 +174,28 @@ export function createEventFields(data, ui, config = {}) {
   const tags = (value, label) => collection(label, 'Agregar etiqueta', value || [],
     v => simple(['', 'Etiqueta'], typeof v === 'string' ? v : ''), 6);
   const buttons = (value, label) => collection(label, 'Agregar botón', value || [], a => fields(actionFields, a), 2);
-  const baseHero = data.hero || { actions: [{ label: data.ctaLabel || '', href: data.ctaUrl || '' }] };
+  function composition(section) {
+    const componentLabels = { heading: 'Título', text: 'Texto', image: 'Imagen', button: 'Botón', card: 'Tarjeta' };
+    const picker = el('select', { 'aria-label': 'Tipo de componente' },
+      ...Object.entries(componentLabels).map(([type, label]) => el('option', { value: type }, label)));
+    const componentFields = {
+      heading: [txt('title', 'Título')],
+      text: [rich('text', 'Texto')],
+      image: [['image', 'Imagen', 'photo']],
+      button: [['action', 'Botón', 'action']],
+      card: [txt('title', 'Título de tarjeta'), rich('text', 'Texto de tarjeta'), ['image', 'Imagen de tarjeta', 'photo']],
+    };
+    return collection('Componentes', 'Agregar componente', section.blocks || [], value => {
+      const type = value.type || picker.value;
+      const controls = fields(componentFields[type], value);
+      const actions = type === 'card' ? buttons(value.actions, 'Botones de tarjeta') : null;
+      return { node: block(componentLabels[type], controls.node, actions?.node), read(path) {
+        return { type, ...controls.read(path), ...(actions ? { actions: actions.read(path + '.actions') } : {}) };
+      } };
+    }, 16, [el('label', {}, 'Tipo de componente', picker)]);
+  }
+  const baseHero = data.hero || { actions: data.pageType === 'landing' && !data.ctaLabel && !data.ctaUrl
+    ? [] : [{ label: data.ctaLabel || '', href: data.ctaUrl || '' }] };
   const heroText = fields([txt('subtitle', 'Subtítulo del encabezado'), rich('description', 'Descripción del encabezado')], baseHero);
   // The hero description is rendered as prose, not Markdown.
   heroText.node.querySelector('textarea')?.removeAttribute('placeholder');
@@ -213,7 +234,12 @@ export function createEventFields(data, ui, config = {}) {
       sel('layout', 'Distribución de las tarjetas del equipo', { '': 'Automática', ...teamSchema.layouts }, ''),
     ], enabled);
     if (type === 'gallery') extras = fields([sel('layout', 'Diseño de la galería', { grid: 'Grilla', rail: 'Carrusel' }, 'grid')], enabled);
-    if (type === 'cta') {
+    if (type === 'composition') {
+      extras = fields([sel('layout', 'Distribución', {
+        stack: 'Una columna', 'two-columns': 'Dos columnas', 'three-columns': 'Tres columnas',
+      }, 'stack')], enabled);
+      nested = composition(enabled);
+    } else if (type === 'cta') {
       extras = fields([['image', 'Imagen de fondo', 'photo']], enabled);
       nested = buttons(enabled.actions, 'Botones de esta sección');
     } else if (itemFields[type]) {
@@ -224,7 +250,8 @@ export function createEventFields(data, ui, config = {}) {
     return { node: el('div', {}, el('p', { className: 'eyebrow' }, types[type]), common.node, extras?.node, source?.node ?? nested?.node), read(path) {
       const model = { type, ...common.read(path), ...extras?.read(path) };
       if (source) return { ...model, ...source.read(path) };
-      if (nested) model[type === 'cta' ? 'actions' : 'items'] = nested.read(path + (type === 'cta' ? '.actions' : '.items'));
+      const listField = type === 'cta' ? 'actions' : type === 'composition' ? 'blocks' : 'items';
+      if (nested) model[listField] = nested.read(path + '.' + listField);
       return model;
     } };
   }, config.max ?? 16, [el('label', {}, 'Tipo de sección', picker)]);
