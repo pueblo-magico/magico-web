@@ -44,7 +44,7 @@ Usá una sección `composition` dentro de `draft.sections` o `draft.composer.blo
 | `text` | `text`, Markdown editorial |
 | `image` | `image: {src, alt, caption?}` |
 | `button` | `action: {label, href}` |
-| `card` | `title`, `text?`, `image?`, `actions?` con hasta dos botones |
+| `card` | `title`, `text?`, `image?`, `actions?` con hasta dos botones e `icon?` del esquema. Omitilo para usar el ícono de la plantilla o usá `none` para ocultarlo. |
 
 Ejemplo de landing con composición libre
 

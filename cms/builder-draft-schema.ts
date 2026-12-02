@@ -31,7 +31,10 @@ export function compositionProperties(localImages: boolean) {
     text: { text: text(1600) },
     image: { image },
     button: { action },
-    card: { title: text(120), text: text(1600), image, actions },
+    card: { title: text(120), text: text(1600), image, actions, icon: {
+      ...enumeration(cardIconNames),
+      description: 'Omit for the template default. Use none to hide the icon, or select a named icon.',
+    } },
   };
   return {
     layout: enumeration(COMPOSITION_LAYOUTS),
@@ -80,3 +83,4 @@ export const eventDraftSchema = {
     sections: array(sections, 16),
   }),
 };
+import { cardIconNames } from './card-icons.ts';

@@ -1,6 +1,6 @@
 import './website-auth-popup.v1.js?v=1';
-import { createEventFields } from './cms-event-editor.v1.js?v=12';
-import { createProposalFields } from './cms-quote-editor.v1.js?v=11';
+import { createEventFields } from './cms-event-editor.v1.js?v=13';
+import { createProposalFields } from './cms-quote-editor.v1.js?v=12';
 import { openMediaPicker } from './cms-media-picker.v1.js?v=1';
 
 const root = document.querySelector('#cms-editor');
