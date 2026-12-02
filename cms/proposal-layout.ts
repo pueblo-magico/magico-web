@@ -1,5 +1,6 @@
 import { eventSection, safeEventLink, type EventSection } from './event-layout.ts';
 import { programs } from '../src/data/aula-verde-360.ts';
+import { RETREAT_LAYOUT, retreatDefaultSections, retreatPremiumSections } from './retreat-template.ts';
 
 const aulaBlocks = [
   { id: 'experiencia', type: 'list', title: 'Un viaje que sigue en la escuela' },
@@ -29,17 +30,10 @@ export const PROPOSAL_PRESETS = {
     included: ['Alojamiento', 'Pensión completa', 'Programa pedagógico', 'Actividades acordadas', 'Facilitación', 'Materiales', 'Cierre'],
     terms: 'Tarifas netas por estudiante para la agencia. Transporte por separado. La agencia establece su precio de reventa sin descontar una comisión adicional. Capacidad, fechas, impuestos, vigencia, pagos y cancelaciones se confirman en la cotización definitiva.',
   } },
-  'retreat-default': { label: 'Retiro · Estándar', defaultSections: [
-    { id: 'experiencia', type: 'text', title: 'Tu retiro en Pueblo Mágico' },
-    { id: 'espacios', type: 'gallery', title: 'Alojamiento y espacios' },
-    { id: 'actividades', type: 'list', title: 'Actividades y servicios' },
-  ] },
-  'retreat-premium': { label: 'Retiro · Premium', defaultSections: [
-    { id: 'experiencia', type: 'text', title: 'Una experiencia a medida' },
-    { id: 'programa', type: 'list', title: 'Diseño de la experiencia' },
-    { id: 'espacios', type: 'gallery', title: 'Espacios y alojamiento' },
-    { id: 'equipo', type: 'team', title: 'Equipo y acompañamiento' },
-  ] },
+  'retreat-default': { label: 'Retiro · Estándar', defaultSections: retreatDefaultSections,
+    reference: { path: '/presupuestos/jorgelina-asis' } },
+  'retreat-premium': { label: 'Retiro · Premium', defaultSections: retreatPremiumSections,
+    reference: { path: '/presupuestos/jesus-cordoba' } },
 } as const;
 
 export const PROPOSAL_SECTION_TYPES = ['text', 'list', 'gallery', 'faq', 'team', 'composition'] as const;
@@ -61,6 +55,7 @@ export type ProposalComposer = {
   preset: ProposalPreset; status: 'preliminary' | 'firm'; linkExpiresOn: string;
   heroTitle?: string; heroNote?: string; palette?: typeof PROPOSAL_PALETTES[number];
   servicesLayout?: typeof PROPOSAL_SERVICES_LAYOUTS[number];
+  retreatLayout?: typeof RETREAT_LAYOUT;
   options: QuoteOption[]; blocks: ProposalSection[]; contact: { label: string; href: string } | null;
 };
 
@@ -107,6 +102,9 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
   });
   const v = obj(input, 'composer');
   const preset = choice(v.preset, 'composer.preset', Object.keys(PROPOSAL_PRESETS) as ProposalPreset[], 'retreat');
+  const retreatLayout = v.retreatLayout === RETREAT_LAYOUT && (preset === 'retreat-default' || preset === 'retreat-premium')
+    ? RETREAT_LAYOUT : undefined;
+  if (v.retreatLayout != null && v.retreatLayout !== RETREAT_LAYOUT) error('composer.retreatLayout', 'Elegí un diseño de retiro válido.');
   const status = choice(v.status, 'composer.status', ['preliminary', 'firm'] as const, 'preliminary');
   let expires = '';
   try { expires = dateField(v.linkExpiresOn, 'Vencimiento del enlace'); }
@@ -128,7 +126,9 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     if (mode === 'pending' && advanceMinor !== null) error(prefix + '.advanceMinor', 'No se puede indicar una seña sin precio.');
     if (publish && mode === 'pending' && status === 'firm') error(prefix + '.mode', 'Una propuesta firme necesita un precio definido.');
     if (publish && mode !== 'pending' && amountMinor === null) error(prefix + '.amountMinor', 'Ingresá el importe de la opción.');
-    if (publish && mode === 'per_person' && quantity === null) error(prefix + '.quantity', 'Indicá cuántas personas incluye el importe calculado.');
+    if (publish && mode === 'per_person' && quantity === null && (!retreatLayout || advanceMinor !== null)) {
+      error(prefix + '.quantity', 'Indicá cuántas personas incluye el importe calculado.');
+    }
     const pricing = { mode, amountMinor, quantity, advanceMinor };
     const { totalMinor } = optionTotals(pricing);
     if (advanceMinor !== null && totalMinor !== null && advanceMinor > totalMinor) error(prefix + '.advanceMinor', 'La seña no puede superar el total.');
@@ -192,5 +192,5 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     : choice(v.servicesLayout, 'composer.servicesLayout', PROPOSAL_SERVICES_LAYOUTS, 'per_offer');
   return { preset, status, linkExpiresOn: expires, options, blocks, contact,
     ...(heroTitle ? { heroTitle } : {}), ...(heroNote ? { heroNote } : {}), ...(palette ? { palette } : {}),
-    ...(servicesLayout ? { servicesLayout } : {}) };
+    ...(servicesLayout ? { servicesLayout } : {}), ...(retreatLayout ? { retreatLayout } : {}) };
 }

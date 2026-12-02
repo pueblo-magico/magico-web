@@ -57,7 +57,7 @@ async function serve({ oidc = false } = {}) {
           request, env, params: { slug: parts[2] }, next: () => new Response(null, { status: 404 }),
         });
       }
-      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview|media-picker)\.v1\.(?:css|js)$/.test(url.pathname)
+      if (/^\/cms-(?:editor|event-editor|quote-editor|proposal|content|draft-preview|media-picker|retreat)\.v1\.(?:css|js)$/.test(url.pathname)
         || url.pathname === '/website-auth-popup.v1.js' || url.pathname === '/aula-verde.v1.css') {
         const mime = url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript';
         response = new Response(readFileSync(new URL('../public' + url.pathname, import.meta.url)), { headers: { 'Content-Type': mime } });
@@ -519,35 +519,35 @@ test('mobile composed proposal previews, publishes and navigates without overwri
   await page.getByLabel('Tu clave personal').fill(key);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   assert.equal(page.url(), newProposalUrl);
-  await page.getByLabel('Plantilla de presupuesto').selectOption('retreat-default');
+  assert.equal(await page.getByLabel('Plantilla de presupuesto').inputValue(), 'retreat-default');
+  assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 8);
   await page.getByRole('button', { name: 'Agregar secciones de la plantilla' }).click();
-  assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 3);
-  for (let i = 0; i < 3; i++) {
-    // Remove starter placeholders for this price-only fixture.
-    await page.getByRole('group', { name: 'Bloques editoriales del presupuesto' }).getByRole('button', { name: 'Quitar', exact: true }).last().click();
-  }
+  assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 8);
   await page.locator('[name="title"]').fill('Encuentro ficticio');
   await page.getByLabel('Introducción').fill('Detalle para la prueba.');
   await page.getByLabel('Cliente o grupo').fill('Cliente ficticio');
   await page.getByLabel('Vencimiento del enlace privado').fill('2099-05-30');
-  await page.getByRole('button', { name: 'Agregar opción' }).click();
   await page.getByLabel('Nombre de la opción').fill('Paquete de prueba');
   await page.getByLabel('Modalidad de precio').selectOption('per_person');
   await page.getByLabel('Importe cotizado').fill('40000');
+  await page.getByLabel('Seña a cuenta').fill('10000');
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   await page.getByText('Indicá cuántas personas incluye el importe calculado.').waitFor();
   await page.getByLabel('Cantidad cotizada').fill('4');
   await page.getByRole('button', { name: 'Vista previa' }).click();
-  await page.frameLocator('iframe').getByText(/160\.000,00/).first().waitFor();
+  const preview = page.frameLocator('iframe');
+  await preview.getByText(/160\.000/).first().waitFor();
+  await preview.getByRole('heading', { name: 'Alimentación incluida' }).waitFor();
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   await page.getByText('Página publicada.').waitFor();
   const url = await page.getByRole('link', { name: 'Abrir enlace' }).getAttribute('href');
   const client = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await client.route(origin + '/**', handler);
   await client.goto(url);
-  await client.getByRole('heading', { name: 'Encuentro ficticio' }).waitFor();
-  await client.getByRole('link', { name: 'Inversión', exact: true }).click();
+  await client.getByRole('heading', { name: /Cliente ficticio, esta experiencia/ }).waitFor();
+  const format = client.locator('.retreat-format-grid');
+  assert.equal(await format.evaluate(node => getComputedStyle(node).display), 'grid');
+  assert.equal(await format.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
   assert.equal(client.url(), url);
-  assert.equal(await client.locator('#inversion').evaluate(el => document.activeElement === el), true);
   assert.ok(await client.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 });

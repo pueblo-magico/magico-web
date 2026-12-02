@@ -5,6 +5,7 @@ import { eventDraftSchema } from './builder-draft-schema.ts';
 import { PROPOSAL_PRESETS, type ProposalPreset } from './proposal-layout.ts';
 import { proposalContract } from './proposal-schema.ts';
 import { festivalBuilderSource } from './builder-sources.ts';
+import { retreatDefaultDraft, retreatPremiumDraft } from './retreat-template.ts';
 
 const eventTemplates = {
   'event-blank': { label: 'Evento en blanco', description: 'Portada y secciones libres.' },
@@ -16,7 +17,9 @@ const templates = [
   ...Object.entries(eventTemplates).map(([id, value]) => ({ id, kind: 'event', ...value })),
   ...Object.entries(PROPOSAL_PRESETS)
     .filter(([preset]) => preset !== 'retreat' && preset !== 'corporate')
-    .map(([preset, { label }]) => ({ id: 'proposal-' + preset, kind: 'proposal', label })),
+    .map(([preset, { label }]) => ({ id: 'proposal-' + preset, kind: 'proposal', label,
+      ...(preset === 'retreat-default' ? { description: 'Diseño de Jorgelina Asís.', default: true, referencePath: '/presupuestos/jorgelina-asis' } : {}),
+      ...(preset === 'retreat-premium' ? { description: 'Diseño de Jesús Córdoba.', referencePath: '/presupuestos/jesus-cordoba' } : {}) })),
 ];
 const sources = [{ id: festivalBuilderSource.id, kind: 'event', label: festivalBuilderSource.label, url: festivalBuilderSource.url }];
 
@@ -119,7 +122,11 @@ export function composePage(
       const preset = id.startsWith('proposal-') ? id.slice('proposal-'.length) as ProposalPreset : undefined;
       if (!preset || !Object.hasOwn(PROPOSAL_PRESETS, preset)) throw new CmsError(400, 'Elegí una plantilla del catálogo.');
       kind = 'proposal';
-      draft = { currency: 'ARS', composer: { preset, status: 'preliminary', blocks: PROPOSAL_PRESETS[preset].defaultSections } };
+      if (preset === 'retreat-default' || preset === 'retreat-premium') {
+        draft = { currency: 'ARS', ...(preset === 'retreat-default' ? retreatDefaultDraft : retreatPremiumDraft) };
+      } else {
+        draft = { currency: 'ARS', composer: { preset, status: 'preliminary', blocks: PROPOSAL_PRESETS[preset].defaultSections } };
+      }
     }
   }
   if (input.kind !== undefined) {

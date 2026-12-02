@@ -24,7 +24,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<meta property="og:description" content="' + escape(description || '') + '">',
     shareImage ? '<meta property="og:image" content="' + escape(new URL(shareImage, canonical).href) + '">' : '',
   ].join('') : '<meta name="robots" content="noindex,nofollow,noarchive,nosnippet"><meta name="referrer" content="no-referrer">';
-  const proposalFonts = script === 'proposal' || markup.includes('class="av360');
+  const proposalFonts = script === 'proposal' || markup.includes('class="av360') || markup.includes('class="retreat-template');
   const security = "default-src 'none'; img-src 'self' https: data:; style-src 'self'" +
     (script === 'editor' ? " 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" :
       proposalFonts ? "; font-src 'self'" : '') + "; script-src " +
@@ -39,10 +39,10 @@ export function html(title: string, markup: string, options: Options = {}, statu
   return new Response('<!doctype html><html lang="es-AR"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
-    '<link rel="stylesheet" href="/cms-content.v1.css?v=11">' +
-    (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2">' : '') +
+    '<link rel="stylesheet" href="/cms-content.v1.css?v=12">' +
+    (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2"><link rel="stylesheet" href="/cms-retreat.v1.css">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '23' : script === 'draft-preview' ? '8' : '8') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '24' : '8') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
