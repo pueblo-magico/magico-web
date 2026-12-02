@@ -1,6 +1,6 @@
 import './website-auth-popup.v1.js?v=1';
-import { createEventFields } from './cms-event-editor.v1.js?v=11';
-import { createProposalFields } from './cms-quote-editor.v1.js?v=9';
+import { createEventFields } from './cms-event-editor.v1.js?v=12';
+import { createProposalFields } from './cms-quote-editor.v1.js?v=10';
 import { openMediaPicker } from './cms-media-picker.v1.js?v=1';
 
 const root = document.querySelector('#cms-editor');
@@ -210,7 +210,8 @@ async function showList() {
     el('div', { className: 'toolbar' },
       routeLink('Nuevo evento', editorUrl({ nuevo: 'evento' }), 'primary'),
       routeLink('Nuevo presupuesto', editorUrl({ nuevo: 'presupuesto' })),
-      routeLink('Nuevo presupuesto compuesto', editorUrl({ nuevo: 'presupuesto-compuesto' }), 'primary')),
+      routeLink('Nuevo presupuesto compuesto', editorUrl({ nuevo: 'presupuesto-compuesto' }), 'primary'),
+      routeLink('Constructor de páginas', editorUrl({ nuevo: 'constructor' }), 'primary')),
     entries.length ? list : el('p', {}, 'Todavía no hay páginas. Creá un evento o un presupuesto para empezar.'));
 }
 
@@ -261,6 +262,27 @@ async function renderRoute() {
     const { slug } = await api('suggest-copy-slug', { kind: source.kind, slug: source.slug });
     await renderEditor({ kind: source.kind, slug, draft: source.draft });
     note('Copia nueva. Guardá el borrador para crear la página.');
+    return;
+  }
+  if (format === 'constructor') {
+    const { templates, sources } = await api('builder-schema');
+    signedIn = true;
+    const picker = el('select', {},
+      el('optgroup', { label: 'Plantillas' }, ...templates.map(item =>
+        el('option', { value: 'template:' + item.id }, item.label))),
+      el('optgroup', { label: 'Páginas de referencia' }, ...sources.map(item =>
+        el('option', { value: 'source:' + item.id }, item.label))));
+    root.replaceChildren(routeLink('Volver a la lista', editorPath),
+      el('div', { className: 'panel' }, el('h2', {}, 'Constructor de páginas'),
+        el('label', {}, 'Plantilla o página de referencia', picker),
+        button('Empezar borrador', () => void work(async () => {
+          const [field, value] = picker.value.split(':');
+          const composed = await api('builder-compose', { [field]: value });
+          const title = composed.draft.title;
+          const slug = title ? slugify(title + (field === 'source' ? ' copia' : '')) : '';
+          await renderEditor({ ...composed, slug });
+          note('Revisá y guardá el borrador para crear la página.');
+        }))));
     return;
   }
   if (newEntryFormats.has(format)) {
@@ -345,11 +367,13 @@ function showEditor(entry, contract = null) {
       inputField('title', 'Título', data.title, { maxlength: '110' }),
       inputField('slug', 'Identificador de la página', entry.slug, { maxlength: '64', readOnly: !!entry.slugLocked }),
       el('p', { className: 'facts' }, event ? 'Podés cambiar la URL hasta la primera publicación.' : 'Podés cambiar el identificador hasta la primera publicación.'),
-      inputField('intro', event ? 'Introducción para la agenda' : 'Introducción', data.intro, { long: true, maxlength: '1800' }),
+      inputField('intro', event && data.pageType !== 'landing' ? 'Introducción para la agenda' : 'Introducción', data.intro, { long: true, maxlength: '1800' }),
       el('div', { className: 'grid' },
         inputField('image', 'Imagen de portada', data.image, { maxlength: '500', imagePicker: true }),
         inputField('alt', 'Descripción de portada', data.alt, { maxlength: '180' }))),
-    event
+    event && data.pageType === 'landing'
+      ? el('p', { className: 'facts' }, 'Landing libre · sin publicación en agenda')
+      : event
       ? el('fieldset', { className: 'panel' }, el('legend', {}, 'Evento y agenda'),
           el('div', { className: 'grid' },
             inputField('start', 'Fecha de inicio', data.start, { type: 'date' }),
@@ -386,6 +410,7 @@ function showEditor(entry, contract = null) {
     const rows = (block, prefix) => [...block.querySelectorAll('.collection-row')].map(row => key =>
       row.querySelector('[name="' + prefix + key + '"]').value.trim());
     const base = { title: v('title'), intro: v('intro'), image: v('image'), alt: v('alt') };
+    if (event && data.pageType === 'landing') return { ...base, pageType: 'landing', ...eventFields.read(), showInAgenda: false };
     if (event) return { ...base, start: v('start'), end: v('end'), location: v('location'),
       ...eventFields.read(), showInAgenda: form.elements.namedItem('showInAgenda').checked };
     if (quote) return { ...base, composer: quote.read(), client: v('client'), dates: v('dates'), guests: v('guests'),

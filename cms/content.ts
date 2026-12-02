@@ -10,6 +10,7 @@ export type Line = { label: string; quantity: number; amountMinor: number };
 type Common = { title: string; intro: string; image: string; alt: string; sections: Section[] };
 export type EventContent = Omit<Common, 'sections'> & {
   kind: 'event'; start: string; end: string; location: string; showInAgenda: boolean;
+  pageType?: 'landing';
   ctaLabel: string; ctaUrl: string;
   hero?: EventHero;
   sections: (Section | EventSection)[];
@@ -154,6 +155,8 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
       };
   };
   if (kind === 'event') {
+    const landing = v.pageType === 'landing';
+    if (v.pageType !== undefined && !landing) check.fields.pageType = 'Elegí un tipo de página válido.';
     const start = date('start', v.start, 'Inicio');
     const end = date('end', v.end, 'Fin');
     if (start && end && end < start) check.fields.end = 'Elegí una fecha de fin igual o posterior al inicio.';
@@ -166,11 +169,12 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     if (pricing.length > 1 && pricing.some(({ section }) => section.source === 'reservas')) {
       for (const { i } of pricing) check.fields['sections.' + i + '.source'] ??= 'El evento vinculado usa una sola sección de precios de Reservas.';
     }
-    const hero = v.hero == null ? undefined : eventHero(v.hero, check.fields, forPublish);
+    const hero = v.hero == null ? undefined : eventHero(v.hero, check.fields, forPublish, !landing);
     if (forPublish) validateLayoutLinks(hero, composed.map(s => 'type' in s ? s : {}), check.fields);
     const result: EventContent = {
       ...base, kind, start, end, location: text('location', v.location, 220, 'Lugar'),
-      showInAgenda: v.showInAgenda !== false, ctaLabel: text('ctaLabel', v.ctaLabel, 64, 'Texto del botón'),
+      showInAgenda: !landing && v.showInAgenda !== false, ...(landing ? { pageType: 'landing' } : {}),
+      ctaLabel: text('ctaLabel', v.ctaLabel, 64, 'Texto del botón'),
       ctaUrl: check.take('ctaUrl', '', () => url(v.ctaUrl, 'Enlace de inscripción', 'https')),
       sections: composed, ...(hero ? { hero } : {}),
     };
@@ -235,6 +239,7 @@ function addPublishIssues(content: Content, fields: Record<string, string>, toda
     if (section.image && !section.alt) fields[path + '.alt'] ??= 'Describí la imagen de esta sección.';
   });
   if (content.kind === 'event') {
+    if (content.pageType === 'landing') return;
     if (!content.start) fields.start ??= 'Elegí la fecha de inicio del evento.';
     if (!content.location) fields.location ??= 'Indicá dónde se realiza el evento.';
     if (!content.hero) {

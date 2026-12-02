@@ -1,16 +1,22 @@
 import { proposalContract } from './proposal-schema.ts';
-import { CmsError } from './content.ts';
+import { CmsError, parseKind } from './content.ts';
 import { eventLayoutContract } from './event-layout-schema.ts';
 import { eventDocument } from './event-document.ts';
 import { page } from './html.ts';
 import { listMedia } from './media-library.ts';
 import { preparePreviewMedia } from './preview-media.ts';
 import { fetchReservasEventOffer, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
+import { builderSchema, composePage } from './page-builder.ts';
 import { adminAction, draftPreviewDuration, draftPreviewLink, json, loadEntry, type Actor, type Db, type Env } from './store.ts';
 
 export async function editorialAction(
   action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, requestUrl: string,
 ): Promise<Response> {
+  if (action === 'builder-schema') return json(builderSchema(input.kind === undefined ? undefined : parseKind(input.kind)));
+  if (action === 'builder-compose') {
+    const entry = input.sourceId === undefined ? null : await loadEntry(db, input.sourceId);
+    return json(composePage(input, entry ? { kind: entry.kind, draft: JSON.parse(entry.draft) } : undefined));
+  }
   if (action === 'proposal-schema') return json(proposalContract);
   if (action === 'event-layout-schema') return json(eventLayoutContract);
   if (action === 'list-media') return json(await listMedia(env, input, requestUrl));

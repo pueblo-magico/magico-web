@@ -42,7 +42,7 @@ export const PROPOSAL_PRESETS = {
   ] },
 } as const;
 
-export const PROPOSAL_SECTION_TYPES = ['text', 'list', 'gallery', 'faq', 'team'] as const;
+export const PROPOSAL_SECTION_TYPES = ['text', 'list', 'gallery', 'faq', 'team', 'composition'] as const;
 export const PROPOSAL_PRICE_MODES = ['group', 'per_person', 'pending'] as const;
 export const PROPOSAL_SERVICES_LAYOUTS = ['per_offer', 'below_offers'] as const;
 export type ProposalPreset = keyof typeof PROPOSAL_PRESETS;
@@ -162,6 +162,9 @@ export function readProposalComposer(input: unknown, fields: Record<string, stri
     }
     if (parsed.type === 'gallery') parsed.items.forEach((im, i) => photo(im, p + '.items.' + i));
     if (parsed.type === 'list' || parsed.type === 'team') parsed.items.forEach((item, i) => photo(item.image, p + '.items.' + i + '.image'));
+    if (parsed.type === 'composition') parsed.blocks.forEach((item, i) => {
+      if (item.type === 'image' || item.type === 'card') photo(item.image, p + '.blocks.' + i + '.image');
+    });
     return parsed;
   });
   const reserved = ['inversion', 'condiciones', 'contacto', 'cms-page'];

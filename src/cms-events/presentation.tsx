@@ -70,6 +70,21 @@ function SectionIntro({ section }: { section: EventSection }) {
     <RichText value={section.body} />
   </div>;
 }
+function Composition({ section }: { section: Extract<EventSection, { type: 'composition' }> }) {
+  return <div className={'cms-composition cms-composition-' + section.layout}>
+    {section.blocks.map((part, i) => {
+      switch (part.type) {
+        case 'heading': return <h3 key={i}>{part.title}</h3>;
+        case 'text': return <RichText key={i} value={part.text} />;
+        case 'image': return <PhotoView key={i} image={part.image} />;
+        case 'button': return <Buttons key={i} actions={[part.action]} />;
+        case 'card': return <article className="event-card" key={i}>
+          <PhotoView image={part.image} /><h3>{part.title}</h3><RichText value={part.text} /><Buttons actions={part.actions} />
+        </article>;
+      }
+    })}
+  </div>;
+}
 function ListBlock({ section }: { section: Extract<EventSection, { type: 'list' }> }) {
   const Container = section.layout === 'numbered' ? 'ol' : 'ul';
   return <Container className={'event-list event-grid event-list-' + section.layout}>{section.items.map((item, i) => {
@@ -298,6 +313,7 @@ function EventBlock({ section, staticFaq, reservasOffer, preview }: {
       {section.type === 'faq' && <Faq section={section} staticFaq={staticFaq} />}
       {section.type === 'gallery' && <Gallery section={section} />}
       {section.type === 'cta' && <Buttons actions={section.actions} />}
+      {section.type === 'composition' && <Composition section={section} />}
     </div>
   </section>;
 }
@@ -328,7 +344,7 @@ export function EventPage({ data, staticFaq = false, reservasOffer, preview = fa
     <li className="event-tag" key={i}>{tag}</li>)}</ul> : null;
   return <>
     <Header alwaysSolid autoSubNavigation={false} subNavigation={nav.length ? <PageSectionNav minimumSections={1} locale={language}
-      navigation={{ ariaLabel: 'Secciones del evento', pageTitle: data.title, pageEyebrow: 'Experiencias', sections: nav }} /> : undefined} />
+      navigation={{ ariaLabel: data.pageType === 'landing' ? 'Secciones de la página' : 'Secciones del evento', pageTitle: data.title, pageEyebrow: data.pageType === 'landing' ? 'Pueblo Mágico' : 'Experiencias', sections: nav }} /> : undefined} />
     <main className="event-page">
       <section className="event-hero">
         {data.image && <img className="event-backdrop" src={data.image} alt={data.alt} {...{ fetchpriority: 'high' }} referrerPolicy="no-referrer" />}

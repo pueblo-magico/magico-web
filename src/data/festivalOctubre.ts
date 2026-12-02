@@ -1,5 +1,5 @@
-import { ROUTES } from '../routes';
-import { WA_MAGICO, SITE_URL, SOCIAL_LINKS } from './config';
+import { ROUTES } from '../routes.ts';
+import { WA_MAGICO, SITE_URL, SOCIAL_LINKS } from './config.ts';
 
 const whatsapp = (message: string) =>
   `https://wa.me/${WA_MAGICO}?text=${encodeURIComponent(message)}`;
