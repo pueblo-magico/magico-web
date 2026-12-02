@@ -17,7 +17,7 @@ Los JSON Schema documentan campos, tipos, límites y valores del borrador. La va
 
 Usá uno de `template`, `source` o `sourceId`, o indicá `kind` para empezar con tu propio objeto `draft`. Si enviás `kind` junto con una plantilla u origen, debe coincidir.
 
-- `template` acepta un identificador de `templates`. Incluye evento en blanco, retiro, landing sin fechas y los presupuestos compuestos de escuela, empresa y retiro.
+- `template` acepta un identificador de `templates`. Incluye evento en blanco, retiro, landing sin fechas y cuatro presupuestos: Aula Verde Escuela, Aula Verde Empresa, Retiro Estándar y Retiro Premium. Los presupuestos antiguos conservan su plantilla al abrirlos o copiarlos.
 - `source` acepta el identificador, ruta o URL exacta que devuelve el catálogo. Raíz Sonora usa el contenido editorial disponible en el código del sitio. El resultado adapta su contenido y fotos al diseño del CMS, con las tarifas históricas y sin botones de compra. El constructor solo lee fuentes del catálogo.
 - `sourceId` acepta el UUID de una entrada del CMS y copia su último borrador en el mismo ambiente. No expone el enlace de publicación ni modifica la entrada original.
 - `slug` es el identificador propuesto para la nueva página, hasta 64 caracteres en minúsculas con guiones. Es opcional al componer y obligatorio al guardar. La disponibilidad se verifica en `create`.

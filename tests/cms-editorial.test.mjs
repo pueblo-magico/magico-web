@@ -87,7 +87,8 @@ test('page builder discovers templates, composes Raíz Sonora without writing, a
   assert.equal((await serviceCall(f.env, 'builder-compose')).status, 401);
   const schema = await (await invoke('builder-schema')).json();
   assert.ok(schema.templates.some(item => item.id === 'event-retreat'));
-  assert.ok(schema.templates.some(item => item.id === 'proposal-aula-verde-empresa'));
+  assert.deepEqual(schema.templates.filter(item => item.kind === 'proposal').map(item => item.id),
+    ['proposal-aula-verde-school', 'proposal-aula-verde-empresa', 'proposal-retreat-default', 'proposal-retreat-premium']);
   assert.deepEqual(schema.components.types, ['heading', 'text', 'image', 'button', 'card']);
   assert.ok(schema.schemas.event.draftSchema.properties.sections.items.oneOf.some(item => item.properties.type?.const === 'composition'));
   assert.ok(schema.schemas.proposal.draftSchema.properties.composer);
