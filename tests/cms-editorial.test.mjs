@@ -140,6 +140,13 @@ test('new retreats use the Jorgelina and Jesús designs and preserve older store
     assert.ok(draft.composer.options.every(option => option.pricing.amountMinor === null));
     assert.ok(!JSON.stringify(draft).includes('Jorgelina Asís'));
     assert.ok(!JSON.stringify(draft).includes('Jesús Córdoba'));
+    draft.terms = 'Condición comercial guardada.';
+    if (variant === 'default') {
+      const services = draft.composer.blocks.find(block => block.id === 'produccion');
+      services.blocks[1].icon = 'bed';
+      services.blocks[2].icon = 'none';
+      draft.composer.contact = null;
+    }
     draft.composer.options.forEach((option, index) => { option.pricing.amountMinor = 30_000_000 + index * 5_000_000; });
     const payload = { kind: 'proposal', slug, draft };
     assert.equal((await invoke('validate', payload)).status, 200);
@@ -154,8 +161,17 @@ test('new retreats use the Jorgelina and Jesús designs and preserve older store
     if (variant === 'default') {
       assert.match(markup, /retreat-format-grid.+id="inversion".+Alimentación incluida/s);
       assert.ok(markup.indexOf('id="inversion"') < markup.indexOf('id="alojamiento"'));
-      assert.match(markup, /Pedir presupuesto de producción/);
+      assert.match(markup, /retreat-hero-actions[^>]*><a[^>]+>Conversar sobre la propuesta/);
+      assert.match(markup, /retreat-production-cta.+wa\.me[^"]+"[^>]*>Pedir presupuesto de producción/s);
+      assert.match(markup, /retreat-location-place[^>]*><svg/);
+      assert.match(markup, /retreat-facts.+lucide-users.+lucide-calendar-days.+lucide-bed-double/s);
+      assert.match(markup, /lucide-globe[^>]*>.*?<h3>Landing personalizada<\/h3>/s);
+      assert.match(markup, /lucide-bed-double[^>]*>.*?<h3>Estrategia y difusión<\/h3>/s);
+      assert.match(markup, /<article class="quote-card"><h3>Copy y piezas visuales<\/h3>/);
+      assert.doesNotMatch(markup, /Condiciones generales|Condición comercial guardada/);
+      assert.equal(entry.draft.terms, 'Condición comercial guardada.');
     } else {
+      assert.match(markup, /Condiciones generales/);
       assert.match(markup, /id="inversion".+Experiencia de 2 noches.+Experiencia de 3 noches/s);
       assert.ok(markup.indexOf('id="comodidades"') < markup.indexOf('id="inversion"'));
       assert.ok(markup.indexOf('id="inversion"') < markup.indexOf('id="equipo"'));
@@ -973,7 +989,8 @@ test('proposal schema and composed quote work end-to-end through the service API
   const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
   assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
   const schema = await (await invoke('proposal-schema')).json();
-  assert.equal(schema.revision, 6);
+  assert.equal(schema.revision, 7);
+  assert.equal(schema.cardIcons.globe, 'Página web');
   assert.deepEqual(schema.draftSchema.properties.composer.properties.servicesLayout.enum, ['per_offer', 'below_offers']);
   const textBlock = schema.draftSchema.properties.composer.properties.blocks.items.oneOf.find(block => block.properties.type.const === 'text');
   assert.deepEqual(textBlock.properties.textAlign.enum, ['start', 'center']);

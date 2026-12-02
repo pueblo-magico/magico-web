@@ -1,4 +1,4 @@
-import { createEventFields } from './cms-event-editor.v1.js?v=12';
+import { createEventFields } from './cms-event-editor.v1.js?v=13';
 
 export function createProposalFields(data, contract, ui) {
   const { el, inputField, button, note } = ui;
@@ -64,6 +64,7 @@ export function createProposalFields(data, contract, ui) {
   const expiry = text('Vencimiento del enlace privado (inclusive)', data.linkExpiresOn, { type: 'date' });
   const blocks = createEventFields({ sections: data.blocks || [] }, ui, {
     label: 'Bloques editoriales del presupuesto', sectionTypes, localImages: true, max: composerProps.blocks.maxItems,
+    cardIcons: contract.cardIcons,
     proposalTextAlign: Boolean(textBlock?.properties.textAlign),
   });
   const addStarters = button('Agregar secciones de la plantilla', () => {

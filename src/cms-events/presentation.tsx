@@ -78,9 +78,13 @@ function Composition({ section }: { section: Extract<EventSection, { type: 'comp
         case 'text': return <RichText key={i} value={part.text} />;
         case 'image': return <PhotoView key={i} image={part.image} />;
         case 'button': return <Buttons key={i} actions={[part.action]} />;
-        case 'card': return <article className="event-card" key={i}>
-          <PhotoView image={part.image} /><h3>{part.title}</h3><RichText value={part.text} /><Buttons actions={part.actions} />
-        </article>;
+        case 'card': {
+          const Icon = part.icon && part.icon !== 'none' && Object.hasOwn(cardIconComponents, part.icon) ? cardIconComponents[part.icon] : null;
+          return <article className="event-card" key={i}>
+            <PhotoView image={part.image} />{Icon && <Icon size={20} aria-hidden="true" />}<h3>{part.title}</h3>
+            <RichText value={part.text} /><Buttons actions={part.actions} />
+          </article>;
+        }
       }
     })}
   </div>;
@@ -367,3 +371,4 @@ export function EventPage({ data, staticFaq = false, reservasOffer, preview = fa
     <Footer />
   </>;
 }
+import { cardIconComponents } from '../../cms/card-icons.ts';

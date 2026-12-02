@@ -1,5 +1,7 @@
 import { aulaVerdeProposal } from './proposal-aula-verde.ts';
 import { retreatProposal } from './proposal-retreat.ts';
+import { iconMarkup } from './card-icon-markup.ts';
+import { inferServiceIcon, type CardIcon } from './card-icons.ts';
 import { marked, type Token } from 'marked';
 import type { ProposalContent } from './content.ts';
 import type { Photo } from './event-layout.ts';
@@ -36,7 +38,7 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
   const photo = (p: Photo | null, cls = 'section-image') => p?.src.startsWith('/uploads/')
     ? '<figure><img class="' + cls + '" src="' + esc(p.src) + '" alt="' + esc(p.alt) + '" referrerpolicy="no-referrer" ' +
       (cls === 'cover' ? 'fetchpriority="high"' : 'loading="lazy"') + '>' + (p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : '') + '</figure>' : '';
-  const section = (s: ProposalSection) => {
+  const section = (s: ProposalSection, options?: { headingIcon?: CardIcon; detailsFirst?: boolean; serviceIcons?: boolean }) => {
     let details = '';
     if (s.type === 'text') details = photo(s.image);
     if (s.type === 'gallery') details = '<div class="quote-grid quote-gallery-' + s.layout + '">' + s.items.map(x => photo(x)).join('') + '</div>';
@@ -57,8 +59,12 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
           case 'text': return rich(part.text);
           case 'image': return photo(part.image);
           case 'button': return '<div>' + buttons([part.action]) + '</div>';
-          case 'card': return '<article class="quote-card">' + photo(part.image) +
-            '<h3>' + esc(part.title) + '</h3>' + rich(part.text) + buttons(part.actions) + '</article>';
+          case 'card': {
+            const icon = iconMarkup(part.icon ?? (options?.serviceIcons ? inferServiceIcon(part.title) : undefined));
+            return '<article class="quote-card">' + photo(part.image) +
+              (icon ? '<span class="quote-card-icon">' + icon + '</span>' : '') +
+              '<h3>' + esc(part.title) + '</h3>' + rich(part.text) + buttons(part.actions) + '</article>';
+          }
         }
       }).join('') + '</div>';
     }
@@ -69,9 +75,11 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
         s.items.map(x => '<li class="quote-card">' + (s.layout === 'icons' && Object.hasOwn(icons, x.icon) ? '<span aria-hidden="true">' + icons[x.icon] + '</span>' : '') + photo(x.image) + '<h3>' + esc(x.title) + '</h3>' + rich(x.text) + '</li>').join('') + '</' + tag + '>';
     }
     const intro = (s.type === 'text' && s.textAlign === 'center' ? '<div class="quote-text-centered">' : '<div>') +
-      '<h2>' + esc(s.title) + '</h2>' + line(s.subtitle, 'facts') + rich(s.body) + '</div>';
+      '<h2>' + (options?.headingIcon ? iconMarkup(options.headingIcon, 21) : '') + esc(s.title) + '</h2>' +
+      line(s.subtitle, 'facts') + (options?.detailsFirst ? '' : rich(s.body)) + '</div>';
     const layout = s.type === 'text' && s.image?.src ? ' quote-image-' + s.imagePosition : '';
-    return '<section class="page-section' + layout + '"' + (s.id ? ' id="' + esc(s.id) + '"' : '') + '>' + intro + details + '</section>';
+    return '<section class="page-section' + layout + '"' + (s.id ? ' id="' + esc(s.id) + '"' : '') + '>' + intro + details +
+      (options?.detailsFirst ? rich(s.body) : '') + '</section>';
   };
   const nav = quote.blocks.filter(b => b.id && b.showInNav && (b.navLabel || b.title)).map(b => [b.id, b.navLabel || b.title]);
   if (quote.options.length) nav.push(['inversion', 'Inversión']);
@@ -81,7 +89,11 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
   const validity = data.validThrough ? (expired ? 'Vigencia comercial vencida el ' : 'Vigencia comercial hasta el ') + date(data.validThrough)
     : 'Vigencia comercial a confirmar';
   const contact = quote.contact && /^https:\/\//i.test(quote.contact.href) ? safeEventLink(quote.contact.href) : '';
-  if (quote.retreatLayout) return retreatProposal(data, { esc, rich, section, validity, contact, previewFrame });
+  if (quote.retreatLayout) {
+    const retreatValidity = quote.preset === 'retreat-default' && data.validThrough && !expired
+      ? 'Válida hasta el ' + date(data.validThrough) + ' inclusive' : validity;
+    return retreatProposal(data, { esc, rich, section, validity: retreatValidity, contact, previewFrame });
+  }
   const servicesInCards = quote.servicesLayout !== 'below_offers';
 
   const optionFacts = quote.options.map(option => ({ option, ...optionTotals(option.pricing) }));
@@ -116,7 +128,7 @@ export function quoteBody(data: ProposalContent, esc: (s: string) => string, dat
     '</div>' + (retreat ? '' : heroPhoto) +
     (nav.length ? '<nav class="quote-nav" aria-label="Secciones del presupuesto">' +
       nav.map(([id, label]) => '<a href="#' + esc(id) + '">' + esc(label) + '</a>').join('') + '</nav>' : '') +
-    quote.blocks.map(section).join('') + pricing +
+    quote.blocks.map(block => section(block)).join('') + pricing +
     (data.terms ? '<section id="condiciones" class="page-section"><h2>Condiciones</h2>' + line(data.terms) + '</section>' : '') +
     (contact ? '<section id="contacto" class="page-section"><h2>Próximo paso</h2><a class="button" rel="noreferrer" href="' + esc(contact) + '">' + esc(quote.contact!.label) + '</a></section>' : '') +
     '</div>';

@@ -521,6 +521,9 @@ test('mobile composed proposal previews, publishes and navigates without overwri
   assert.equal(page.url(), newProposalUrl);
   assert.equal(await page.getByLabel('Plantilla de presupuesto').inputValue(), 'retreat-default');
   assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 8);
+  const firstServiceIcon = page.getByLabel('Ícono de tarjeta').first();
+  assert.equal(await firstServiceIcon.inputValue(), '');
+  await firstServiceIcon.selectOption('pen');
   await page.getByRole('button', { name: 'Agregar secciones de la plantilla' }).click();
   assert.equal(await page.getByLabel('Título de sección', { exact: true }).count(), 8);
   await page.locator('[name="title"]').fill('Encuentro ficticio');
@@ -538,6 +541,7 @@ test('mobile composed proposal previews, publishes and navigates without overwri
   const preview = page.frameLocator('iframe');
   await preview.getByText(/160\.000/).first().waitFor();
   await preview.getByRole('heading', { name: 'Alimentación incluida' }).waitFor();
+  await preview.locator('.retreat-slot-produccion .quote-card').first().locator('.lucide-pen-line').waitFor();
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   await page.getByText('Página publicada.').waitFor();
   const url = await page.getByRole('link', { name: 'Abrir enlace' }).getAttribute('href');
@@ -548,6 +552,13 @@ test('mobile composed proposal previews, publishes and navigates without overwri
   const format = client.locator('.retreat-format-grid');
   assert.equal(await format.evaluate(node => getComputedStyle(node).display), 'grid');
   assert.equal(await format.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
+  const serviceCard = client.locator('.retreat-slot-produccion .quote-card').first();
+  await serviceCard.locator('.lucide-pen-line').waitFor();
   assert.equal(client.url(), url);
+  assert.ok(await client.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await client.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await format.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 2);
+  const meals = client.locator('.retreat-meals');
+  assert.equal(await meals.locator('ul').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 2);
   assert.ok(await client.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 });

@@ -21,8 +21,9 @@ export async function onRequestPost({ request, env }: CmsContext) {
       ? await eventDocument(content, env, request.url, 'shared', await previewMediaUrls(env, entry, content, origin, expires))
       : page(content, { previewFrame: true });
     const headers = new Headers(response.headers);
-    if (content.kind === 'proposal' && content.composer?.contact?.href &&
-      (content.composer.retreatLayout || content.composer.preset.startsWith('aula-verde-'))) {
+    if (content.kind === 'proposal' && content.composer && (
+      (content.composer.retreatLayout && content.composer.preset === 'retreat-default') ||
+      (content.composer.contact?.href && (content.composer.retreatLayout || content.composer.preset.startsWith('aula-verde-'))))) {
       headers.set('X-CMS-Preview-External-Links', '1');
     }
     headers.set('Content-Security-Policy', draftPreviewPolicy + "; frame-ancestors 'none'");

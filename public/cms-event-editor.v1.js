@@ -22,6 +22,7 @@ export function createEventFields(data, ui, config = {}) {
   const pricingSchema = config.layoutSchema?.pricing;
   const teamSchema = config.layoutSchema?.team;
   const questionIcons = config.layoutSchema?.faq?.icons;
+  const cardIcons = config.cardIcons ?? config.layoutSchema?.cardIcons;
   const maxItems = { list: 20, pricing: 8, team: 15, testimonials: 15, faq: 18, gallery: 16 };
   const itemFields = {
     list: [txt('title', 'Título del elemento'), rich('text', 'Descripción del elemento'), sel('icon', 'Ícono', icons, ''),
@@ -183,14 +184,18 @@ export function createEventFields(data, ui, config = {}) {
       text: [rich('text', 'Texto')],
       image: [['image', 'Imagen', 'photo']],
       button: [['action', 'Botón', 'action']],
-      card: [txt('title', 'Título de tarjeta'), rich('text', 'Texto de tarjeta'), ['image', 'Imagen de tarjeta', 'photo']],
+      card: [txt('title', 'Título de tarjeta'), rich('text', 'Texto de tarjeta'),
+        ...(cardIcons ? [sel('icon', 'Ícono de tarjeta', { '': 'Según la plantilla', none: 'Sin ícono', ...cardIcons }, '')] : []),
+        ['image', 'Imagen de tarjeta', 'photo']],
     };
     return collection('Componentes', 'Agregar componente', section.blocks || [], value => {
       const type = value.type || picker.value;
       const controls = fields(componentFields[type], value);
       const actions = type === 'card' ? buttons(value.actions, 'Botones de tarjeta') : null;
       return { node: block(componentLabels[type], controls.node, actions?.node), read(path) {
-        return { type, ...controls.read(path), ...(actions ? { actions: actions.read(path + '.actions') } : {}) };
+        const model = controls.read(path);
+        if (model.icon === '') delete model.icon;
+        return { type, ...model, ...(actions ? { actions: actions.read(path + '.actions') } : {}) };
       } };
     }, 16, [el('label', {}, 'Tipo de componente', picker)]);
   }

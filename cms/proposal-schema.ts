@@ -35,7 +35,8 @@ const option = obj({
 });
 
 export const proposalContract = {
-  revision: 6,
+  revision: 7,
+  cardIcons,
   presets: PROPOSAL_PRESETS,
   draftSchema: {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -60,3 +61,4 @@ export const proposalContract = {
     }, ['composer']),
   },
 };
+import { cardIcons } from './card-icons.ts';

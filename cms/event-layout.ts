@@ -1,5 +1,6 @@
 import { eventLayoutContract, faqIcons, pricingAccents, pricingBackgrounds, teamCardBackgrounds, teamLayouts, type PricingColors } from './event-layout-schema.ts';
 import { isReservasOptionCode, MAX_RESERVAS_PRICE_OPTIONS, reservasBookingReference } from './reservas-event-pricing.ts';
+import { cardIconNames, type CardIcon } from './card-icons.ts';
 
 export const SECTION_TYPES = ['text', 'list', 'pricing', 'team', 'testimonials', 'faq', 'gallery', 'cta', 'composition'] as const;
 export type SectionType = typeof SECTION_TYPES[number];
@@ -15,7 +16,7 @@ export type PageComponent =
   | { type: 'text'; text: string }
   | { type: 'image'; image: Photo | null }
   | { type: 'button'; action: Action }
-  | { type: 'card'; title: string; text: string; image: Photo | null; actions: Action[] };
+  | { type: 'card'; title: string; text: string; image: Photo | null; actions: Action[]; icon?: CardIcon | 'none' };
 export type EventHero = { subtitle: string; description: string; tagsAbove: string[]; tagsBelow: string[]; actions: Action[] };
 type Base<K extends SectionType> = {
   id: string; type: K; title: string; subtitle: string; body: string; navLabel: string; showInNav: boolean;
@@ -274,7 +275,8 @@ export function eventSection(input: unknown, path: string, fields: Fields, publi
           case 'image': return { type, image: r.photo(part.image, path + '.image', true) };
           case 'button': return { type, action: r.action(part.action ?? {}, path + '.action') };
           case 'card': return { type, title: title(), text: r.text(part.text, path + '.text', 1600),
-            image: r.photo(part.image, path + '.image'), actions: r.actions(part.actions, path + '.actions') };
+            image: r.photo(part.image, path + '.image'), actions: r.actions(part.actions, path + '.actions'),
+            ...(part.icon != null ? { icon: r.choice(part.icon, path + '.icon', cardIconNames, 'none') } : {}) };
         }
       }, 'Agregá al menos un componente.') };
   }

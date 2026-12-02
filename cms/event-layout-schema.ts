@@ -47,6 +47,7 @@ export type PricingColors = {
 
 export const eventLayoutContract = {
   revision: 1,
+  cardIcons,
   pricing: {
     sources: { manual: 'Tarjetas manuales', reservas: 'Desde Reservas' },
     reservas: {
@@ -71,3 +72,4 @@ export const eventLayoutContract = {
   },
   faq: { icons: faqIcons },
 } as const;
+import { cardIcons } from './card-icons.ts';

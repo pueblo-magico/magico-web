@@ -40,9 +40,9 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<meta name="viewport" content="width=device-width,initial-scale=1">' + tags +
     '<title>' + escape(title) + '</title><link rel="icon" href="/favicon.svg">' +
     '<link rel="stylesheet" href="/cms-content.v1.css?v=12">' +
-    (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2"><link rel="stylesheet" href="/cms-retreat.v1.css">' : '') +
+    (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2"><link rel="stylesheet" href="/cms-retreat.v1.css?v=2">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '24' : '8') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '25' : '8') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -67,7 +67,7 @@ function composition(s: Extract<EventSection, { type: 'composition' }>) {
       case 'text': return text(part.text);
       case 'image': return photo(part.image);
       case 'button': return '<div>' + buttons([part.action]) + '</div>';
-      case 'card': return '<article class="quote-card">' + photo(part.image) + '<h3>' + escape(part.title) + '</h3>' +
+      case 'card': return '<article class="quote-card">' + photo(part.image) + iconMarkup(part.icon) + '<h3>' + escape(part.title) + '</h3>' +
         text(part.text) + buttons(part.actions) + '</article>';
     }
   }).join('') + '</div>';
@@ -136,3 +136,4 @@ export function editorShell(magicoAuth = false) {
     '><p>Cargando el editor…</p><noscript>Activá JavaScript para usar el editor.</noscript></div></main>',
     { script: 'editor' });
 }
+import { iconMarkup } from './card-icon-markup.ts';
