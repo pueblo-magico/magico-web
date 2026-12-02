@@ -1,10 +1,9 @@
 import { CmsError, parseKind, parseSlug } from '../../../../../cms/content.ts';
 import { editorialAction } from '../../../../../cms/editorial-api.ts';
+import { isEditorialServiceAction } from '../../../../../cms/page-builder.ts';
 import { body, entryDetails, hash, json, loadEntryBySlug, ready, type Actor, type CmsContext } from '../../../../../cms/store.ts';
 
 const SERVICE_AUTH = /^Bearer (pmcms_api_[a-f0-9]{64})$/i;
-const ACTIONS = new Set(['list', 'open', 'lookup', 'create', 'save', 'preview', 'preview-link', 'publish',
-  'unpublish', 'rotate-link', 'set-proposal-access', 'activity', 'suggest-copy-slug', 'validate', 'proposal-schema', 'event-layout-schema', 'check-reservas-link', 'list-media']);
 
 function unauthorized() {
   return json({ code: 'unauthorized', error: 'Se requiere una clave de servicio CMS válida.' }, 401,
@@ -24,7 +23,7 @@ export async function onRequest({ request, env, params }: CmsContext) {
   const key = SERVICE_AUTH.exec(request.headers.get('Authorization') ?? '')?.[1];
   if (!key) return unauthorized();
   const action = params.action;
-  if (typeof action !== 'string' || !ACTIONS.has(action)) {
+  if (!isEditorialServiceAction(action)) {
     return json({ code: 'action_not_found', error: 'No encontramos esa acción editorial.' }, 404);
   }
   try {

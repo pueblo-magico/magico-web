@@ -1,5 +1,6 @@
 import { PROPOSAL_PALETTES, PROPOSAL_PRESETS, PROPOSAL_PRICE_MODES, PROPOSAL_SECTION_TYPES, PROPOSAL_SERVICES_LAYOUTS, PROPOSAL_TEXT_ALIGNS } from './proposal-layout.ts';
 import { ICON_NAMES, LIST_LAYOUTS } from './event-layout.ts';
+import { compositionProperties } from './builder-draft-schema.ts';
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
 const enumOf = (values: readonly string[]) => ({ type: 'string', enum: values });
@@ -20,6 +21,7 @@ const blockProps = {
   gallery: { layout: enumOf(['grid', 'rail']), items: list(photo, 16) },
   faq: { items: list(obj({ question: text(180), answer: text(2400) }), 18) },
   team: { items: list(obj({ name: text(110), role: text(100), text: text(1000), image: nullable(photo), link: text(500) }), 15) },
+  composition: compositionProperties(true),
 };
 const block = { oneOf: PROPOSAL_SECTION_TYPES.map(type => obj({ type: { const: type }, ...props, ...blockProps[type] }, ['type'])) };
 const amount = nullable(integer(0, 1_000_000_000));
@@ -32,16 +34,18 @@ const option = obj({
 });
 
 export const proposalContract = {
-  revision: 4,
+  revision: 5,
   presets: PROPOSAL_PRESETS,
   draftSchema: {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     title: 'Mágico Web CMS · Presupuesto compuesto',
     description: 'Estructura del borrador. La acción validate verifica además vigencia y reglas comerciales.',
     ...obj({
-      title: text(110), intro: text(1800), image: localImage, alt: text(180),
+      kind: { const: 'proposal' }, title: text(110), intro: text(1800), image: localImage, alt: text(180),
       client: text(180), dates: text(180), guests: text(100), validThrough: date,
-      currency: enumOf(['ARS', 'USD']), terms: text(3200),
+      currency: enumOf(['ARS', 'USD']), terms: text(3200), includes: text(3200),
+      lines: list(obj({ label: text(160), quantity: integer(1, 10000), amountMinor: amount }), 40),
+      sections: list(obj({ title: text(95), text: text(3200), image: localImage, alt: text(180) }), 10),
       composer: obj({
         preset: enumOf(Object.keys(PROPOSAL_PRESETS)), status: enumOf(['preliminary', 'firm']),
         heroTitle: text(110), heroNote: text(300), palette: enumOf(PROPOSAL_PALETTES),
