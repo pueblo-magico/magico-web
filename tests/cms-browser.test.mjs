@@ -133,6 +133,38 @@ test('CMS sign-in and account switch open a sized popup and refresh the editor i
   assert.equal(page.url(), origin + path);
 });
 
+test('mobile page builder saves and previews a composition from a landing template', { timeout: 30_000 }, async t => {
+  const { chromium } = await import(process.env.CMS_TEST_PLAYWRIGHT
+    ? pathToFileURL(process.env.CMS_TEST_PLAYWRIGHT).href : 'playwright');
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CMS_TEST_CHROMIUM || undefined });
+  t.after(() => browser.close());
+  const editorContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await editorContext.route(origin + '/**', await serve());
+  const page = await editorContext.newPage();
+  page.setDefaultTimeout(6000);
+  await page.goto(origin + '/admin/contenido');
+  await page.getByLabel('Tu clave personal').fill(key);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByRole('link', { name: 'Constructor de páginas' }).click();
+  await page.getByLabel('Plantilla o página de referencia').selectOption('template:landing-blank');
+  await page.getByRole('button', { name: 'Empezar borrador' }).click();
+  await page.locator('[name="title"]').fill('Landing del constructor');
+  await page.getByLabel('Introducción', { exact: true }).fill('Una página compuesta.');
+  await page.getByLabel('Distribución').selectOption('two-columns');
+  await page.getByLabel('Tipo de componente').selectOption('card');
+  await page.getByRole('button', { name: 'Agregar componente' }).click();
+  await page.getByLabel('Título de tarjeta').fill('Una tarjeta');
+  await page.getByLabel('Texto de tarjeta').fill('Contenido original.');
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  await page.waitForURL('**/admin/contenido?editar=*');
+  await page.reload();
+  assert.equal(await page.getByLabel('Título de tarjeta').inputValue(), 'Una tarjeta');
+  await page.getByRole('button', { name: 'Vista previa', exact: true }).click();
+  const preview = page.frameLocator('iframe[title="Vista previa del borrador"]');
+  await preview.getByRole('heading', { name: 'Una tarjeta', exact: true }).waitFor();
+  assert.equal(await preview.locator('.cms-composition-two-columns').count(), 1);
+});
+
 test('mobile editor: create, preview, publish, and revoke a client link', { timeout: 60_000 }, async t => {
   t.mock.method(globalThis, 'fetch', async input => {
     assert.equal(String(input), reservasTestOrigin + '/api/v1/public/eventos/' + reservasToken);

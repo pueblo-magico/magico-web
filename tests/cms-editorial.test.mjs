@@ -80,6 +80,87 @@ async function serviceKey(f) {
   return { key, digest, Authorization: 'Bearer ' + key };
 }
 
+test('page builder discovers templates, composes Raíz Sonora without writing, and copies it into a new draft', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, input = {}) => serviceCall(f.env, name, input, { Authorization });
+  assert.equal((await serviceCall(f.env, 'builder-schema')).status, 401);
+  assert.equal((await serviceCall(f.env, 'builder-compose')).status, 401);
+  const schema = await (await invoke('builder-schema')).json();
+  assert.ok(schema.templates.some(item => item.id === 'event-retreat'));
+  assert.ok(schema.templates.some(item => item.id === 'proposal-aula-verde-empresa'));
+  assert.deepEqual(schema.components.types, ['heading', 'text', 'image', 'button', 'card']);
+  assert.ok(schema.schemas.event.draftSchema.properties.sections.items.oneOf.some(item => item.properties.type?.const === 'composition'));
+  assert.ok(schema.schemas.proposal.draftSchema.properties.composer);
+  assert.equal((await invoke('builder-compose', { source: 'https://external.test/not-a-source' })).status, 404);
+  assert.equal((await invoke('builder-compose', { source: 'raiz-sonora-2026', template: 'landing-blank' })).status, 400);
+  const composedResponse = await invoke('builder-compose', {
+    source: 'https://experienciamagico.com/festival-raiz-sonora', slug: 'raiz-sonora-copia-cms',
+  });
+  assert.equal(composedResponse.status, 200);
+  const composed = await composedResponse.json();
+  assert.equal(composed.draft.title, 'Raíz Sonora');
+  assert.equal(composed.draft.showInAgenda, false);
+  const prices = composed.draft.sections.find(section => section.id === 'entradas').items;
+  assert.equal(prices.length, 5);
+  assert.equal(prices[0].amountMinor, 6_500_000);
+  assert.ok(prices.every(price => price.action === null));
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_entries').get().n, 0);
+  const creation = await invoke('create', { ...composed, publish: false });
+  assert.equal(creation.status, 201);
+  const entry = await creation.json();
+  assert.equal(entry.isPublished, false);
+  const preview = await (await invoke('preview', action(entry))).json();
+  assert.match(preview.markup, /Andrea Leia/);
+  assert.match(preview.markup, /cms-composition-three-columns/);
+  const copy = await (await invoke('builder-compose', {
+    sourceId: entry.id, slug: 'raiz-sonora-otra-copia', draft: { title: 'Raíz Sonora (otra copia)' },
+  })).json();
+  assert.equal(copy.draft.title, 'Raíz Sonora (otra copia)');
+  assert.deepEqual(copy.draft.sections, entry.draft.sections);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM cms_entries').get().n, 1);
+});
+
+test('free landings publish without event dates and compositions validate links and private quote images', async () => {
+  const f = fixture();
+  const { Authorization } = await serviceKey(f);
+  const invoke = (name, input) => serviceCall(f.env, name, input, { Authorization });
+  const section = { id: 'contenido', type: 'composition', title: 'Contenido', layout: 'two-columns', blocks: [
+    { type: 'heading', title: 'Una experiencia' },
+    { type: 'text', text: 'Descripción del encuentro.' },
+    { type: 'image', image: { src: '/uploads/temazcal.webp', alt: 'Temazcal' } },
+    { type: 'button', action: { label: 'Ir al contenido', href: '#contenido' } },
+    { type: 'card', title: 'Primera tarjeta', actions: [{ label: 'Ver detalles', href: '/ubicacion' }] },
+  ] };
+  const { draft } = await (await invoke('builder-compose', { template: 'landing-blank',
+    draft: { title: 'Landing libre', intro: 'Descripción para la página.', sections: [section], hero: { actions: [] } },
+  })).json();
+  assert.equal(draft.pageType, 'landing');
+  assert.equal(draft.showInAgenda, false);
+  const candidate = { kind: 'event', slug: 'landing-libre', draft };
+  assert.equal((await invoke('validate', candidate)).status, 200);
+  const bad = structuredClone(candidate);
+  bad.draft.sections[0].blocks[3].action.href = '#faltante';
+  const invalid = await invoke('validate', bad);
+  assert.equal(invalid.status, 400);
+  assert.ok((await invalid.json()).fields['sections.0.blocks.3.action.href']);
+  const entry = await (await invoke('create', candidate)).json();
+  const publication = await invoke('publish', action(entry));
+  assert.equal(publication.status, 200);
+  assert.equal((await publication.json()).link, '/eventos/landing-libre');
+  const calendar = await (await call(f.env, 'calendar')).json();
+  assert.deepEqual(calendar.cards, []);
+  const quote = { template: 'proposal-retreat-premium', slug: 'retiro-prueba',
+    draft: { composer: { blocks: [section] } } };
+  const quoteReady = await (await invoke('builder-compose', quote)).json();
+  assert.equal(quoteReady.draft.composer.preset, 'retreat-premium');
+  assert.equal(quoteReady.draft.composer.blocks[0].type, 'composition');
+  quote.draft.composer.blocks[0].blocks[2].image.src = 'https://example.test/remote.jpg';
+  const invalidQuote = await invoke('builder-compose', quote);
+  assert.equal(invalidQuote.status, 400);
+  assert.ok((await invalidQuote.json()).fields['composer.blocks.0.blocks.2.image.src']);
+});
+
 test('CMS image search is authenticated, accent-insensitive and paginated in both APIs', async () => {
   const f = fixture();
   const { Cookie } = await team(f);
@@ -810,7 +891,7 @@ test('proposal schema and composed quote work end-to-end through the service API
   const invoke = (name, body = {}) => serviceCall(f.env, name, body, { Authorization });
   assert.equal((await serviceCall(f.env, 'proposal-schema')).status, 401);
   const schema = await (await invoke('proposal-schema')).json();
-  assert.equal(schema.revision, 4);
+  assert.equal(schema.revision, 5);
   assert.deepEqual(schema.draftSchema.properties.composer.properties.servicesLayout.enum, ['per_offer', 'below_offers']);
   const textBlock = schema.draftSchema.properties.composer.properties.blocks.items.oneOf.find(block => block.properties.type.const === 'text');
   assert.deepEqual(textBlock.properties.textAlign.enum, ['start', 'center']);
