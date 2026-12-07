@@ -55,7 +55,7 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
       if (kind === 'event') {
         const content = eventContent(candidate, { publishing });
         const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
-        if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent(published) : undefined);
+        if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent({ ...published }) : undefined);
         else bookingFor(content, env);
       } else proposalContent(candidate, publishing);
     } catch (error) {

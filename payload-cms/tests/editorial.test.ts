@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getPayload } from 'payload';
+import { getPayload, ValidationError } from 'payload';
 import { websiteCookieName } from '../../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
 
@@ -8,6 +8,8 @@ test('Payload administers events, retreats and private proposals with current M√
   const reservasOrigin = 'https://reservas.example.test';
   const token = '1'.repeat(32);
   const bookingUrl = reservasOrigin + '/retiros/' + token;
+  const bookingIssue = (message: RegExp) => (error: unknown) => error instanceof ValidationError
+    && error.data.errors.some(field => field.path === 'layoutSections.0.bookingUrl' && message.test(field.message));
   const offersRead: string[] = [];
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -84,7 +86,7 @@ test('Payload administers events, retreats and private proposals with current M√
     const event = await payload.create({ collection: 'experiences', overrideAccess: false, user: editor, data: item, draft: true });
     await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
       data: { layoutSections: [{ ...linkedPricing, bookingUrl: 'https://otra-reserva.example.test/retiros/' + token }] }, draft: true }),
-      /este ambiente|invalid fields/i);
+      bookingIssue(/este ambiente/));
     assert.deepEqual(offersRead, []);
     assert.equal((await readCover()).status, 404);
     await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
@@ -99,7 +101,7 @@ test('Payload administers events, retreats and private proposals with current M√
     assert.equal(offersRead.length, 1);
     await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: publisher, id: event.id,
       data: { _status: 'published', layoutSections: [{ ...linkedPricing, bookingUrl: reservasOrigin + '/retiros/' + '2'.repeat(32) }] },
-      draft: false }), /inscripci√≥n en Reservas|invalid fields/i);
+      draft: false }), bookingIssue(/comprobar la inscripci√≥n/));
     assert.equal(offersRead.length, 2);
     const publishedCover = await readCover();
     assert.equal(publishedCover.headers.get('Content-Type'), 'image/png');
