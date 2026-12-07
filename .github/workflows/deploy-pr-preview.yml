@@ -53,7 +53,7 @@ jobs:
       url: https://${{ needs.resolve.outputs.branch }}.pueblo-magico-web-2pw.pages.dev
     concurrency:
       group: cloudflare-pages-preview-${{ needs.resolve.outputs.number }}
-      cancel-in-progress: false
+      queue: max
     steps:
       - name: Check out trusted preview scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

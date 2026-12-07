@@ -8,10 +8,11 @@ on:
 
 concurrency:
   group: cloudflare-pages-preview-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   cleanup:
@@ -34,6 +35,8 @@ jobs:
 
       - name: Delete the closed PR's preview deployments
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           CLOUDFLARE_ACCOUNT_ID: '4977e18aff26c2f99ee6cd88132d38c2'
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PR_PREVIEW_TOKEN }}
           CLOUDFLARE_PROJECT_NAME: pueblo-magico-web
@@ -41,6 +44,11 @@ jobs:
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "The opt-in preview credential is unset."
+            exit 0
+          fi
+          state="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .state)"
+          if [ "$state" != "closed" ]; then
+            echo "The PR reopened before cleanup."
             exit 0
           fi
           node scripts/cloudflare/pr-preview.mjs verify-project
