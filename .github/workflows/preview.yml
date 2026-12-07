@@ -82,7 +82,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:worker
-      - name: Validate the Worker upload bundle
-        run: npm exec -- wrangler deploy --config wrangler.jsonc --dry-run
         env:
-          OPEN_NEXT_DEPLOY: 'true'
+          PAYLOAD_PAGES_BUILD: '1'
+      - name: Validate the combined Pages upload bundle
+        working-directory: .
+        run: |
+          stage="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$stage"
+          mv "$stage/wrangler.toml" "$stage/wrangler.local.toml"
+          ln -s "$PWD/node_modules" "$stage/node_modules"
+          node scripts/cloudflare/package-payload-pages.mjs "$stage"
+          node payload-cms/node_modules/wrangler/bin/wrangler.js pages functions build --cwd "$stage" --compatibility-date 2026-11-10 --compatibility-flag nodejs_compat --outdir bundle-check --minify

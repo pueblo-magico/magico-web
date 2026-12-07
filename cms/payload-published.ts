@@ -1,11 +1,13 @@
 import { normalize, type EventContent } from './content.ts';
-import { eventCalendarCard, type Env } from './store.ts';
+import { eventCalendarCard, type CmsContext, type Env } from './store.ts';
 import { getEventCalendarDateKey } from '../src/utils/eventCalendar.ts';
 
 const installation = 'pueblo-magico';
 const devSite = 'https://cms-dev-pilot.pueblo-magico-web-2pw.pages.dev';
 const canonicalSite = 'https://experienciamagico.com';
 export const rehearsalPrefix = 'payload-dev-rehearsal-01-';
+export type PayloadDispatch = (request: Request) => Promise<Response>;
+export type PayloadCmsContext = CmsContext & { data?: { payloadDispatch?: PayloadDispatch } };
 const rehearsalSlug = /^payload-dev-rehearsal-01-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -14,22 +16,18 @@ export function isPayloadRehearsalSlug(slug: unknown): slug is string {
   return typeof slug === 'string' && slug.length <= 64 && rehearsalSlug.test(slug);
 }
 
-export function payloadDevOrigin(request: Request, env: Env) {
-  if (env.CMS_PAYLOAD_DEV_ENABLED !== 'true' || new URL(request.url).origin !== devSite) return;
-  try {
-    const origin = new URL(env.CMS_PAYLOAD_DEV_ORIGIN ?? '');
-    if (origin.protocol === 'https:' && !origin.port && origin.origin === env.CMS_PAYLOAD_DEV_ORIGIN
-      && origin.origin !== devSite && origin.hostname.endsWith('.dev-pueblomagico.workers.dev')) return origin.origin;
-  } catch { /* Incomplete pilot configuration leaves the routes closed. */ }
-}
-
 type PublishedEvent = { id: string; slug: string; revision: number; canonicalUrl: string; content: EventContent };
 
-// The provider must implement this published projection before the pilot can be enabled.
-export async function readPayloadEvents(origin: string, fetcher: typeof fetch = fetch): Promise<PublishedEvent[]> {
-  const url = new URL('/api/v1/published/events', origin);
+export function payloadDevEnabled(request: Request, env: Pick<Env, 'CMS_PAYLOAD_DEV_ENABLED' | 'PAYLOAD_ORIGIN'>) {
+  const url = new URL(request.url);
+  return env.CMS_PAYLOAD_DEV_ENABLED === 'true' && (url.origin === devSite
+    || (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname) && url.origin === env.PAYLOAD_ORIGIN));
+}
+
+export async function readPayloadEvents(request: Request, dispatch: PayloadDispatch): Promise<PublishedEvent[]> {
+  const url = new URL('/payload-dev/api/v1/published/events', request.url);
   url.search = new URLSearchParams({ installation, prefix: rehearsalPrefix, limit: '100' }).toString();
-  const response = await fetcher(url, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(4_000) });
+  const response = await dispatch(new Request(url, { redirect: 'manual', signal: AbortSignal.timeout(4_000) }));
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) throw new Error('payload_unavailable');
   const raw = await response.text();
   if (raw.length > 512_000) throw new Error('payload_invalid_feed');

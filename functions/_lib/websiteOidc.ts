@@ -211,7 +211,7 @@ export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'sel
     returnTo: cmsReturnTo(returnTo, config.appBaseUrl),
     ...(popup ? { popup } : {}),
   };
-  const callbackUrl = new URL('/api/v1/auth/callback', config.appBaseUrl).toString();
+  const callbackUrl = new URL(config.scope?.callbackPath ?? '/api/v1/auth/callback', config.appBaseUrl).toString();
   const authorizationUrl = new URL(discovery.authorizationEndpoint);
   const parameters: Record<string, string> = {
     client_id: config.clientId,
@@ -228,7 +228,7 @@ export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'sel
   return redirect(authorizationUrl.toString(), [serializeWebsiteCookie({
     appBaseUrl: config.appBaseUrl,
     maxAge: transactionLifetimeSeconds,
-    name: websiteCookieName('transaction', config.appBaseUrl),
+    name: websiteCookieName('transaction', config.appBaseUrl, config.scope?.cookieNamespace),
     value: await sealWebsiteValue(transaction, config.sessionSecret),
   })]);
 }
@@ -245,7 +245,7 @@ async function exchangeCode(input: {
       code: input.code,
       code_verifier: input.transaction.codeVerifier,
       grant_type: 'authorization_code',
-      redirect_uri: new URL('/api/v1/auth/callback', input.config.appBaseUrl).toString(),
+      redirect_uri: new URL(input.config.scope?.callbackPath ?? '/api/v1/auth/callback', input.config.appBaseUrl).toString(),
     }),
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     method: 'POST',
@@ -265,7 +265,7 @@ async function exchangeCode(input: {
 }
 
 export async function completeWebsiteCallback(request: Request, config: WebsiteAuthConfig): Promise<Response> {
-  const transactionName = websiteCookieName('transaction', config.appBaseUrl);
+  const transactionName = websiteCookieName('transaction', config.appBaseUrl, config.scope?.cookieNamespace);
   const sealedTransaction = readWebsiteCookie(request, transactionName);
   if (!sealedTransaction) throw new Error('missing_website_oidc_transaction');
   const transaction = parseTransaction(await unsealWebsiteValue(sealedTransaction, config.sessionSecret));
@@ -309,16 +309,17 @@ export async function completeWebsiteCallback(request: Request, config: WebsiteA
     serializeWebsiteCookie({
       appBaseUrl: config.appBaseUrl,
       maxAge: Math.max(0, expiresAt - now),
-      name: websiteCookieName('session', config.appBaseUrl),
+      name: websiteCookieName('session', config.appBaseUrl, config.scope?.cookieNamespace),
       value: await sealWebsiteValue(session, config.sessionSecret),
     }),
   ];
   if (transaction.popup) return websiteAuthPopupCompletion(cookies);
-  return redirect(new URL(cmsReturnTo(transaction.returnTo, config.appBaseUrl) ?? '/cuenta', config.appBaseUrl).toString(), cookies);
+  return redirect(new URL(config.scope?.accountPath ?? cmsReturnTo(transaction.returnTo, config.appBaseUrl) ?? '/cuenta',
+    config.appBaseUrl).toString(), cookies);
 }
 
 export async function readWebsiteSession(request: Request, config: WebsiteAuthConfig): Promise<WebsiteSession | null> {
-  const sealedSession = readWebsiteCookie(request, websiteCookieName('session', config.appBaseUrl));
+  const sealedSession = readWebsiteCookie(request, websiteCookieName('session', config.appBaseUrl, config.scope?.cookieNamespace));
   if (!sealedSession) return null;
   try {
     const session = parseSession(await unsealWebsiteValue(sealedSession, config.sessionSecret));
@@ -337,5 +338,5 @@ export async function websiteEndSessionUrl(config: WebsiteAuthConfig): Promise<s
 }
 
 export function clearWebsiteSession(config: WebsiteAuthConfig): string {
-  return clearWebsiteCookie(websiteCookieName('session', config.appBaseUrl), config.appBaseUrl);
+  return clearWebsiteCookie(websiteCookieName('session', config.appBaseUrl, config.scope?.cookieNamespace), config.appBaseUrl);
 }
