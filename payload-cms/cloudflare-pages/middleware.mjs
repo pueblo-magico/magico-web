@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
+import { sharedEditor, sharedEditorAvailable } from '../../cms/payload-shared-editor.ts';
+import { sharedEditorApi, sharedEditorGrant, sharedEditorPath } from '../../cms/payload-shared-paths.ts';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
 import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
 import { payloadCookieNamespace } from '../src/paths.ts';
@@ -45,6 +47,10 @@ export async function onRequest(context) {
   const path = url.pathname;
   const isPayloadPath = payloadRoute.test(path) && path !== websiteCalendar;
   if (!payloadDevEnabled(request, env)) return isPayloadPath ? new Response(null, { status: 404 }) : next();
+  const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi);
+  if (path === sharedEditorGrant || (isSharedEditor && !sharedEditorAvailable(request, env))) {
+    return new Response(null, { status: 404 });
+  }
   if (path === '/payload-dev' + authCallback) return new Response(null, { status: 404 });
   const isSharedCallback = path === authCallback && request.method === 'GET';
   if (!path.startsWith('/payload-dev/') && path !== '/payload-dev' && !isSharedCallback) return next();
@@ -56,6 +62,7 @@ export async function onRequest(context) {
     D1: env.PAYLOAD_D1,
     R2: env.PAYLOAD_R2,
     PAYLOAD_WORKER_RUNTIME: '1',
+    CMS_PAYLOAD_SHARED_EDITOR_ENABLED: sharedEditorAvailable(request, env) ? 'true' : 'false',
     PAYLOAD_ORIGIN: env.PAYLOAD_ORIGIN,
     PAYLOAD_MAGICO_AUTH_ISSUER: env.MAGICO_AUTH_ISSUER,
     PAYLOAD_MAGICO_AUTH_CLIENT_ID: env.MAGICO_AUTH_CLIENT_ID,
@@ -83,9 +90,9 @@ export async function onRequest(context) {
       });
     }
   }
-  const dispatch = async scopedRequest => {
+  const dispatch = async (scopedRequest, requestBindings = payloadEnv) => {
     const { default: payloadWorker } = await import('../.open-next/worker.js');
-    return fetchWithPayloadRuntime(() => payloadWorker.fetch(scopedRequest, payloadEnv, {
+    return fetchWithPayloadRuntime(() => payloadWorker.fetch(scopedRequest, requestBindings, {
       waitUntil: promise => context.waitUntil(promise),
       passThroughOnException: () => context.passThroughOnException(),
     }));
@@ -94,6 +101,11 @@ export async function onRequest(context) {
     url.pathname = '/payload-dev' + authCallback;
     return dispatch(new Request(url, request));
   }
-  data.payloadDispatch = dispatch;
+  if (isSharedEditor) {
+    return sharedEditor(request, env, grantRequest => dispatch(grantRequest, {
+      ...payloadEnv, PAYLOAD_INTERNAL_SHARED_GRANT_CHECK: 'true',
+    }));
+  }
+  data.payloadDispatch = scopedRequest => dispatch(scopedRequest);
   return forPayload ? dispatch(request) : next();
 }
