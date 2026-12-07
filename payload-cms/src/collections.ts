@@ -1,5 +1,6 @@
 import { APIError, ValidationError, type CollectionBeforeChangeHook, type CollectionBeforeOperationHook, type CollectionConfig, type Field } from 'payload';
 import { CmsError } from '../../cms/content.ts';
+import { bookingFor, verifyBookingOnPublish } from '../../cms/reservas-editorial.ts';
 import { canPublish, editContent, readContent } from './access.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { rehearsalPrefix } from './runtime.ts';
@@ -34,11 +35,16 @@ const guardPublication: CollectionBeforeOperationHook = ({ args, operation, req 
   return args;
 };
 
-function validateContent(kind: 'event' | 'proposal'): CollectionBeforeChangeHook {
+function validateContent(collection: 'experiences' | 'proposals', kind: 'event' | 'proposal'): CollectionBeforeChangeHook {
   return async ({ data, originalDoc, req }) => {
     const candidate = { ...originalDoc, ...data };
     if (!rehearsalSlug(candidate.slug)) throw new APIError(`La ruta debe usar el prefijo ${rehearsalPrefix}.`, 400);
-    if (originalDoc?._status === 'published' && data.slug && data.slug !== originalDoc.slug) {
+    // Payload supplies the latest version as originalDoc, which can be a draft over a public page.
+    const persisted = originalDoc?.id == null ? null : await req.payload.findByID({
+      collection, id: originalDoc.id, draft: false, depth: 0, overrideAccess: true, disableErrors: true, req,
+    });
+    const published = persisted?._status === 'published' ? persisted : null;
+    if (published && candidate.slug !== published.slug) {
       throw new APIError('Retirá la publicación antes de cambiar la ruta.', 409);
     }
     if (kind === 'event' && candidate.cover && typeof candidate.cover !== 'object') {
@@ -46,11 +52,17 @@ function validateContent(kind: 'event' | 'proposal'): CollectionBeforeChangeHook
     }
     const publishing = data._status === 'published';
     try {
-      if (kind === 'event') eventContent(candidate, { publishing });
-      else proposalContent(candidate, publishing);
+      if (kind === 'event') {
+        const content = eventContent(candidate, { publishing });
+        const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
+        if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent(published) : undefined);
+        else bookingFor(content, env);
+      } else proposalContent(candidate, publishing);
     } catch (error) {
       if (error instanceof CmsError && error.fields) {
-        throw new ValidationError({ req, errors: Object.entries(error.fields).map(([path, message]) => ({ path, message })) });
+        throw new ValidationError({ req, errors: Object.entries(error.fields).map(([path, message]) => ({
+          path: kind === 'event' && candidate.layoutSections != null ? path.replace(/^sections(?=\.)/, 'layoutSections') : path, message,
+        })) });
       }
       throw new APIError(error instanceof Error ? error.message : 'Revisá los datos del contenido.', 400);
     }
@@ -67,7 +79,7 @@ function editorialCollection(slug: 'experiences' | 'proposals', kind: 'event' | 
     access: { read: readContent, readVersions: readContent, create: editContent, update: editContent,
       delete: ({ req }) => canPublish(req.user) },
     versions: { drafts: true, maxPerDoc: 25 },
-    hooks: { beforeOperation: [guardPublication], beforeChange: [validateContent(kind)] },
+    hooks: { beforeOperation: [guardPublication], beforeChange: [validateContent(slug, kind)] },
     fields: [...commonFields, ...fields,
       { name: 'lastEditedBy', label: 'Última edición', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
     ],

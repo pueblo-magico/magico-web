@@ -4,7 +4,23 @@ import { getPayload } from 'payload';
 import { websiteCookieName } from '../../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
 
-test('Payload administers events, retreats and private proposals with current Mágico Auth grants', async () => {
+test('Payload administers events, retreats and private proposals with current Mágico Auth grants', async (t) => {
+  const reservasOrigin = 'https://reservas.example.test';
+  const token = '1'.repeat(32);
+  const bookingUrl = reservasOrigin + '/retiros/' + token;
+  const offersRead: string[] = [];
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith(reservasOrigin + '/api/v1/public/eventos/')) return fetch(input, init);
+    offersRead.push(url);
+    if (!url.endsWith('/' + token)) return Promise.resolve(new Response(null, { status: 404 }));
+    return Promise.resolve(Response.json({ meta: { version: 'v1' }, data: { evento: {
+      nombre: 'Oferta piloto', fecha_desde: '2099-12-02', fecha_hasta: '2099-12-04', moneda: 'ARS',
+      opciones_precio: [{ codigo: 'general', nombre: 'General', precio_centavos: 20_000, descripcion: [],
+        sugerida: false, cupos_disponibles: 10, checkout_url: bookingUrl + '?opcion=general' }],
+    } } }));
+  });
   Object.assign(process.env, {
     PAYLOAD_LOCAL_EPHEMERAL: '1',
     PAYLOAD_WORKER_RUNTIME: '0',
@@ -14,6 +30,7 @@ test('Payload administers events, retreats and private proposals with current M�
     PAYLOAD_MAGICO_AUTH_ISSUER: 'https://auth.example.test',
     PAYLOAD_MAGICO_AUTH_CLIENT_ID: 'fixture-client',
     PAYLOAD_BOOTSTRAP_SUBJECTS: 'administrator',
+    RESERVAS_PUBLIC_ORIGIN: reservasOrigin,
   });
   const { closeLocalPersistence, authConfig, matchesOrigin } = await import('../src/runtime.ts');
   try {
@@ -59,23 +76,41 @@ test('Payload administers events, retreats and private proposals with current M�
       category: 'event' as const, start: '2099-12-02T00:00:00.000Z', location: 'Pueblo Mágico', showInAgenda: true,
       cover: cover.id, ctaLabel: 'Reservar', ctaUrl: 'https://reservas.example.test/retiro',
       sections: [{ title: 'Programa', text: 'Información del retiro' }] };
+    const linkedPricing = { id: 'precios', type: 'pricing', title: 'Precios', source: 'reservas', bookingUrl };
     const coverPath = new URL('/api/v1/published/cover/' + item.slug, auth.appBaseUrl);
     const readCover = () => publicCover(new Request(coverPath), { params: Promise.resolve({ slug: item.slug }) });
     await assert.rejects(payload.create({ collection: 'experiences', overrideAccess: false, user: reader, data: item, draft: true }));
     await assert.rejects(payload.create({ collection: 'experiences', overrideAccess: false, user: editor, data: { ...item, slug: 'out-of-scope' }, draft: true }));
     const event = await payload.create({ collection: 'experiences', overrideAccess: false, user: editor, data: item, draft: true });
+    await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
+      data: { layoutSections: [{ ...linkedPricing, bookingUrl: 'https://otra-reserva.example.test/retiros/' + token }] }, draft: true }),
+      /este ambiente|invalid fields/i);
+    assert.deepEqual(offersRead, []);
     assert.equal((await readCover()).status, 404);
     await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
       data: { _status: 'published' }, draft: false }));
     await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
       data: { _status: 'published' }, draft: true }));
     await payload.update({ collection: 'experiences', overrideAccess: false, user: publisher, id: event.id,
-      data: { ...item, _status: 'published' }, draft: false });
+      data: { ...item, layoutSections: [linkedPricing], _status: 'published' }, draft: false });
+    assert.deepEqual(offersRead, [reservasOrigin + '/api/v1/public/eventos/' + token]);
+    await payload.update({ collection: 'experiences', overrideAccess: false, user: publisher, id: event.id,
+      data: { _status: 'published' }, draft: false });
+    assert.equal(offersRead.length, 1);
+    await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: publisher, id: event.id,
+      data: { _status: 'published', layoutSections: [{ ...linkedPricing, bookingUrl: reservasOrigin + '/retiros/' + '2'.repeat(32) }] },
+      draft: false }), /inscripción en Reservas|invalid fields/i);
+    assert.equal(offersRead.length, 2);
     const publishedCover = await readCover();
     assert.equal(publishedCover.headers.get('Content-Type'), 'image/png');
     assert.deepEqual(Buffer.from(await publishedCover.arrayBuffer()), image);
     await payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
       data: { intro: 'Borrador privado más nuevo' }, draft: true });
+    const newSlug = 'payload-dev-rehearsal-01-otra-ruta';
+    await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
+      data: { slug: newSlug }, draft: true }), /Retirá la publicación/);
+    await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: publisher, id: event.id,
+      data: { slug: newSlug, _status: 'published' }, draft: false }), /Retirá la publicación/);
     await payload.create({ collection: 'experiences', overrideAccess: false, user: publisher,
       data: { ...item, _status: 'published', category: 'retreat', slug: 'payload-dev-rehearsal-01-retiro', showInAgenda: false } });
     await payload.create({ collection: 'experiences', overrideAccess: false, user: editor,
@@ -83,6 +118,16 @@ test('Payload administers events, retreats and private proposals with current M�
     const proposal = await payload.create({ collection: 'proposals', overrideAccess: false, user: editor, draft: true, data: {
       title: 'Propuesta privada', slug: 'payload-dev-rehearsal-01-presupuesto', intro: 'Oferta para revisión',
       client: 'Grupo sintético', currency: 'ARS', lines: [{ label: 'Pensión completa', quantity: 2, amountMinor: 25_000 }],
+    } });
+    const composed = await payload.create({ collection: 'proposals', overrideAccess: false, user: editor, draft: true, data: {
+      title: 'Propuesta compuesta', slug: 'payload-dev-rehearsal-01-propuesta-compuesta', currency: 'ARS',
+      composer: { preset: 'retreat-default', options: [{
+        id: 'retiro', title: 'Opción de retiro', pricing: { mode: 'per_person', amountMinor: 250_000, quantity: 2, advanceMinor: 100_000 },
+        scope: { included: ['Pensión y alojamiento'] }, itinerary: [{ title: 'Llegada al predio', text: 'Encuentro del grupo' }],
+      }], blocks: [
+        { id: 'lugar', type: 'text', title: 'El lugar', body: '**Texto del presupuesto**', image: { src: '/uploads/lugar.jpg', alt: 'El predio' } },
+        { id: 'servicios', type: 'composition', title: 'Servicios', blocks: [{ type: 'card', title: 'Caminata guiada', text: 'Por las sierras' }] },
+      ] },
     } });
 
     const feedURL = new URL('/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100', auth.appBaseUrl);
@@ -92,14 +137,23 @@ test('Payload administers events, retreats and private proposals with current M�
     assert.deepEqual(body.items.map((entry: { slug: string }) => entry.slug), ['payload-dev-rehearsal-01-evento', 'payload-dev-rehearsal-01-retiro']);
     assert.equal(body.items[0].content.intro, 'Introducción pública');
     assert.equal(body.items[0].content.image, coverPath.href);
+    assert.equal(body.items[0].content.sections[0].bookingUrl, bookingUrl);
     assert.equal(body.items[1].content.showInAgenda, false);
     assert.equal((await feed(new Request(feedURL.href.replace('pueblo-magico&', 'otra-instalacion&')))).status, 400);
 
     const endpoint = (collection: string, id: string | number, headers?: Headers) => preview(new Request(
       new URL(`/vista-previa/${collection}/${id}`, auth.appBaseUrl), { headers }), { params: Promise.resolve({ collection, id: String(id) }) });
     assert.equal((await endpoint('proposals', proposal.id)).status, 404);
+    assert.equal((await endpoint('proposals', composed.id)).status, 404);
     const editorHeaders = await cookie('editor');
-    assert.match(await (await endpoint('proposals', proposal.id, editorHeaders)).text(), /Propuesta privada/);
+    assert.match(await (await endpoint('proposals', proposal.id, editorHeaders)).text(), /Pensión completa/);
+    const composedResponse = await endpoint('proposals', composed.id, editorHeaders);
+    assert.equal(composedResponse.headers.get('Cache-Control'), 'private, no-store');
+    const composedHTML = await composedResponse.text();
+    for (const value of ['Opción de retiro', '2.500,00', '5.000,00', '1.000,00', '4.000,00', 'Pensión y alojamiento',
+      'Llegada al predio', 'Caminata guiada', '<strong>Texto del presupuesto</strong>', 'https://experienciamagico.com/uploads/lugar.jpg']) {
+      assert.ok(composedHTML.includes(value), 'Missing composed preview content: ' + value);
+    }
     assert.match(await (await endpoint('experiences', event.id, editorHeaders)).text(), /Borrador privado más nuevo/);
     await assert.rejects(payload.update({ collection: 'experiences', overrideAccess: false, user: editor, id: event.id,
       data: { _status: 'draft' }, draft: false }));
@@ -107,6 +161,13 @@ test('Payload administers events, retreats and private proposals with current M�
       data: { _status: 'draft' }, draft: false });
     assert.doesNotMatch(JSON.stringify(await (await feed(new Request(feedURL))).json()), /rehearsal-01-evento/);
     assert.equal((await readCover()).status, 404);
+    const oldVersions = await payload.findVersions({ collection: 'experiences', user: publisher, overrideAccess: false,
+      where: { parent: { equals: event.id }, 'version._status': { equals: 'published' } } });
+    assert.ok(oldVersions.docs[0]);
+    await payload.update({ collection: 'experiences', overrideAccess: false, user: publisher, id: event.id,
+      data: { slug: newSlug, _status: 'published' }, draft: false });
+    await assert.rejects(payload.restoreVersion({ collection: 'experiences', id: oldVersions.docs[0].id,
+      user: publisher, overrideAccess: false }), /Retirá la publicación/);
     await payload.update({ collection: 'users', overrideAccess: false, user: admin, id: editor.id, data: { active: false } });
     assert.equal((await payload.auth({ headers: editorHeaders })).user, null);
     assert.equal((await endpoint('experiences', event.id, editorHeaders)).status, 404);

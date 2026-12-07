@@ -1,6 +1,6 @@
 import { optionTotals } from './proposal-layout.ts';
 import { proposalPath } from './proposal-path.ts';
-import { fetchReservasEventOffer, linkedReservasPricing, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
+import { bookingFor, verifyBookingOnPublish } from './reservas-editorial.ts';
 import { formatCalendarEventDates } from '../src/utils/eventCalendar.ts';
 import { CmsError, cordobaDay, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
 import type { PreviewMediaBucket } from './preview-media.ts';
@@ -339,25 +339,6 @@ async function suggestCopySlug(db: Db, kind: Kind, source: string) {
   ).bind(kind, ...options).all<{ slug: string }>();
   const taken = new Set(results.map(row => row.slug));
   return options.find(slug => !taken.has(slug)) ?? base.slice(0, 49).replace(/-+$/, '') + '-copia-' + random().slice(0, 8);
-}
-
-function bookingFor(content: Content, env: Env) {
-  const pricing = content.kind === 'event' ? linkedReservasPricing(content) : undefined;
-  if (!pricing?.bookingUrl) return;
-  if (reservasBookingReference(pricing.bookingUrl)?.origin !== reservasOrigin(env.RESERVAS_PUBLIC_ORIGIN)) {
-    const message = 'Usá el enlace de inscripción de Reservas de este ambiente.';
-    throw new CmsError(400, message, 'invalid_input', { [pricing.field]: message });
-  }
-  return pricing;
-}
-
-async function verifyBookingOnPublish(content: Content, env: Env, previous?: Content) {
-  const pricing = bookingFor(content, env);
-  if (!pricing || (previous?.kind === 'event' && pricing.bookingUrl === linkedReservasPricing(previous)?.bookingUrl)) return;
-  if (!await fetchReservasEventOffer(pricing.bookingUrl, env.RESERVAS_PUBLIC_ORIGIN)) {
-    const message = 'No pudimos comprobar la inscripción en Reservas. Revisá el enlace y que la oferta esté habilitada.';
-    throw new CmsError(422, message, 'reservas_offer_unavailable', { [pricing.field]: message });
-  }
 }
 
 export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, origin?: string) {
