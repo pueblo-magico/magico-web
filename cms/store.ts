@@ -21,6 +21,10 @@ export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_
   PAYLOAD_R2?: { put(key: string, value: Uint8Array, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
     get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null> };
   PAYLOAD_ORIGIN?: string;
+  PAYLOAD_D1?: Db;
+  PAYLOAD_STAFF_API_ENABLED?: string;
+  PAYLOAD_STAFF_SERVICE_KEY?: string;
+  PAYLOAD_STAFF_PUBLIC_KEY?: string;
   RESERVAS_PUBLIC_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
@@ -70,7 +74,7 @@ export function sameOrigin(request: Request) {
   }
 }
 
-export async function body(request: Request): Promise<Record<string, unknown>> {
+export async function rawCmsBody(request: Request): Promise<string> {
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     throw new CmsError(415, 'Se requiere contenido JSON.');
   }
@@ -90,12 +94,18 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
     raw += decoder.decode(part.value, { stream: true });
   }
   raw += decoder.decode();
+  return raw;
+}
+
+export function parseCmsBody(raw: string): Record<string, unknown> {
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
     return value;
   } catch { throw new CmsError(400, 'El contenido no es válido.'); }
 }
+
+export async function body(request: Request) { return parseCmsBody(await rawCmsBody(request)); }
 
 const hex = (v: ArrayBuffer | Uint8Array) => Array.from(new Uint8Array(v as ArrayBuffer), b => b.toString(16).padStart(2, '0')).join('');
 const bytes = (v: string) => Uint8Array.from(v.match(/.{2}/g) ?? [], byte => Number.parseInt(byte, 16));
@@ -377,10 +387,11 @@ export async function saveAdminAction(action: string, env: Env, db: Db, who: Act
     const draft = JSON.stringify(content);
     // D1 counts trigger writes in meta.changes. RETURNING reports the entry itself.
     const result = await db.prepare(
-      'INSERT INTO cms_entries(id,kind,slug,draft,published,share_nonce,updated_at,actor,action) VALUES(?,?,?,?,?,?,?,?,?) ' +
+      'INSERT INTO cms_entries(id,kind,slug,draft,published,share_nonce,updated_at,actor,action) SELECT ?,?,?,?,?,?,?,?,? ' +
+      (builder ? 'WHERE EXISTS (SELECT 1 FROM cms_keys WHERE digest=? AND revoked_at IS NULL) ' : 'WHERE 1=1 ') +
       'ON CONFLICT(kind,slug) DO NOTHING RETURNING ' + ENTRY_COLUMNS,
     ).bind(crypto.randomUUID(), kind, slug, draft, publish ? draft : null,
-      publish && kind === 'proposal' ? random() : null, Date.now(), who.digest, publish ? 'publish' : 'create').first<Entry>();
+      publish && kind === 'proposal' ? random() : null, Date.now(), who.digest, publish ? 'publish' : 'create', ...(builder ? [who.digest] : [])).first<Entry>();
     if (!result) throw slugInUse();
     return json(await entryDetails(env, result, origin), 201);
   }
@@ -461,9 +472,10 @@ export async function saveAdminAction(action: string, env: Env, db: Db, who: Act
   const result = await db.prepare(
     'UPDATE cms_entries SET slug=?, draft=?, published=?, share_nonce=?, version=version+1, updated_at=?, actor=?, action=? ' +
     'WHERE id=? AND version=? AND NOT EXISTS(SELECT 1 FROM cms_entries AS other WHERE other.kind=? AND other.slug=? AND other.id<>?) ' +
+    (builder ? 'AND EXISTS (SELECT 1 FROM cms_keys WHERE digest=? AND revoked_at IS NULL) ' : '') +
     'RETURNING ' + ENTRY_COLUMNS,
   ).bind(slug, draft, published, share_nonce, Date.now(), who.digest, action, entry.id, entry.version,
-    entry.kind, slug, entry.id).first<Entry>();
+    entry.kind, slug, entry.id, ...(builder ? [who.digest] : [])).first<Entry>();
   if (!result) {
     const current = await loadEntry(db, entry.id);
     throw current?.version === entry.version ? slugInUse() : new CmsError(409, CONFLICT, 'version_conflict');

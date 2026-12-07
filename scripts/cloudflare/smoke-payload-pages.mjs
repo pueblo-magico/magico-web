@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { websiteCookieName } from '../../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
 import { cmsIdentity } from '../../cms/identity.ts';
-import { sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
+import { layoutStaffApi, sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const stage = resolve(process.argv[2]);
@@ -18,6 +18,9 @@ const origin = 'http://127.0.0.1:3127';
 const issuer = 'https://auth.example.test';
 const editorSubject = 'editora-compartida';
 const editorDigest = 'oidc:' + createHash('sha256').update(cmsIdentity(issuer, editorSubject)).digest('hex');
+const staffKey = 'fixture-only-draft-service-key-not-live';
+const layoutSigning = generateKeyPairSync('ed25519');
+const layoutPublicKey = layoutSigning.publicKey.export({ format: 'jwk' }).x;
 const persist = '.wrangler/smoke';
 const compatibilityDate = '2026-11-10';
 const databases = ['PAYLOAD_D1', 'CMS_DB'].map((binding, i) => ({
@@ -62,7 +65,8 @@ export function onRequest(context) {
   const request = new Request(target, new Request(context.request, { headers }));
   return payload({ ...context, request, env: { ...context.env, PAYLOAD_ORIGIN: origin,
     WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true', CMS_PAYLOAD_BUILDER_ENABLED: 'true',
-    PAYLOAD_STAFF_API_ENABLED: 'true', PAYLOAD_STAFF_SERVICE_KEY: 'fixture-only-draft-service-key-not-live' } });
+    PAYLOAD_STAFF_API_ENABLED: 'true', PAYLOAD_STAFF_SERVICE_KEY: ${JSON.stringify(staffKey)},
+    PAYLOAD_STAFF_PUBLIC_KEY: ${JSON.stringify(layoutPublicKey)} } });
 }
 `);
 for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'smoke-cms-schema.sql']]) {
@@ -196,6 +200,50 @@ try {
   assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), tinyPng);
   assert.equal((await request(mediaPath, { redirect: 'manual' })).status, 303);
+  const layoutApi = layoutStaffApi.replace('/payload-dev', shared);
+  const staff = (action, input = {}, options = {}) => {
+    const body = JSON.stringify({ version: 1, action, installation: 'pueblo-magico', actor: 'fixture-actor',
+      conversation: '477d514f-04ca-8c76-a860-3d8203baa18a', ...input });
+    const identity = JSON.stringify([sharedEditorPilot, 'pueblo-magico', issuer, options.subject ?? editorSubject, 'Fixture',
+      Math.floor(Date.now() / 1_000), createHash('sha256').update(body).digest('hex')]);
+    const proof = 'cms-staff-draft-v1.' + Buffer.from(identity).toString('base64url');
+    return request(layoutApi + action, { method: 'POST', body: options.tamper ? body.replace('fixture-actor','other-actor') : body,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + staffKey,
+        'X-CMS-Staff-Draft': proof + '.' + sign(null, Buffer.from(proof), layoutSigning.privateKey).toString('base64url'), ...options.headers } });
+  };
+  assert.equal((await staff('access', {}, { tamper: true })).status, 403);
+  assert.equal((await staff('access', {}, { subject: 'fixture-revoked' })).status, 403);
+  assert.equal((await staff('access', {}, { headers: { Origin: sharedEditorPilot } })).status, 403);
+  assert.equal((await staff('publish')).status, 404);
+  assert.equal((await staff('access')).status, 200);
+  const docs = await (await staff('documentation')).json();
+  assert.ok(docs.components.section.container);
+  assert.ok(docs.recipes.some(recipe => recipe.id === 'retiro-estandar'));
+  const composed = await (await staff('compose', { kind: 'proposal', slug: 'test-staff-layout', title: 'Retiro de comparación', operations: [
+    { op: 'add', parent: null, block: { id: 'section-test', type: 'section', props: { title: 'Servicios' }, children: [
+      { id: 'card-test', type: 'card', props: { title: 'Programa' } },
+    ] } },
+  ] })).json();
+  assert.equal((await staff('open', { kind: 'proposal', slug: 'test-staff-layout' })).status, 404);
+  const created = await staff('create', composed.candidate);
+  assert.equal(created.status, 201, await created.clone().text());
+  const createdEntry = (await created.json()).entry;
+  assert.equal(createdEntry.isPublished, false);
+  const read = await (await staff('open', { id: createdEntry.id })).json();
+  const plan = await (await staff('amend', { id: read.entry.id, revision: read.entry.revision, operations: [
+    { op: 'set', id: 'card-test', property: 'title', value: 'Programa confirmado' },
+  ] })).json();
+  assert.equal(plan.changes[0].after, 'Programa confirmado');
+  assert.equal((await (await staff('open', { id: createdEntry.id })).json()).entry.layout.sections[0].children[0].props.title, 'Programa');
+  const edit = { id: createdEntry.id, revision: read.entry.revision, layout: plan.candidate.layout };
+  assert.equal((await staff('save', edit)).status, 200);
+  assert.equal((await staff('save', edit)).status, 409);
+  const draft = (await (await staff('open', { id: createdEntry.id })).json()).entry;
+  const privateLink = (await (await staff('preview', { id: draft.id, revision: draft.revision })).json()).preview.url;
+  const path = privateLink.replace(sharedEditorPilot + '/payload-dev', shared);
+  assert.equal((await request(path, { redirect: 'manual' })).status, 303);
+  assert.match(await (await request(path, { headers: sharedHeaders })).text(), /Programa confirmado/);
+  assert.equal((await request(path.replace('revision=2', 'revision=1'), { headers: sharedHeaders })).status, 409);
   assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();
