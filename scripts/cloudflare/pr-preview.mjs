@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const label = 'preview:auto-deploy';
+const previewBuildWorkflows = new Set(['.github/workflows/preview.yml', '.github/workflows/preview-opt-in.yml']);
 const previewHost = 'pueblo-magico-web-2pw.pages.dev';
 const previewAccount = '4977e18aff26c2f99ee6cd88132d38c2';
 const projectName = 'pueblo-magico-web';
 
 export function previewPullNumber(run, repository) {
-  if (run?.event !== 'pull_request' || run.path !== '.github/workflows/preview.yml' ||
+  if (run?.event !== 'pull_request' || !previewBuildWorkflows.has(run.path) ||
       run.conclusion !== 'success' || run.head_repository?.full_name !== repository ||
       !/^[0-9a-f]{40}$/.test(run.head_sha)) return null;
 

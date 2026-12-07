@@ -1,0 +1,46 @@
+name: Build PR site
+description: Build the website and optionally upload the static preview.
+inputs:
+  github-token:
+    description: Read-only token for installing GitHub Packages.
+    required: true
+  preview-artifact:
+    description: Artifact name for an opted-in preview.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version: '24'
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.github-token }}
+
+    - name: Install Playwright Chromium
+      shell: bash
+      run: npx playwright install chromium
+
+    - name: Build
+      shell: bash
+      run: npm run build
+      env:
+        VITE_COMPANION_PORTAL_URL: https://magico-companion-dev.dev-pueblomagico.workers.dev
+        VITE_STAFF_PORTAL_URL: https://magico-staff-portal-dev.dev-pueblomagico.workers.dev
+        VITE_WEBSITE_LOGIN_URL: https://dev.pueblo-magico-web.pages.dev/api/v1/auth/login
+
+    - name: Upload static preview assets
+      if: inputs.preview-artifact != ''
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: ${{ inputs.preview-artifact }}
+        path: dist/
+        if-no-files-found: error
+        retention-days: 2
+        compression-level: 0

@@ -2,7 +2,7 @@ name: Deploy opted-in PR preview
 
 on:
   workflow_run:
-    workflows: [Pull Request Build]
+    workflows: [Pull Request Build, Build opt-in PR preview]
     types: [completed]
 
 permissions: {}

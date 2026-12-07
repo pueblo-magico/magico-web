@@ -34,6 +34,12 @@ test('the passing head of an opted-in local PR keeps a stable preview branch acr
     { number: 115, branch: 'pr-115', commit: next });
 });
 
+test('the separate opt-in build and subsequent push builds use the same preview URL', () => {
+  const optIn = { ...run, path: '.github/workflows/preview-opt-in.yml' };
+  assert.deepEqual(previewTarget(optIn, pull, repository), previewTarget(run, pull, repository));
+  assert.equal(previewTarget(optIn, { ...pull, labels: [] }, repository), null);
+});
+
 test('skips stale, closed, forked, unlabelled, ambiguous and non-passing builds', () => {
   const cases = [
     [run, { ...pull, labels: [] }],
