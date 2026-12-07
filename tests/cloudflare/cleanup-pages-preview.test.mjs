@@ -21,10 +21,17 @@ test('lists every page and selects only the requested preview branch', async () 
       result: [
         {
           id: 'matching-1',
+          environment: 'preview',
+          deployment_trigger: { metadata: { branch: 'pr-42' } },
+        },
+        {
+          id: 'production-deployment',
+          environment: 'production',
           deployment_trigger: { metadata: { branch: 'pr-42' } },
         },
         {
           id: 'other-pr',
+          environment: 'preview',
           deployment_trigger: { metadata: { branch: 'pr-41' } },
         },
       ],
@@ -35,6 +42,7 @@ test('lists every page and selects only the requested preview branch', async () 
       result: [
         {
           id: 'matching-2',
+          environment: 'preview',
           deployment_trigger: { metadata: { branch: 'pr-42' } },
         },
       ],
@@ -59,6 +67,7 @@ test('lists every page and selects only the requested preview branch', async () 
   );
   assert.equal(requests.length, 2);
   assert.equal(requests[0].url.searchParams.get('env'), 'preview');
+  assert.equal(requests[0].url.searchParams.get('per_page'), '10');
   assert.equal(requests[1].url.searchParams.get('page'), '2');
   assert.equal(requests[0].options.headers.Authorization, 'Bearer token');
 });
@@ -84,11 +93,13 @@ test('deletes all matching deployments with force enabled', async () => {
         result: [
           {
             id: 'deployment-a',
+            environment: 'preview',
             url: 'https://a.example.pages.dev',
             deployment_trigger: { metadata: { branch: 'pr-42' } },
           },
           {
             id: 'deployment-b',
+            environment: 'preview',
             url: 'https://b.example.pages.dev',
             deployment_trigger: { metadata: { branch: 'pr-42' } },
           },

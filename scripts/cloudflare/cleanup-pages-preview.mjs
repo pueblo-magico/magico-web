@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url';
 
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 10;
 
 function requireValue(value, name) {
   if (!value) {
@@ -68,7 +68,7 @@ export async function listPreviewDeployments({
 
     matches.push(
       ...payload.result.filter(
-        deployment => deployment.deployment_trigger?.metadata?.branch === branch
+        deployment => deployment.environment === 'preview' && deployment.deployment_trigger?.metadata?.branch === branch
       )
     );
 
