@@ -3,6 +3,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
 import { authConfig, installation, pilotOrigin } from './runtime.ts';
+import { huellaPilotSlug, type HuellaLayout } from '../../src/huella-sonora/layout.ts';
 
 export class StaffEditorialError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
@@ -25,7 +26,7 @@ export type StaffInput = Context & (
   { action: 'open'; id?: string } |
   { action: 'access'; id: string } |
   { action: 'save'; id: string; expectedRevision: number; expectedPublishedRevision: number | null;
-    operationId: string; patch: { field: 'title' | 'intro'; value: string } } |
+    operationId: string; patch: { field: 'title' | 'intro'; value: string } | { field: 'layoutSections'; value: HuellaLayout } } |
   { action: 'preview'; id: string; revision: number }
 );
 export type SaveInput = Extract<StaffInput, { action: 'save' }>;
@@ -99,23 +100,30 @@ async function verifiedIdentity(request: Request, body: string, env: NodeJS.Proc
   } catch { throw denied(); }
 }
 
-export async function verifyStaffRequest(request: Request, action: string): Promise<StaffInput> {
+export async function verifyStaffEnvelope(request: Request, action: string, path: string, maxBytes: number, conversation: RegExp) {
   const context = staffRouteContext(request);
-  if (!context || !['open', 'access', 'save', 'preview'].includes(action)
-    || context.url.pathname !== payloadPath('/api/v1/payload/editorial/' + action) || context.url.search) throw missing();
+  if (!context || context.url.pathname !== payloadPath(path + action) || context.url.search) throw missing();
   const secret = context.env.PAYLOAD_STAFF_SERVICE_KEY ?? '';
   const incoming = request.headers.get('Authorization') ?? '';
   const expected = Buffer.from('Bearer ' + secret);
   const supplied = Buffer.from(incoming);
   if (request.headers.has('Origin') || request.headers.has('Cookie') || secret.length < 32
     || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) throw denied();
-  const raw = await readSmallBody(request, 8192);
+  const raw = await readSmallBody(request, maxBytes);
   const identity = await verifiedIdentity(request, raw, context.env);
   const body = parseJson(raw);
   if (!isRecord(body) || body.version !== 1 || body.installation !== installation || body.action !== action
     || typeof body.actor !== 'string' || !stableId.test(body.actor)
-    || typeof body.conversation !== 'string' || !pilotChat.test(body.conversation) || !rehearsalSlug(body.slug)) throw invalid();
-  const base = { ...identity, actor: body.actor, conversation: body.conversation, slug: body.slug };
+    || typeof body.conversation !== 'string' || !conversation.test(body.conversation)) throw invalid();
+  return { body, identity: { ...identity, actor: body.actor, conversation: body.conversation } };
+}
+
+export async function verifyStaffRequest(request: Request, action: string): Promise<StaffInput> {
+  if (!['open', 'access', 'save', 'preview'].includes(action)) throw missing();
+  const { body, identity } = await verifyStaffEnvelope(request, action, '/api/v1/payload/editorial/', 8192, pilotChat);
+  if (!rehearsalSlug(body.slug)) throw invalid();
+  if (body.slug === huellaPilotSlug) throw missing();
+  const base = { ...identity, slug: body.slug };
   const keys = (length: number) => Object.keys(body).length === length;
   const id = typeof body.id === 'string' && entryId.test(body.id) && positive(Number(body.id)) ? body.id : undefined;
   if (action === 'open' && (id ? keys(7) : !('id' in body) && keys(6))) return { ...base, action, id };

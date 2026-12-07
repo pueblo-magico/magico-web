@@ -6,6 +6,7 @@ import { editorRoles, findGrant } from './access.ts';
 import { eventContent } from './content.ts';
 import type { Experience } from './payload-types.ts';
 import { denied, missing, StaffEditorialError, stale, type SaveInput, type StaffInput } from './staff-proof.ts';
+import { huellaPilotSlug, normalizeHuellaLayout } from '../../src/huella-sonora/layout.ts';
 
 type Identity = Pick<StaffInput, 'issuer' | 'subject'>;
 type Entry = Pick<StaffInput, 'id' | 'slug'>;
@@ -88,6 +89,9 @@ export async function saveStaffDraft(payload: Payload, db: D1Database, user: Edi
   }
   const { row, doc } = current;
   if (draftRevision(row) !== input.expectedRevision || publishedRevision(row) !== input.expectedPublishedRevision) throw stale();
+  const huellaLayout = input.patch.field === 'layoutSections' && input.slug === huellaPilotSlug && row.published_at === null
+    ? normalizeHuellaLayout(input.patch.value) : null;
+  if (input.patch.field === 'layoutSections' && !huellaLayout) throw missing();
   try {
     const candidate = { ...doc, [input.patch.field]: input.patch.value };
     bookingFor(eventContent(candidate), { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN });
@@ -123,12 +127,12 @@ export async function saveStaffDraft(payload: Payload, db: D1Database, user: Edi
       version__status, created_at, updated_at, latest
     ) SELECT v.parent_id, COALESCE(?, v.version_title), v.version_slug, v.version_legacy_id, COALESCE(?, v.version_intro),
       v.version_cover_id, v.version_image, v.version_alt, v.version_category, v.version_start, v.version_end, v.version_location,
-      v.version_show_in_agenda, v.version_cta_label, v.version_cta_url, v.version_hero, v.version_layout_sections,
+      v.version_show_in_agenda, v.version_cta_label, v.version_cta_url, v.version_hero, COALESCE(?, v.version_layout_sections),
       ?, op.saved_at, v.version_created_at, 'draft', op.saved_at, op.saved_at, 1
       FROM _experiences_v v JOIN payload_staff_operations op ON op.base_version_id = v.id
       WHERE op.operation_id = ? AND op.attempt_id = ?`).bind(
       input.patch.field === 'title' ? input.patch.value : null, input.patch.field === 'intro' ? input.patch.value : null,
-      user.id, input.operationId, attempt),
+      huellaLayout ? JSON.stringify(huellaLayout) : null, user.id, input.operationId, attempt),
     db.prepare(`UPDATE payload_staff_operations SET result_version_id = last_insert_rowid() WHERE ${forAttempt}`)
       .bind(input.operationId, attempt),
     db.prepare(`INSERT INTO _experiences_v_version_sections (_order, _parent_id, title, text, image, alt, _uuid)

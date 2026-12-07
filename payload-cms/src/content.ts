@@ -1,6 +1,7 @@
 import { normalize, type EventContent, type ProposalContent } from '../../cms/content.ts';
 import { rehearsalPrefix, websiteOrigin } from './runtime.ts';
 import { payloadPath } from './paths.ts';
+import { huellaPilotSlug, isHuellaLayout } from '../../src/huella-sonora/layout.ts';
 
 export type EditorialDoc = Record<string, unknown> & { id: number | string; slug: string; updatedAt: string; _status?: string };
 
@@ -25,7 +26,7 @@ export function eventContent(doc: Record<string, unknown>, options: { publishing
     ...(doc.category === 'landing' ? { pageType: 'landing' } : {}),
     image: doc.image || (media ? '/uploads/' + encodeURIComponent(media.filename) : ''), alt: doc.alt || media?.alt,
     ctaLabel: doc.ctaLabel, ctaUrl: doc.ctaUrl,
-    sections: doc.layoutSections ?? doc.sections, hero: doc.hero,
+    sections: isHuellaLayout(doc.layoutSections) ? doc.sections : doc.layoutSections ?? doc.sections, hero: doc.hero,
   }, options.publishing) as EventContent;
 }
 
@@ -35,7 +36,7 @@ export function proposalContent(doc: Record<string, unknown>, publishing = false
 
 export function publishedEvent(doc: EditorialDoc, origin: string) {
   const revision = Date.parse(doc.updatedAt);
-  if (doc._status !== 'published' || !rehearsalSlug(doc.slug) || !Number.isSafeInteger(revision) || revision < 1) return null;
+  if (doc._status !== 'published' || !rehearsalSlug(doc.slug) || doc.slug === huellaPilotSlug || !Number.isSafeInteger(revision) || revision < 1) return null;
   const cover = mediaRecord(doc.cover);
   const content = eventContent(doc, { publishing: true });
   if (cover) content.image = origin + payloadPath(`/api/v1/published/cover/${doc.slug}`);
