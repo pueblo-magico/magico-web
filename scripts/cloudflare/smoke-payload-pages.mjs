@@ -106,6 +106,10 @@ try {
   const preview = await request('/payload-dev/vista-previa/proposals/1');
   assert.equal(preview.status, 404);
   assert.match(preview.headers.get('X-Robots-Tag') ?? '', /noindex/);
+  const staffApi = await request('/payload-dev/api/v1/payload/editorial/open', { method: 'POST' });
+  assert.equal(staffApi.status, 404);
+  assert.deepEqual(await staffApi.json(), { error: 'payload_entry_not_found' });
+  assert.equal((await request('/payload-dev/vista-previa')).status, 404);
   console.log('Verified both CMSes, namespaced assets, published feed, calendars, and private previews on one Pages origin.');
 } catch (error) {
   console.error(output);
