@@ -15,8 +15,9 @@ const routes = resolve(output, 'functions/payload-dev');
 await mkdir(routes, { recursive: true });
 await cp(build, resolve(output, 'payload-cms/.open-next'), { recursive: true });
 await cp(resolve(build, 'assets/payload-dev'), resolve(output, 'dist/payload-dev'), { recursive: true });
-const middleware = await readFile(resolve(payload, 'cloudflare-pages/middleware.mjs'), 'utf8');
 await writeFile(resolve(routes, '_middleware.js'),
-  middleware.replace('../.open-next/worker.js', '../../payload-cms/.open-next/worker.js'), { flag: 'wx' });
+  "export { onRequest } from '../../payload-cms/cloudflare-pages/middleware.mjs';\n", { flag: 'wx' });
+await writeFile(resolve(output, 'functions/api/v1/auth/_middleware.js'),
+  "export { onRequest } from '../../../../payload-cms/cloudflare-pages/middleware.mjs';\n", { flag: 'wx' });
 await writeFile(resolve(routes, '[[path]].js'),
   'export function onRequest() { return new Response(null, { status: 404 }); }\n', { flag: 'wx' });

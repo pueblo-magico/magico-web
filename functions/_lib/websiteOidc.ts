@@ -211,7 +211,7 @@ export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'sel
     returnTo: cmsReturnTo(returnTo, config.appBaseUrl),
     ...(popup ? { popup } : {}),
   };
-  const callbackUrl = new URL(config.scope?.callbackPath ?? '/api/v1/auth/callback', config.appBaseUrl).toString();
+  const callbackUrl = new URL('/api/v1/auth/callback', config.appBaseUrl).toString();
   const authorizationUrl = new URL(discovery.authorizationEndpoint);
   const parameters: Record<string, string> = {
     client_id: config.clientId,
@@ -245,7 +245,7 @@ async function exchangeCode(input: {
       code: input.code,
       code_verifier: input.transaction.codeVerifier,
       grant_type: 'authorization_code',
-      redirect_uri: new URL(input.config.scope?.callbackPath ?? '/api/v1/auth/callback', input.config.appBaseUrl).toString(),
+      redirect_uri: new URL('/api/v1/auth/callback', input.config.appBaseUrl).toString(),
     }),
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
     method: 'POST',
@@ -262,6 +262,18 @@ async function exchangeCode(input: {
     throw new Error('invalid_website_oidc_token_response');
   }
   return { accessToken: value.access_token, expiresIn: value.expires_in, idToken: value.id_token };
+}
+
+export async function matchesWebsiteCallbackTransaction(request: Request, secret: string, cookieNamespace: string): Promise<boolean> {
+  const url = new URL(request.url);
+  const state = url.searchParams.get('state');
+  const value = readWebsiteCookie(request, websiteCookieName('transaction', url, cookieNamespace));
+  if (!state || !value) return false;
+  try {
+    return parseTransaction(await unsealWebsiteValue(value, secret)).state === state;
+  } catch {
+    return false;
+  }
 }
 
 export async function completeWebsiteCallback(request: Request, config: WebsiteAuthConfig): Promise<Response> {

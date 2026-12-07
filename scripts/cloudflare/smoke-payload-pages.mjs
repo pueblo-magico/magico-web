@@ -5,6 +5,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { websiteCookieName } from '../../functions/_lib/websiteAuthCookies.ts';
+import { sealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const stage = resolve(process.argv[2]);
@@ -26,6 +28,13 @@ const statements = [...up.matchAll(/await db\.run\(sql`((?:\\`|[^`])*)`\)/g)].ma
 assert.ok(statements.length > 0);
 assert.equal(statements.length, [...up.matchAll(/await db\.run/g)].length);
 await writeFile(resolve(stage, 'smoke-payload-schema.sql'), statements.join('\n'));
+await writeFile(resolve(stage, 'functions/__payload-smoke-request.js'), `
+export function onRequest() {
+  const options = { cache: 'no-store' };
+  new Request('https://example.test', options);
+  return Response.json(options);
+}
+`);
 for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'cms/migrations/0001_editorial.sql']]) {
   const result = spawnSync(process.execPath, [wrangler, 'd1', 'execute', binding, '--local', '--config', configFile,
     '--persist-to', persist, '--file', file], { cwd: stage, encoding: 'utf8', timeout: 30_000 });
@@ -38,7 +47,8 @@ const processArgs = [wrangler, 'pages', 'dev', 'dist', '--compatibility-date', c
   '--r2', 'PAYLOAD_R2=smoke-payload-media'];
 const bindings = {
   CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_LINK_SECRET: 'a'.repeat(64), PAYLOAD_ORIGIN: origin,
-  PAYLOAD_MAGICO_AUTH_ISSUER: 'https://auth.example.test', PAYLOAD_MAGICO_AUTH_CLIENT_ID: 'local-payload-fixture',
+  WEBSITE_BASE_URL: origin, MAGICO_AUTH_ISSUER: 'https://auth.example.test', MAGICO_AUTH_CLIENT_ID: 'local-shared-website-client',
+  WEBSITE_SESSION_SECRET: 'local-website-session-secret-fixture-only',
   PAYLOAD_SECRET: 'local-payload-editorial-secret-fixture-only',
   PAYLOAD_AUTH_SESSION_SECRET: 'local-payload-session-secret-fixture-only',
 };
@@ -54,10 +64,27 @@ try {
   }
   const request = (path, options) => fetch(origin + path, { signal: AbortSignal.timeout(15_000), ...options });
   assert.equal((await request('/admin/contenido')).status, 200);
+  const websiteRequestOptions = async () => (await request('/__payload-smoke-request')).json();
+  assert.deepEqual(await websiteRequestOptions(), { cache: 'no-store' });
   const admin = await request('/payload-dev/admin/login');
   const html = await admin.text();
   assert.equal(admin.status, 200);
   assert.match(html, /\/payload-dev\/api\/v1\/auth\/login/);
+  assert.deepEqual(await websiteRequestOptions(), { cache: 'no-store' });
+  const transaction = { codeVerifier: 'fixture-verifier', createdAt: Math.floor(Date.now() / 1_000),
+    nonce: 'fixture-nonce', state: 'payload-fixture-state' };
+  const payloadCookie = websiteCookieName('transaction', new URL(origin), 'magico_payload') + '='
+    + await sealWebsiteValue(transaction, bindings.PAYLOAD_AUTH_SESSION_SECRET);
+  const websiteCookie = websiteCookieName('transaction', new URL(origin)) + '='
+    + await sealWebsiteValue({ ...transaction, state: 'website-fixture-state' }, bindings.WEBSITE_SESSION_SECRET);
+  const callback = state => request('/api/v1/auth/callback?' + new URLSearchParams({ state, error: 'access_denied' }), {
+    redirect: 'manual', headers: { Cookie: payloadCookie + '; ' + websiteCookie },
+  });
+  const payloadCallback = await callback(transaction.state);
+  assert.equal(payloadCallback.status, 303);
+  assert.equal(payloadCallback.headers.get('location'), '/payload-dev/admin/login?acceso=error');
+  assert.equal((await callback('website-fixture-state')).status, 401);
+  assert.equal((await request('/payload-dev/api/v1/auth/callback')).status, 404);
   const asset = html.match(/\/payload-dev\/_next\/static\/[^" ]+\.(?:js|css)/)?.[0];
   assert.ok(asset);
   assert.equal((await request(asset)).status, 200, asset);

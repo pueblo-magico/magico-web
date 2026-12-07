@@ -69,10 +69,10 @@ test('website login uses authorization code, PKCE and an HttpOnly transaction co
   assert.doesNotMatch(response.headers.get('Set-Cookie'), /codeVerifier/);
 
   const payload = await beginWebsiteLogin({ ...config, scope: {
-    callbackPath: '/payload-dev/api/v1/auth/callback', accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
+    accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
   } });
   assert.equal(new URL(payload.headers.get('Location')).searchParams.get('redirect_uri'),
-    'https://dev.pueblo-magico-web.pages.dev/payload-dev/api/v1/auth/callback');
+    'https://dev.pueblo-magico-web.pages.dev/api/v1/auth/callback');
   assert.match(payload.headers.get('Set-Cookie'), /__Host-magico_payload_transaction=/);
   assert.doesNotMatch(payload.headers.get('Set-Cookie'), /__Host-magico_web_transaction=/);
 });
@@ -107,7 +107,7 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
   assert.equal(websiteLoginIsPopup(popup, config.appBaseUrl), true);
   assert.equal(websiteLoginIsPopup(popup, new URL('https://other.test')), false);
   let idToken;
-  let expectedCallback = appOrigin + '/api/v1/auth/callback';
+  const expectedCallback = appOrigin + '/api/v1/auth/callback';
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, config.issuer);
@@ -148,9 +148,8 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
     assert.equal(session.subject, 'editor-1');
   }
   const payloadConfig = { ...config, sessionSecret: 'a-separate-payload-session-secret-fixture', scope: {
-    callbackPath: '/payload-dev/api/v1/auth/callback', accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
+    accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
   } };
-  expectedCallback = appOrigin + payloadConfig.scope.callbackPath;
   const start = await beginWebsiteLogin(payloadConfig);
   const parameters = new URL(start.headers.get('Location')).searchParams;
   idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })

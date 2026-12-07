@@ -2,7 +2,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { R2StorageOptions } from '@payloadcms/storage-r2';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
-import { payloadBasePath, payloadPath } from './paths.ts';
+import { payloadBasePath, payloadCookieNamespace, payloadPath } from './paths.ts';
 
 export const installation = 'pueblo-magico';
 export const rehearsalPrefix = 'payload-dev-rehearsal-01-';
@@ -44,9 +44,8 @@ export function authConfig(env: NodeJS.ProcessEnv = process.env) {
   }
   if (config.sessionSecret === env.PAYLOAD_SECRET) throw new Error('payload_auth_secret_must_be_distinct');
   return payloadBasePath ? { ...config, scope: {
-    callbackPath: payloadPath('/api/v1/auth/callback'),
     accountPath: payloadPath('/cuenta'),
-    cookieNamespace: 'magico_payload',
+    cookieNamespace: payloadCookieNamespace,
   } } : config;
 }
 

@@ -15,7 +15,7 @@ Confirm the actual route, field mapping, completeness boundary and canonical ori
 ## Approved rehearsal prerequisites
 
 1. Record the approved protected DEV promotion path, the exact Website Pages project/account/origin and artifact, the existing CMS fixture binding and the current OIDC issuer/callback. Confirm the retained legacy reader and static routes before enabling the candidate.
-2. Verify the combined Pages artifact, dedicated `PAYLOAD_D1` and `PAYLOAD_R2` bindings, migration ledger, backup/restore, media mapping and scopes. Use the exact dedicated Mágico Auth callback under `/payload-dev/api/v1/auth/callback`. Qualify the pinned runtime and measure request CPU. Confirm the event model mapping, published feed, scoped editorial API and fixture import against the same build.
+2. Verify the combined Pages artifact, dedicated `PAYLOAD_D1` and `PAYLOAD_R2` bindings, migration ledger, backup/restore, media mapping and scopes. Verify the Website's existing Mágico Auth callback at `/api/v1/auth/callback` routes each editor's signed login transaction. Qualify the pinned runtime and measure request CPU. Confirm the event model mapping, published feed, scoped editorial API and fixture import against the same build.
 3. Obtain explicit approval for the exact targets and synthetic writes. Stage and review the import report, including the deliberate slug conflict, rerun the import and verify stable IDs and zero duplicates. Compare the candidate and legacy agenda, routes, media and Reservas links. The private proposal control stays on its current authority.
 4. Run the Staff Portal draft/preview exercise with authorized, read-only and revoked users. A separately authorized Payload CMS editor performs any publish/unpublish rehearsal.
 
