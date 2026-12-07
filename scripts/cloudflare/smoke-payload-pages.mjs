@@ -60,7 +60,7 @@ try {
   assert.match(html, /\/payload-dev\/api\/v1\/auth\/login/);
   const asset = html.match(/\/payload-dev\/_next\/static\/[^" ]+\.(?:js|css)/)?.[0];
   assert.ok(asset);
-  assert.equal((await request(asset)).status, 200);
+  assert.equal((await request(asset)).status, 200, asset);
   for (const basePath of ['', '/payload-dev']) {
     const calendar = await request(basePath + '/api/v1/cms/calendar', { method: 'POST', headers: { Origin: origin } });
     assert.equal(calendar.status, 200);

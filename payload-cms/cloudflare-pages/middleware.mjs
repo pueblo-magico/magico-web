@@ -8,6 +8,7 @@ export async function onRequest(context) {
   const path = new URL(request.url).pathname;
   const forPayload = payloadRoute.test(path) && path !== websiteCalendar;
   if (!payloadDevEnabled(request, env)) return forPayload ? new Response(null, { status: 404 }) : next();
+  if (path.startsWith('/payload-dev/_next/static/')) return env.ASSETS.fetch(request);
   const payloadEnv = {
     ASSETS: env.ASSETS,
     D1: env.PAYLOAD_D1,

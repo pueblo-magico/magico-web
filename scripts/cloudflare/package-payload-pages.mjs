@@ -14,7 +14,7 @@ if (manifest.config.basePath !== '/payload-dev') throw new Error('Build Payload 
 const routes = resolve(output, 'functions/payload-dev');
 await mkdir(routes, { recursive: true });
 await cp(build, resolve(output, 'payload-cms/.open-next'), { recursive: true });
-await cp(resolve(build, 'assets'), resolve(output, 'dist/payload-dev'), { recursive: true });
+await cp(resolve(build, 'assets/payload-dev'), resolve(output, 'dist/payload-dev'), { recursive: true });
 const middleware = await readFile(resolve(payload, 'cloudflare-pages/middleware.mjs'), 'utf8');
 await writeFile(resolve(routes, '_middleware.js'),
   middleware.replace('../.open-next/worker.js', '../../payload-cms/.open-next/worker.js'), { flag: 'wx' });
