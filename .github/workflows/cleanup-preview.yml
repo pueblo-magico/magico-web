@@ -1,16 +1,14 @@
 name: Cleanup Cloudflare Pages PR Preview
 
 on:
-  pull_request:
+  pull_request_target:
     branches:
       - main
     types: [closed]
 
-# Share the preview workflow's concurrency group so closing a PR cancels any
-# deployment that is still running before cleanup begins.
 concurrency:
   group: cloudflare-pages-preview-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -18,23 +16,32 @@ permissions:
 jobs:
   cleanup:
     name: Delete preview deployments
-    # Forked PRs never receive a Cloudflare preview from preview.yml.
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-
+    if: github.ref == 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    environment: preview
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Check out trusted preview scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
+          package-manager-cache: false
 
-      - name: Delete Cloudflare Pages preview deployments
+      - name: Delete the closed PR's preview deployments
         env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: '4977e18aff26c2f99ee6cd88132d38c2'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PR_PREVIEW_TOKEN }}
           CLOUDFLARE_PROJECT_NAME: pueblo-magico-web
           CLOUDFLARE_PREVIEW_BRANCH: pr-${{ github.event.pull_request.number }}
-        run: node scripts/cloudflare/cleanup-pages-preview.mjs
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "The opt-in preview credential is unset."
+            exit 0
+          fi
+          node scripts/cloudflare/pr-preview.mjs verify-project
+          node scripts/cloudflare/cleanup-pages-preview.mjs

@@ -1,0 +1,104 @@
+name: Deploy opted-in PR preview
+
+on:
+  workflow_run:
+    workflows: [Pull Request Build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      enabled: ${{ steps.target.outputs.enabled }}
+      number: ${{ steps.target.outputs.number }}
+      branch: ${{ steps.target.outputs.branch }}
+      artifact: ${{ steps.target.outputs.artifact }}
+    steps:
+      - name: Check out trusted preview scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Verify the opt-in and matching build
+        id: target
+        run: node scripts/cloudflare/pr-preview.mjs select
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    name: Publish static Cloudflare preview
+    needs: resolve
+    if: needs.resolve.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    environment:
+      name: preview
+      url: https://${{ needs.resolve.outputs.branch }}.pueblo-magico-web-2pw.pages.dev
+    concurrency:
+      group: cloudflare-pages-preview-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out trusted preview scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Download the passing build
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: ${{ needs.resolve.outputs.artifact }}
+          path: ${{ runner.temp }}/preview-site
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate static assets
+        run: node scripts/cloudflare/pr-preview.mjs validate-assets "$RUNNER_TEMP/preview-site"
+
+      - name: Install Wrangler outside the source and artifact directories
+        working-directory: ${{ runner.temp }}
+        run: npm install --prefix "$RUNNER_TEMP/preview-tools" --ignore-scripts --no-audit --no-fund wrangler@4.171.1
+
+      - name: Recheck current PR head and opt-in
+        id: current
+        run: node scripts/cloudflare/pr-preview.mjs select
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Deploy the verified artifact
+        if: steps.current.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: '4977e18aff26c2f99ee6cd88132d38c2'
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PR_PREVIEW_TOKEN }}
+          PREVIEW_BRANCH: ${{ steps.current.outputs.branch }}
+          PREVIEW_COMMIT: ${{ steps.current.outputs.commit }}
+        run: |
+          node scripts/cloudflare/pr-preview.mjs verify-project
+          mkdir -p "$RUNNER_TEMP/preview-runtime"
+          cd "$RUNNER_TEMP/preview-runtime"
+          "$RUNNER_TEMP/preview-tools/node_modules/.bin/wrangler" pages deploy "$RUNNER_TEMP/preview-site" \
+            --project-name pueblo-magico-web --branch "$PREVIEW_BRANCH" --commit-hash "$PREVIEW_COMMIT" --commit-dirty=false
+          echo "[Open Cloudflare preview](https://$PREVIEW_BRANCH.pueblo-magico-web-2pw.pages.dev)" >> "$GITHUB_STEP_SUMMARY"
