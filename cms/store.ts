@@ -1,6 +1,6 @@
 import { optionTotals } from './proposal-layout.ts';
 import { proposalPath } from './proposal-path.ts';
-import { fetchReservasEventOffer, linkedReservasPricing, reservasBookingReference, reservasOrigin } from './reservas-event-pricing.ts';
+import { bookingFor, verifyBookingOnPublish } from './reservas-editorial.ts';
 import { formatCalendarEventDates } from '../src/utils/eventCalendar.ts';
 import { CmsError, cordobaDay, normalize, parseKind, parseSlug, publishable, type Content, type EventContent, type Kind } from './content.ts';
 import type { PreviewMediaBucket } from './preview-media.ts';
@@ -15,6 +15,8 @@ type Statement = {
 export type Db = { prepare(sql: string): Statement };
 export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
   CMS_AUTH_ORIGIN?: string;
+  CMS_PAYLOAD_DEV_ENABLED?: string;
+  CMS_PAYLOAD_DEV_ORIGIN?: string;
   RESERVAS_PUBLIC_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
@@ -295,12 +297,13 @@ export async function publicCards(db: Db) {
     "AND COALESCE(NULLIF(json_extract(published,'$.end'),''),json_extract(published,'$.start'))>=? " +
     "ORDER BY json_extract(published,'$.start'),slug LIMIT 50",
   ).bind(today).all<{ slug: string; published: string }>();
-  return results.map(row => {
-    const content = JSON.parse(row.published) as EventContent;
-    return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
-      date: formatCalendarEventDates(content.start, content.end), btn: 'Ver experiencia', link: '/eventos/' + row.slug,
-      startDate: content.start, endDate: content.end };
-  });
+  return results.map(row => eventCalendarCard(row.slug, JSON.parse(row.published) as EventContent));
+}
+
+export function eventCalendarCard(slug: string, content: EventContent) {
+  return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
+    date: formatCalendarEventDates(content.start, content.end), btn: 'Ver experiencia', link: '/eventos/' + slug,
+    startDate: content.start, endDate: content.end };
 }
 
 const quoteSummary = (content: Content) => content.kind === 'proposal' && content.composer
@@ -336,25 +339,6 @@ async function suggestCopySlug(db: Db, kind: Kind, source: string) {
   ).bind(kind, ...options).all<{ slug: string }>();
   const taken = new Set(results.map(row => row.slug));
   return options.find(slug => !taken.has(slug)) ?? base.slice(0, 49).replace(/-+$/, '') + '-copia-' + random().slice(0, 8);
-}
-
-function bookingFor(content: Content, env: Env) {
-  const pricing = content.kind === 'event' ? linkedReservasPricing(content) : undefined;
-  if (!pricing?.bookingUrl) return;
-  if (reservasBookingReference(pricing.bookingUrl)?.origin !== reservasOrigin(env.RESERVAS_PUBLIC_ORIGIN)) {
-    const message = 'Usá el enlace de inscripción de Reservas de este ambiente.';
-    throw new CmsError(400, message, 'invalid_input', { [pricing.field]: message });
-  }
-  return pricing;
-}
-
-async function verifyBookingOnPublish(content: Content, env: Env, previous?: Content) {
-  const pricing = bookingFor(content, env);
-  if (!pricing || (previous?.kind === 'event' && pricing.bookingUrl === linkedReservasPricing(previous)?.bookingUrl)) return;
-  if (!await fetchReservasEventOffer(pricing.bookingUrl, env.RESERVAS_PUBLIC_ORIGIN)) {
-    const message = 'No pudimos comprobar la inscripción en Reservas. Revisá el enlace y que la oferta esté habilitada.';
-    throw new CmsError(422, message, 'reservas_offer_unavailable', { [pricing.field]: message });
-  }
 }
 
 export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, origin?: string) {

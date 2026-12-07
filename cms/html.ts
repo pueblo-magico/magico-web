@@ -2,9 +2,9 @@ import { quoteBody } from './proposal-page.ts';
 import { cordobaDay, dateLabel, eventDateLabel, totalMinor, type Content, type Section } from './content.ts';
 import { privateHeaders } from './store.ts';
 import { safeEventLink, type Action, type EventSection, type Photo } from './event-layout.ts';
+import { escape } from './escape.ts';
 
-const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export const escape = (s: string) => s.replace(/[&<>"']/g, c => entities[c]);
+export { escape };
 
 export const draftPreviewPolicy = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'";
 const editorFrameAncestors = [

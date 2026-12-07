@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - cms-dev-pilot
     types: [opened, synchronize, reopened]
 
 concurrency:
@@ -51,3 +52,33 @@ jobs:
           VITE_REFORESTATION_SEPA_BIC: ${{ vars.VITE_REFORESTATION_SEPA_BIC }}
           VITE_REFORESTATION_SEPA_BANK: ${{ vars.VITE_REFORESTATION_SEPA_BANK }}
           VITE_REFORESTATION_SEPA_CURRENCY: ${{ vars.VITE_REFORESTATION_SEPA_CURRENCY }}
+
+  payload:
+    name: Build and test Payload CMS
+    if: github.base_ref == 'cms-dev-pilot'
+    runs-on: ubuntu-24.04
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      PAYLOAD_LOCAL_EPHEMERAL: '1'
+    defaults:
+      run:
+        working-directory: payload-cms
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            payload-cms/package-lock.json
+          registry-url: https://npm.pkg.github.com
+          scope: '@pueblo-magico'
+      - run: npm ci --ignore-scripts
+        working-directory: .
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:worker

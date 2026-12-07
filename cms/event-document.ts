@@ -11,7 +11,7 @@ const safeJson = (data: unknown) => JSON.stringify(data).replace(/[<>&\u2028\u20
   c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
 export async function eventDocument(content: EventContent, env: Env, requestUrl: string,
-    preview: boolean | 'shared' = false, copies?: ReadonlyMap<string, string>) {
+    preview: boolean | 'shared' = false, copies?: ReadonlyMap<string, string>, candidateCanonical?: string) {
   const url = new URL(requestUrl);
   const event = preview === 'shared' ? mapEventImages(content, source => {
     if (!source) return '';
@@ -20,7 +20,7 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
       return image.origin === url.origin ? source : copies?.get(image.href) ?? eventPreviewMedia.get(image.href) ?? '';
     } catch { return ''; }
   }) : content;
-  const canonical = !preview && url.origin === env.CMS_PUBLIC_ORIGIN ? url.origin + url.pathname.replace(/\/$/, '') : undefined;
+  const canonical = candidateCanonical ?? (!preview && url.origin === env.CMS_PUBLIC_ORIGIN ? url.origin + url.pathname.replace(/\/$/, '') : undefined);
   const description = event.intro.slice(0, 155);
   // Tests without a Pages asset binding and pre-build fixtures can still exercise the route.
   if (!env.ASSETS) return page(event, { canonical, description, shareImage: event.image });
@@ -55,7 +55,7 @@ export async function eventDocument(content: EventContent, env: Env, requestUrl:
   const body = preview === 'shared' ? renderedBody.replaceAll(' href="#', ' href="about:srcdoc#') : renderedBody;
   const payload = preview === 'shared' ? '' : '<script type="application/json" id="cms-event-data">' +
     safeJson({ event, preview: Boolean(preview), reservasOffer }) + '</script>';
-  const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
+  const headers = new Headers(canonical && !candidateCanonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-Frame-Options', 'DENY');
   if (preview && reservasOffer?.opciones_precio.some(option => option.cupos_disponibles > 0)) {
