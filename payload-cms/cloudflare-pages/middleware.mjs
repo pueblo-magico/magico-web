@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
 import { sharedEditor, sharedEditorAvailable } from '../../cms/payload-shared-editor.ts';
-import { sharedEditorApi, sharedEditorGrant, sharedEditorPath } from '../../cms/payload-shared-paths.ts';
+import { isLayoutPath, sharedEditorApi, sharedEditorGrant, sharedEditorPath } from '../../cms/payload-shared-paths.ts';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
 import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
 import { payloadCookieNamespace } from '../src/paths.ts';
@@ -47,7 +47,7 @@ export async function onRequest(context) {
   const path = url.pathname;
   const isPayloadPath = payloadRoute.test(path) && path !== websiteCalendar;
   if (!payloadDevEnabled(request, env)) return isPayloadPath ? new Response(null, { status: 404 }) : next();
-  const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi);
+  const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi) || isLayoutPath(path);
   if (path === sharedEditorGrant || (isSharedEditor && !sharedEditorAvailable(request, env))) {
     return new Response(null, { status: 404 });
   }
@@ -63,6 +63,7 @@ export async function onRequest(context) {
     R2: env.PAYLOAD_R2,
     PAYLOAD_WORKER_RUNTIME: '1',
     CMS_PAYLOAD_SHARED_EDITOR_ENABLED: sharedEditorAvailable(request, env) ? 'true' : 'false',
+    CMS_PAYLOAD_BUILDER_ENABLED: sharedEditorAvailable(request, env) && env.CMS_PAYLOAD_BUILDER_ENABLED === 'true' ? 'true' : 'false',
     PAYLOAD_ORIGIN: env.PAYLOAD_ORIGIN,
     PAYLOAD_MAGICO_AUTH_ISSUER: env.MAGICO_AUTH_ISSUER,
     PAYLOAD_MAGICO_AUTH_CLIENT_ID: env.MAGICO_AUTH_CLIENT_ID,

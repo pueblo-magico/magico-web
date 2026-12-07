@@ -61,7 +61,7 @@ export function onRequest(context) {
   headers.set('Host', target.host);
   const request = new Request(target, new Request(context.request, { headers }));
   return payload({ ...context, request, env: { ...context.env, PAYLOAD_ORIGIN: origin,
-    WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true',
+    WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true', CMS_PAYLOAD_BUILDER_ENABLED: 'true',
     PAYLOAD_STAFF_API_ENABLED: 'true', PAYLOAD_STAFF_SERVICE_KEY: 'fixture-only-draft-service-key-not-live' } });
 }
 `);
@@ -142,6 +142,60 @@ try {
   });
   assert.equal(sharedList.status, 200, await sharedList.clone().text());
   assert.equal((await sharedList.json()).actor, 'Editora compartida');
+  const layoutShell = await request(shared + '/admin/constructor', { headers: sharedHeaders, redirect: 'manual' });
+  assert.equal(layoutShell.status, 200, await layoutShell.clone().text());
+  assert.match(await layoutShell.text(), /Constructor de páginas/);
+  assert.equal((await request(shared + '/admin/constructor', { redirect: 'manual' })).status, 303);
+  assert.equal((await request('/payload-dev/admin/constructor', { redirect: 'manual' })).status, 404);
+  const builder = (action, input) => request(shared + '/api/v1/shared-cms/' + action, {
+    method: 'POST', headers: sharedHeaders, body: JSON.stringify(input),
+  });
+  for (const [recipe, heading, kind] of [['raiz-sonora', 'RAÍZ', 'event'], ['huella-sonora', 'HUELLA SONORA', 'event'],
+    ['retiro-estandar', 'Jorgelina Asís', 'proposal']]) {
+    const created = await builder('layout-create', { recipe, slug: 'test-' + recipe });
+    assert.equal(created.status, 201, await created.clone().text());
+    const entry = await created.json();
+    assert.equal(entry.kind, kind);
+    assert.equal(entry.isPublished, false);
+    assert.ok(entry.draft.pageLayout.sections.every(section => section.type === 'section'));
+    const previewPath = shared + '/admin/constructor-preview/' + entry.id;
+    const preview = await request(previewPath, { headers: sharedHeaders });
+    assert.equal(preview.status, 200);
+    assert.match(preview.headers.get('x-robots-tag'), /noindex/);
+    assert.match(await preview.text(), new RegExp(heading));
+    assert.equal((await request(previewPath, { redirect: 'manual' })).status, 303);
+    const layout = structuredClone(entry.draft.pageLayout);
+    layout.sections.push({ id: 'new-section', type: 'section', props: {}, children: [
+      { id: 'new-grid', type: 'grid', props: { columns: '2' }, children: [
+        { id: 'new-card', type: 'card', props: { title: 'Una tarjeta' }, children: [
+          { id: 'new-text', type: 'richText', props: { text: 'Cambio local en el árbol' } },
+          { id: 'new-video', type: 'video', props: { url: 'https://youtu.be/dQw4w9WgXcQ' } },
+        ] },
+      ] },
+    ] });
+    const saved = await builder('layout-save', { id: entry.id, version: entry.version, layout });
+    assert.equal(saved.status, 200, await saved.clone().text());
+    const edited = await saved.json();
+    assert.equal(edited.version, entry.version + 1);
+    assert.deepEqual((await (await builder('open', { id: entry.id })).json()).draft, edited.draft);
+    assert.equal((await builder('layout-save', { id: entry.id, version: entry.version, layout })).status, 409);
+    const html = await (await request(previewPath, { headers: sharedHeaders })).text();
+    assert.match(html, /Cambio local en el árbol/);
+    assert.match(html, /www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
+    const { pageLayout, ...legacyDraft } = edited.draft;
+    const sharedSaved = await builder('save', { id: entry.id, version: edited.version, draft: { ...legacyDraft, intro: 'Texto del editor compartido' } });
+    assert.equal(sharedSaved.status, 200, await sharedSaved.clone().text());
+    assert.deepEqual((await sharedSaved.json()).draft.pageLayout, pageLayout);
+    assert.equal((await request('/eventos/test-' + recipe)).status, 404);
+  }
+  const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3W0AAAAASUVORK5CYII=', 'base64');
+  const uploaded = await request(shared + '/api/v1/shared-cms/layout-upload', { method: 'POST', headers: sharedHeaders, body: tinyPng });
+  assert.equal(uploaded.status, 201, await uploaded.clone().text());
+  const mediaPath = (await uploaded.json()).src.replace('/payload-dev', shared);
+  const mediaResponse = await request(mediaPath, { headers: sharedHeaders });
+  assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), tinyPng);
+  assert.equal((await request(mediaPath, { redirect: 'manual' })).status, 303);
   assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();

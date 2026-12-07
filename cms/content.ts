@@ -1,13 +1,15 @@
 import { eventHero, eventSection, validateLayoutLinks, type EventHero, type EventSection } from './event-layout.ts';
 
 import { readProposalComposer, type ProposalComposer } from './proposal-layout.ts';
+import { normalizeLayout, type PageLayout } from './page-layout.ts';
+import { layoutAppearances } from './page-layout-references.ts';
 
 export type Kind = 'event' | 'proposal';
 
 export type Section = { title: string; text: string; image: string; alt: string };
 export type Line = { label: string; quantity: number; amountMinor: number };
 
-type Common = { title: string; intro: string; image: string; alt: string; sections: Section[] };
+type Common = { title: string; intro: string; image: string; alt: string; sections: Section[]; pageLayout?: PageLayout };
 export type EventContent = Omit<Common, 'sections'> & {
   kind: 'event'; start: string; end: string; location: string; showInAgenda: boolean;
   pageType?: 'landing';
@@ -137,11 +139,17 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
     check.take(path, '', () => url(value, label, kind === 'proposal' ? 'local' : 'image'));
   const date = (path: string, value: unknown, label: string) =>
     check.take(path, '', () => dateField(value, label));
+  const pageLayout = v.pageLayout === undefined ? undefined : check.take('pageLayout', undefined, () => {
+    try { return normalizeLayout(v.pageLayout, layoutAppearances.length); }
+    catch (error) { throw new CmsError(400, (error as Error).message); }
+  });
+  if (forPublish && pageLayout) check.fields.pageLayout = 'Los diseños del constructor solo están disponibles como borradores en esta prueba.';
   const base = {
     title: text('title', v.title, 110, 'Título'),
     intro: text('intro', v.intro, 1800, 'Introducción'),
     image: image('image', v.image, 'Portada'),
     alt: text('alt', v.alt, 180, 'Descripción de portada'),
+    ...(pageLayout ? { pageLayout } : {}),
   };
   const sections = check.take('sections', [], () => readList(v.sections, kind === 'event' ? 16 : 10, 'Secciones'));
   const legacySection = (entry: unknown, index: number): Section => {
@@ -220,6 +228,7 @@ export function normalize(kind: Kind, input: unknown, forPublish = false): Conte
 }
 
 export function publishable(content: Content, today = cordobaDay()) {
+  if (content.pageLayout) fieldIssues({ pageLayout: 'Los diseños del constructor solo están disponibles como borradores en esta prueba.' });
   if (content.kind === 'event') { normalize('event', content, true); return; }
   const { fields, done } = validation();
   if (content.composer) readProposalComposer(content.composer, fields, true, today, dateField);
