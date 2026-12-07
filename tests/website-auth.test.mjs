@@ -67,6 +67,14 @@ test('website login uses authorization code, PKCE and an HttpOnly transaction co
   assert.match(response.headers.get('Set-Cookie'), /HttpOnly/);
   assert.match(response.headers.get('Set-Cookie'), /Secure/);
   assert.doesNotMatch(response.headers.get('Set-Cookie'), /codeVerifier/);
+
+  const payload = await beginWebsiteLogin({ ...config, scope: {
+    accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
+  } });
+  assert.equal(new URL(payload.headers.get('Location')).searchParams.get('redirect_uri'),
+    'https://dev.pueblo-magico-web.pages.dev/api/v1/auth/callback');
+  assert.match(payload.headers.get('Set-Cookie'), /__Host-magico_payload_transaction=/);
+  assert.doesNotMatch(payload.headers.get('Set-Cookie'), /__Host-magico_web_transaction=/);
 });
 
 test('account switching requests provider account selection', async (context) => {
@@ -99,7 +107,8 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
   assert.equal(websiteLoginIsPopup(popup, config.appBaseUrl), true);
   assert.equal(websiteLoginIsPopup(popup, new URL('https://other.test')), false);
   let idToken;
-  t.mock.method(globalThis, 'fetch', async input => {
+  const expectedCallback = appOrigin + '/api/v1/auth/callback';
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
     assert.equal(url.origin, config.issuer);
     switch (url.pathname) {
@@ -110,7 +119,9 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
         jwks_uri: config.issuer + '/keys',
         userinfo_endpoint: config.issuer + '/userinfo',
       });
-      case '/token': return Response.json({ id_token: idToken, access_token: 'local-access-token', expires_in: 3600 });
+      case '/token':
+        assert.equal(options.body.get('redirect_uri'), expectedCallback);
+        return Response.json({ id_token: idToken, access_token: 'local-access-token', expires_in: 3600 });
       case '/keys': return Response.json({ keys: [jwk] });
       case '/userinfo': return Response.json({ sub: 'editor-1', name: 'Test Editor' });
       default: throw new Error('Unexpected authorization endpoint.');
@@ -136,6 +147,22 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
     const session = await readWebsiteSession(new Request(appOrigin + entry, { headers: { Cookie: sessionCookie } }), config);
     assert.equal(session.subject, 'editor-1');
   }
+  const payloadConfig = { ...config, sessionSecret: 'a-separate-payload-session-secret-fixture', scope: {
+    accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
+  } };
+  const start = await beginWebsiteLogin(payloadConfig);
+  const parameters = new URL(start.headers.get('Location')).searchParams;
+  idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })
+    .setIssuer(config.issuer).setSubject('editor-1').setAudience(config.clientId).setExpirationTime('5m').sign(privateKey);
+  const callback = new Request(expectedCallback + '?' + new URLSearchParams({
+    state: parameters.get('state'), code: 'local-code',
+  }), { headers: { Cookie: start.headers.get('Set-Cookie').split(';')[0] } });
+  const completed = await completeWebsiteCallback(callback, payloadConfig);
+  assert.equal(completed.headers.get('Location'), appOrigin + '/payload-dev/cuenta');
+  const payloadCookie = completed.headers.getSetCookie().find(value => value.startsWith('__Host-magico_payload_session=')).split(';')[0];
+  const request = new Request(appOrigin + '/payload-dev/cuenta', { headers: { Cookie: payloadCookie } });
+  assert.equal((await readWebsiteSession(request, payloadConfig)).subject, 'editor-1');
+  assert.equal(await readWebsiteSession(request, config), null);
 });
 
 test('the Website account only exposes Staff Portal after a positive membership response', async t => {

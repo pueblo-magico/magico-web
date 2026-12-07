@@ -1,13 +1,12 @@
 import { eventDocument } from '../../../cms/event-document.ts';
 import { notFound } from '../../../cms/html.ts';
-import { isPayloadRehearsalSlug, payloadDevOrigin, readPayloadEvents } from '../../../cms/payload-published.ts';
-import { privateHeaders, type CmsContext } from '../../../cms/store.ts';
+import { isPayloadRehearsalSlug, payloadDevEnabled, readPayloadEvents, type PayloadCmsContext } from '../../../cms/payload-published.ts';
+import { privateHeaders } from '../../../cms/store.ts';
 
-export async function onRequestGet({ request, env, params }: CmsContext) {
-  const origin = payloadDevOrigin(request, env);
-  if (!origin || !isPayloadRehearsalSlug(params.slug)) return notFound();
+export async function onRequestGet({ request, env, params, data }: PayloadCmsContext) {
+  if (!payloadDevEnabled(request, env) || !data?.payloadDispatch || !isPayloadRehearsalSlug(params.slug)) return notFound();
   try {
-    const event = (await readPayloadEvents(origin)).find(({ slug }) => slug === params.slug);
+    const event = (await readPayloadEvents(request, data.payloadDispatch)).find(({ slug }) => slug === params.slug);
     if (!event) return notFound();
     const response = await eventDocument(event.content, env, request.url, false, undefined, event.canonicalUrl);
     const headers = new Headers(response.headers);

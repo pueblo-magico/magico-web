@@ -12,6 +12,7 @@ export interface WebsiteAuthConfig {
   readonly clientId: string;
   readonly issuer: string;
   readonly sessionSecret: string;
+  readonly scope?: { readonly accountPath: string; readonly cookieNamespace: string };
 }
 
 function required(value: string | undefined, name: string): string {

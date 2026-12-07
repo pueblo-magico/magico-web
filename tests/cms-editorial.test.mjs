@@ -74,9 +74,8 @@ test('Payload DEV reads only reserved published snapshots and leaves the default
   const f = fixture();
   t.after(() => f.sqlite.close());
   const dev = 'https://cms-dev-pilot.pueblo-magico-web-2pw.pages.dev';
-  const candidate = 'https://payload-fixture.dev-pueblomagico.workers.dev';
   const prefix = 'payload-dev-rehearsal-01-';
-  const env = { ...f.env, CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_PAYLOAD_DEV_ORIGIN: candidate, CMS_PUBLIC_ORIGIN: dev };
+  const env = { ...f.env, CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_PUBLIC_ORIGIN: dev };
   const published = normalize('event', { ...liveEvent, title: 'Publicación de Payload', showInAgenda: true,
     ctaLabel: 'Inscripción en Reservas', ctaUrl: reservasBooking }, true);
   const entry = (suffix, extras = {}) => ({
@@ -96,19 +95,20 @@ test('Payload DEV reads only reserved published snapshots and leaves the default
   ];
   let failure;
   let requests = 0;
-  t.mock.method(globalThis, 'fetch', async (input, init) => {
+  const dispatch = async request => {
     requests++;
-    const url = new URL(input);
-    assert.equal(url.origin, candidate);
-    assert.equal(url.pathname, '/api/v1/published/events');
+    const url = new URL(request.url);
+    assert.equal(url.origin, dev);
+    assert.equal(url.pathname, '/payload-dev/api/v1/published/events');
     assert.equal(url.searchParams.get('prefix'), prefix);
-    assert.equal(init.redirect, 'manual');
+    assert.equal(request.headers.get('Host'), url.host);
+    assert.equal(request.redirect, 'manual');
     if (failure === 'offline') throw new Error('offline');
     return Response.json({ version: 1, installation: failure === 'invalid' ? 'otra-instalacion' : 'pueblo-magico', next: null, items });
-  });
+  };
   const ctx = (path, params = {}, overrides = {}, host = dev) => ({
     request: new Request(host + path, path.endsWith('/calendar') ? { method: 'POST', headers: { Origin: host } } : {}),
-    params, env: { ...env, ...overrides },
+    params, env: { ...env, ...overrides }, data: { payloadDispatch: dispatch },
   });
   const inspect = (suffix, overrides, host) => payloadEvent.onRequestGet(
     ctx('/payload-dev/eventos/' + prefix + suffix, { slug: prefix + suffix }, overrides, host),
@@ -122,7 +122,7 @@ test('Payload DEV reads only reserved published snapshots and leaves the default
   assert.deepEqual((await (await legacy()).json()).cards.map(card => card.title), ['Evento legacy']);
   assert.equal((await inspect('z-evento', { CMS_PAYLOAD_DEV_ENABLED: 'false' })).status, 404);
   assert.equal((await inspect('z-evento', {}, 'https://experienciamagico.com')).status, 404);
-  assert.equal((await inspect('z-evento', { CMS_PAYLOAD_DEV_ORIGIN: 'https://cms.example.test' })).status, 404);
+  assert.equal((await payloadCalendar.onRequestPost({ ...ctx('/payload-dev/api/v1/cms/calendar'), data: {} })).status, 404);
   assert.equal(requests, 0);
   const { cards } = await (await calendar()).json();
   assert.deepEqual(cards.map(card => card.title), ['Primero por fecha', 'Primero por slug', 'Publicación de Payload']);

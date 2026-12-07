@@ -2,6 +2,7 @@ import config from '@payload-config';
 import { getPayload } from 'payload';
 import { eventContent, mediaRecord, proposalContent } from '@/content';
 import { composedProposalPreview } from '@/proposal-preview';
+import { payloadPath } from '@/paths';
 import { authConfig, matchesOrigin, privateHeaders, websiteOrigin } from '@/runtime';
 import { escape } from '../../../../../../cms/escape.ts';
 
@@ -18,7 +19,7 @@ export async function GET(request: Request, context: { params: Promise<{ collect
 
   const data = collection === 'experiences' ? eventContent({ ...doc }) : proposalContent({ ...doc });
   const cover = mediaRecord(doc.cover);
-  const image = cover ? '/api/media/file/' + encodeURIComponent(cover.filename)
+  const image = cover ? payloadPath('/api/media/file/' + encodeURIComponent(cover.filename))
     : data.image.startsWith('/uploads/') ? new URL(data.image, websiteOrigin).href : data.image;
   const info = data.kind === 'event'
     ? [data.start, data.end, data.location].filter(Boolean).join(' · ')

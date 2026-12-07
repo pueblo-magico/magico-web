@@ -1,8 +1,8 @@
 export type WebsiteCookieKind = 'session' | 'transaction';
 
-export function websiteCookieName(kind: WebsiteCookieKind, appBaseUrl: URL): string {
+export function websiteCookieName(kind: WebsiteCookieKind, appBaseUrl: URL, namespace = 'magico_web'): string {
   const prefix = appBaseUrl.protocol === 'https:' ? '__Host-' : 'magico_web_dev_';
-  return `${prefix}magico_web_${kind}`;
+  return `${prefix}${namespace}_${kind}`;
 }
 
 export function readWebsiteCookie(request: Request, name: string): string | null {

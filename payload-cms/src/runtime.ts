@@ -2,10 +2,12 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { R2StorageOptions } from '@payloadcms/storage-r2';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
+import { payloadBasePath, payloadCookieNamespace, payloadPath } from './paths.ts';
 
 export const installation = 'pueblo-magico';
 export const rehearsalPrefix = 'payload-dev-rehearsal-01-';
 export const websiteOrigin = 'https://experienciamagico.com';
+export const pilotOrigin = 'https://cms-dev-pilot.pueblo-magico-web-2pw.pages.dev';
 
 interface Bindings { D1: D1Database; R2: R2StorageOptions['bucket'] }
 
@@ -34,10 +36,17 @@ export function authConfig(env: NodeJS.ProcessEnv = process.env) {
   });
   const { hostname, protocol, port } = config.appBaseUrl;
   const local = hostname === 'localhost' || hostname === '127.0.0.1';
-  if (!local && (protocol !== 'https:' || port || !hostname.endsWith('.dev-pueblomagico.workers.dev')
-    || hostname === 'magico-staff-portal-dev.dev-pueblomagico.workers.dev')) throw new Error('invalid_payload_dev_origin');
+  if (!local) {
+    const allowed = payloadBasePath ? config.appBaseUrl.origin === pilotOrigin
+      : protocol === 'https:' && !port && hostname.endsWith('.dev-pueblomagico.workers.dev')
+        && hostname !== 'magico-staff-portal-dev.dev-pueblomagico.workers.dev';
+    if (!allowed) throw new Error('invalid_payload_dev_origin');
+  }
   if (config.sessionSecret === env.PAYLOAD_SECRET) throw new Error('payload_auth_secret_must_be_distinct');
-  return config;
+  return payloadBasePath ? { ...config, scope: {
+    accountPath: payloadPath('/cuenta'),
+    cookieNamespace: payloadCookieNamespace,
+  } } : config;
 }
 
 export function matchesOrigin(request: Request, expected: URL) {
@@ -52,7 +61,7 @@ export function matchesOrigin(request: Request, expected: URL) {
 export const privateHeaders = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
 
 export function redirect(path: string, cookies: string[] = []) {
-  const headers = new Headers({ ...privateHeaders, Location: path });
+  const headers = new Headers({ ...privateHeaders, Location: payloadPath(path) });
   for (const cookie of cookies) headers.append('Set-Cookie', cookie);
   return new Response(null, { status: 303, headers });
 }

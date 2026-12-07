@@ -3,6 +3,7 @@ import { CmsError } from '../../cms/content.ts';
 import { bookingFor, verifyBookingOnPublish } from '../../cms/reservas-editorial.ts';
 import { canPublish, editContent, readContent } from './access.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
+import { payloadPath } from './paths.ts';
 import { rehearsalPrefix } from './runtime.ts';
 
 const dateField = (name: string, label: string): Field => ({ name, label, type: 'date', admin: { date: { pickerAppearance: 'dayOnly' } } });
@@ -75,7 +76,7 @@ function editorialCollection(slug: 'experiences' | 'proposals', kind: 'event' | 
   return {
     slug, labels: { singular: kind === 'event' ? 'Experiencia' : 'Presupuesto', plural: label },
     admin: { useAsTitle: 'title', defaultColumns: ['title', 'slug', '_status', 'updatedAt'],
-      preview: doc => doc.id == null ? null : `/vista-previa/${slug}/${encodeURIComponent(String(doc.id))}` },
+      preview: doc => doc.id == null ? null : payloadPath(`/vista-previa/${slug}/${encodeURIComponent(String(doc.id))}`) },
     access: { read: readContent, readVersions: readContent, create: editContent, update: editContent,
       delete: ({ req }) => canPublish(req.user) },
     versions: { drafts: true, maxPerDoc: 25 },

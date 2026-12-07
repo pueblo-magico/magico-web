@@ -1,5 +1,6 @@
 import { normalize, type EventContent, type ProposalContent } from '../../cms/content.ts';
 import { rehearsalPrefix, websiteOrigin } from './runtime.ts';
+import { payloadPath } from './paths.ts';
 
 export type EditorialDoc = Record<string, unknown> & { id: number | string; slug: string; updatedAt: string; _status?: string };
 
@@ -37,7 +38,7 @@ export function publishedEvent(doc: EditorialDoc, origin: string) {
   if (doc._status !== 'published' || !rehearsalSlug(doc.slug) || !Number.isSafeInteger(revision) || revision < 1) return null;
   const cover = mediaRecord(doc.cover);
   const content = eventContent(doc, { publishing: true });
-  if (cover) content.image = `${origin}/api/v1/published/cover/${doc.slug}`;
+  if (cover) content.image = origin + payloadPath(`/api/v1/published/cover/${doc.slug}`);
   return { id: String(doc.id), slug: doc.slug, kind: 'event', state: 'published', revision,
     canonicalUrl: `${websiteOrigin}/eventos/${doc.slug}`, content };
 }
