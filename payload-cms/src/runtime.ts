@@ -14,8 +14,9 @@ export async function persistence(): Promise<Bindings> {
   if (process.env.PAYLOAD_WORKER_RUNTIME === '1') {
     return (await getCloudflareContext({ async: true })).env as unknown as Bindings;
   }
-  // CLI migrations and Next development use one local simulator per process.
-  local ??= import(/* webpackIgnore: true */ 'wrangler').then(({ getPlatformProxy }) => getPlatformProxy<Bindings>({
+  // Resolve Wrangler only in Node.js so Next's file tracer does not ship the local simulator in the Worker.
+  const localSimulatorModule = `${'__wrangler'.replaceAll('_', '')}`;
+  local ??= import(/* webpackIgnore: true */ localSimulatorModule).then(({ getPlatformProxy }: typeof import('wrangler')) => getPlatformProxy<Bindings>({
     remoteBindings: false,
     ...(process.env.PAYLOAD_LOCAL_EPHEMERAL === '1' || process.env.PAYLOAD_WORKER_BUILD === '1' ? { persist: false } : {}),
   }));
