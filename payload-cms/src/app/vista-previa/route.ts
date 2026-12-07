@@ -5,14 +5,14 @@ import { renderEditorialPreview } from '@/editorial-preview';
 import { payloadPath } from '@/paths';
 import { persistence, pilotOrigin, privateHeaders } from '@/runtime';
 import { draftRevision, openStaffDraft, requireStaffEditor } from '@/staff-drafts';
-import { available, parseJson, readSmallBody } from '@/staff-proof';
+import { parseJson, readSmallBody, staffRouteContext } from '@/staff-proof';
 import { previewShell, readStaffPreview } from '@/staff-preview';
 
 const respond = (status: number) => new Response('Vista previa no disponible.', { status, headers: privateHeaders });
 
 function matchesPath(request: Request) {
-  const url = new URL(request.url);
-  return available(request) && url.pathname === payloadPath('/vista-previa') && !url.search;
+  const context = staffRouteContext(request);
+  return context?.url.pathname === payloadPath('/vista-previa') && !context.url.search;
 }
 
 export function GET(request: Request) {

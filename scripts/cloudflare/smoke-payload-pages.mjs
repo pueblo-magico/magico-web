@@ -61,7 +61,8 @@ export function onRequest(context) {
   headers.set('Host', target.host);
   const request = new Request(target, new Request(context.request, { headers }));
   return payload({ ...context, request, env: { ...context.env, PAYLOAD_ORIGIN: origin,
-    WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true' } });
+    WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true',
+    PAYLOAD_STAFF_API_ENABLED: 'true', PAYLOAD_STAFF_SERVICE_KEY: 'fixture-only-draft-service-key-not-live' } });
 }
 `);
 for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'smoke-cms-schema.sql']]) {
@@ -159,6 +160,12 @@ try {
   assert.equal(staffApi.status, 404);
   assert.deepEqual(await staffApi.json(), { error: 'payload_entry_not_found' });
   assert.equal((await request('/payload-dev/vista-previa')).status, 404);
+  const staffPilotApi = await request(shared + '/api/v1/payload/editorial/open', { method: 'POST' });
+  assert.equal(staffPilotApi.status, 403);
+  assert.deepEqual(await staffPilotApi.json(), { error: 'staff_editor_required' });
+  const staffPilotPreview = await request(shared + '/vista-previa');
+  assert.equal(staffPilotPreview.status, 200);
+  assert.match(await staffPilotPreview.text(), /Vista previa de Payload/);
   console.log('Verified both CMSes, namespaced assets, published feed, calendars, and private previews on one Pages origin.');
 } catch (error) {
   console.error(output);
