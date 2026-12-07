@@ -1,0 +1,16 @@
+# Pueblo Mágico Payload CMS
+
+Parallel, DEV-only editorial installation for **Eventos y retiros** (including stand-alone landings), **Presupuestos**, **Biblioteca de imágenes**, and **Personas y permisos**. It provides the native Payload Admin, versions, draft saves, publication, and an internal preview. The Vite site and `/admin/contenido` still use the current Website CMS by default. This package has its own Next.js build and Cloudflare bindings.
+
+## Local use
+
+Use Node `24.22.3`. Install the Website lockfile at the repository root first. Payload reuses the Website's content validation and Mágico Auth flow. From this directory run `npm ci`. Copy `.dev.vars.example` to `.env.local`, configure a local Mágico Auth client and two different secrets of at least 32 characters, then use `npm run migrate:local` and `npm run dev`. Open `http://localhost:3100/admin` and choose **Continuar con Mágico Auth**. Set `PAYLOAD_LOCAL_EPHEMERAL=1` to use an in-memory database instead of the local Wrangler files when running a disposable check.
+
+Register the exact callback `<PAYLOAD_ORIGIN>/api/v1/auth/callback` on a dedicated Mágico Auth public client configured for authorization code and PKCE. Set `PAYLOAD_BOOTSTRAP_SUBJECTS` to the explicit first administrator subject IDs during setup. An existing disabled grant stays disabled. Clear that bootstrap setting after the initial administrators have signed in. Administrators assign roles to exact subjects in **Personas y permisos**. Emails are profile data. Payload identifies people by issuer and subject and checks the active grant on each authenticated request. A reader can view, an editor can save drafts, a publisher can publish or withdraw, and an administrator can also manage grants.
+
+## Integration and release
+
+- The Website reads `GET /api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100`. Only published experiences in the pilot cohort enter this feed. The Website continues to apply its calendar ordering, dates, and visibility rules. A cover uploaded to the isolated media library can be read publicly only while a published pilot experience references it. Proposals and their private media remain accessible to approved editors through Payload Admin and its internal previews.
+- New pilot entries use the reserved slug prefix. Common content is editable in fields. Advanced JSON fields preserve the existing builder structures in a later import. Internal previews show the content for review. The established Website renderer remains responsible for the public experience design.
+- `npm run build` validates the standalone Next.js app. `npm test` uses disposable local D1 and R2. `npm run build:worker` packages the app for Cloudflare without releasing it. The checked-in Wrangler configuration uses local resource names and a placeholder D1 ID. For any approved DEV release, record the exact Worker, build, separate D1/R2 identities, Mágico Auth client and callback, scopes, and draft/media backup. Supply the real bindings and `PAYLOAD_WORKER_RUNTIME=1` only in the approved DEV config.
+- The Staff Portal's signed draft-write provider endpoints and the legacy-content import remain separate migration work. The native Payload editor is the writer for this installation. The Website pilot flags are opt-in.

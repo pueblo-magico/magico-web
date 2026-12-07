@@ -15,6 +15,8 @@ type Statement = {
 export type Db = { prepare(sql: string): Statement };
 export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
   CMS_AUTH_ORIGIN?: string;
+  CMS_PAYLOAD_DEV_ENABLED?: string;
+  CMS_PAYLOAD_DEV_ORIGIN?: string;
   RESERVAS_PUBLIC_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
 export type CmsContext = { request: Request; env: Env; params: Record<string, string | string[]> };
@@ -295,12 +297,13 @@ export async function publicCards(db: Db) {
     "AND COALESCE(NULLIF(json_extract(published,'$.end'),''),json_extract(published,'$.start'))>=? " +
     "ORDER BY json_extract(published,'$.start'),slug LIMIT 50",
   ).bind(today).all<{ slug: string; published: string }>();
-  return results.map(row => {
-    const content = JSON.parse(row.published) as EventContent;
-    return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
-      date: formatCalendarEventDates(content.start, content.end), btn: 'Ver experiencia', link: '/eventos/' + row.slug,
-      startDate: content.start, endDate: content.end };
-  });
+  return results.map(row => eventCalendarCard(row.slug, JSON.parse(row.published) as EventContent));
+}
+
+export function eventCalendarCard(slug: string, content: EventContent) {
+  return { title: content.title, desc: content.intro, image: content.image, imageAlt: content.alt,
+    date: formatCalendarEventDates(content.start, content.end), btn: 'Ver experiencia', link: '/eventos/' + slug,
+    startDate: content.start, endDate: content.end };
 }
 
 const quoteSummary = (content: Content) => content.kind === 'proposal' && content.composer

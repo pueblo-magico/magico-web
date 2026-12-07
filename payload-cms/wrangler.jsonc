@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "magico-web-payload-local",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "d1_databases": [{
+    "binding": "D1",
+    "database_name": "magico-web-payload-local",
+    "database_id": "00000000-0000-4000-8000-000000000001"
+  }],
+  "r2_buckets": [{ "binding": "R2", "bucket_name": "magico-web-payload-local" }]
+}

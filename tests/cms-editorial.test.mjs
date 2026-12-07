@@ -10,6 +10,8 @@ import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
 import * as service from '../functions/api/v1/cms/service/[action].ts';
 import * as event from '../functions/eventos/[slug].ts';
+import * as payloadEvent from '../functions/payload-dev/eventos/[slug].ts';
+import * as payloadCalendar from '../functions/payload-dev/api/v1/cms/calendar.ts';
 import * as proposal from '../functions/presupuestos/cms/[id].ts';
 import * as proposalBySlug from '../functions/presupuestos/[slug].ts';
 import * as editor from '../functions/admin/contenido.ts';
@@ -67,6 +69,93 @@ async function team(f) {
   return { Cookie: cookie.split(';')[0], digest };
 }
 const action = (entry) => ({ id: entry.id, version: entry.version });
+
+test('Payload DEV reads only reserved published snapshots and leaves the default Website on legacy', async (t) => {
+  const f = fixture();
+  t.after(() => f.sqlite.close());
+  const dev = 'https://cms-dev-pilot.pueblo-magico-web-2pw.pages.dev';
+  const candidate = 'https://payload-fixture.dev-pueblomagico.workers.dev';
+  const prefix = 'payload-dev-rehearsal-01-';
+  const env = { ...f.env, CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_PAYLOAD_DEV_ORIGIN: candidate, CMS_PUBLIC_ORIGIN: dev };
+  const published = normalize('event', { ...liveEvent, title: 'Publicación de Payload', showInAgenda: true,
+    ctaLabel: 'Inscripción en Reservas', ctaUrl: reservasBooking }, true);
+  const entry = (suffix, extras = {}) => ({
+    id: suffix, slug: prefix + suffix, kind: 'event', state: 'published', revision: 1,
+    canonicalUrl: 'https://experienciamagico.com/eventos/' + prefix + suffix, content: published, ...extras,
+  });
+  const items = [
+    entry('z-evento', { draft: { ...published, title: 'Borrador confidencial' }, draftRevision: 2 }),
+    entry('a-evento', { content: { ...published, title: 'Primero por slug' } }),
+    entry('anterior', { content: { ...published, title: 'Primero por fecha', start: '2099-01-01' } }),
+    entry('landing', { content: { ...published, title: 'Landing de prueba', showInAgenda: false, pageType: 'landing' } }),
+    entry('vencido', { content: { ...published, start: '2000-01-01', end: '' } }),
+    entry('retirado', { state: 'withdrawn' }),
+    entry('borrador', { state: 'draft' }),
+    entry('presupuesto', { kind: 'proposal', content: liveProposal }),
+    entry('externo', { slug: 'evento-normal' }),
+  ];
+  let failure;
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    requests++;
+    const url = new URL(input);
+    assert.equal(url.origin, candidate);
+    assert.equal(url.pathname, '/api/v1/published/events');
+    assert.equal(url.searchParams.get('prefix'), prefix);
+    assert.equal(init.redirect, 'manual');
+    if (failure === 'offline') throw new Error('offline');
+    return Response.json({ version: 1, installation: failure === 'invalid' ? 'otra-instalacion' : 'pueblo-magico', next: null, items });
+  });
+  const ctx = (path, params = {}, overrides = {}, host = dev) => ({
+    request: new Request(host + path, path.endsWith('/calendar') ? { method: 'POST', headers: { Origin: host } } : {}),
+    params, env: { ...env, ...overrides },
+  });
+  const inspect = (suffix, overrides, host) => payloadEvent.onRequestGet(
+    ctx('/payload-dev/eventos/' + prefix + suffix, { slug: prefix + suffix }, overrides, host),
+  );
+  const calendar = () => payloadCalendar.onRequestPost(ctx('/payload-dev/api/v1/cms/calendar'));
+  const auth = await team(f);
+  const legacyEntry = await (await call(f.env, 'create', { kind: 'event', slug: 'evento-legacy',
+    draft: { ...liveEvent, title: 'Evento legacy', showInAgenda: true } }, auth)).json();
+  assert.equal((await call(f.env, 'publish', action(legacyEntry), auth)).status, 200);
+  const legacy = () => api.onRequestPost(ctx('/api/v1/cms/calendar', { action: 'calendar' }));
+  assert.deepEqual((await (await legacy()).json()).cards.map(card => card.title), ['Evento legacy']);
+  assert.equal((await inspect('z-evento', { CMS_PAYLOAD_DEV_ENABLED: 'false' })).status, 404);
+  assert.equal((await inspect('z-evento', {}, 'https://experienciamagico.com')).status, 404);
+  assert.equal((await inspect('z-evento', { CMS_PAYLOAD_DEV_ORIGIN: 'https://cms.example.test' })).status, 404);
+  assert.equal(requests, 0);
+  const { cards } = await (await calendar()).json();
+  assert.deepEqual(cards.map(card => card.title), ['Primero por fecha', 'Primero por slug', 'Publicación de Payload']);
+  assert.deepEqual(cards[2], { title: 'Publicación de Payload', desc: published.intro, image: '/uploads/ladera.webp',
+    imageAlt: 'La ladera', date: '2–3 enero 2099', btn: 'Ver experiencia', link: '/payload-dev/eventos/' + prefix + 'z-evento',
+    startDate: '2099-01-02', endDate: '2099-01-03' });
+  const rendered = await payloadEvent.onRequestGet(ctx(cards[2].link, { slug: cards[2].link.split('/').at(-1) }));
+  assert.equal(rendered.status, 200);
+  assert.match(rendered.headers.get('X-Robots-Tag'), /noindex/);
+  const html = await rendered.text();
+  assert.match(html, /Publicación de Payload/);
+  assert.match(html, /https:\/\/experienciamagico\.com\/eventos\/payload-dev-rehearsal-01-z-evento/);
+  assert.ok(html.includes(reservasBooking));
+  assert.doesNotMatch(html, /Borrador confidencial/);
+  assert.match(await (await inspect('landing')).text(), /Landing de prueba/);
+  for (const suffix of ['retirado', 'borrador', 'presupuesto', 'externo']) assert.equal((await inspect(suffix)).status, 404);
+  for (failure of ['offline', 'invalid']) {
+    assert.equal((await calendar()).status, 503);
+    assert.equal((await inspect('z-evento')).status, 503);
+    assert.deepEqual((await (await legacy()).json()).cards.map(card => card.title), ['Evento legacy']);
+  }
+  const legacyRenderer = await event.onRequestGet(ctx('/eventos/evento-legacy', { slug: 'evento-legacy' }));
+  assert.match(await legacyRenderer.text(), /Evento legacy/);
+  assert.equal(await (await proposalBySlug.onRequestGet({
+    ...ctx('/presupuestos/aulas-verdes-360-travel', { slug: 'aulas-verdes-360-travel' }),
+    next: async () => new Response('static fallback'),
+  })).text(), 'static fallback');
+  const privateProposal = await (await call(f.env, 'create', { kind: 'proposal', slug: 'control-privado', draft: liveProposal }, auth)).json();
+  assert.equal((await call(f.env, 'publish', action(privateProposal), auth)).status, 200);
+  assert.doesNotMatch(await (await proposal.onRequestGet(ctx('/presupuestos/cms/' + privateProposal.id,
+    { id: privateProposal.id }))).text(), /Cliente privado de prueba/);
+  assert.deepEqual((await (await legacy()).json()).cards.map(card => card.title), ['Evento legacy']);
+});
 
 function serviceCall(env, name, input = {}, headers = {}) {
   return service.onRequest(context(env, '/api/v1/cms/service/' + name, { action: name }, {
