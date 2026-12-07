@@ -93,3 +93,4 @@ jobs:
           ln -s "$PWD/node_modules" "$stage/node_modules"
           node scripts/cloudflare/package-payload-pages.mjs "$stage"
           node payload-cms/node_modules/wrangler/bin/wrangler.js pages functions build --cwd "$stage" --compatibility-date 2026-11-10 --compatibility-flag nodejs_compat --outdir bundle-check --minify
+          node scripts/cloudflare/smoke-payload-pages.mjs "$stage"

@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { readFile, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const stage = resolve(process.argv[2]);
+const wrangler = resolve(root, 'payload-cms/node_modules/wrangler/bin/wrangler.js');
+const origin = 'http://127.0.0.1:3127';
+const persist = '.wrangler/smoke';
+const compatibilityDate = '2026-11-10';
+const databases = ['PAYLOAD_D1', 'CMS_DB'].map((binding, i) => ({
+  binding, database_name: binding, database_id: '00000000-0000-4000-8000-00000000010' + i,
+}));
+const configFile = 'smoke-databases.json';
+await writeFile(resolve(stage, configFile), JSON.stringify({ name: 'pueblo-payload-pages-smoke',
+  compatibility_date: compatibilityDate, d1_databases: databases }));
+
+// Use the same Payload schema and Website migrations as the isolated DEV databases.
+const initial = await readFile(resolve(root, 'payload-cms/src/migrations/20261207_122419_first_installation.ts'), 'utf8');
+const up = initial.split('export async function down(')[0];
+const statements = [...up.matchAll(/await db\.run\(sql`((?:\\`|[^`])*)`\)/g)].map(item => item[1].replaceAll('\\`', '`'));
+assert.ok(statements.length > 0);
+assert.equal(statements.length, [...up.matchAll(/await db\.run/g)].length);
+await writeFile(resolve(stage, 'smoke-payload-schema.sql'), statements.join('\n'));
+for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'cms/migrations/0001_editorial.sql']]) {
+  const result = spawnSync(process.execPath, [wrangler, 'd1', 'execute', binding, '--local', '--config', configFile,
+    '--persist-to', persist, '--file', file], { cwd: stage, encoding: 'utf8', timeout: 30_000 });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+}
+
+const processArgs = [wrangler, 'pages', 'dev', 'dist', '--compatibility-date', compatibilityDate,
+  '--compatibility-flag', 'nodejs_compat', '--ip', '127.0.0.1', '--port', '3127', '--persist-to', persist,
+  ...databases.flatMap(({ binding, database_id }) => ['--d1', binding + '=' + database_id]),
+  '--r2', 'PAYLOAD_R2=smoke-payload-media'];
+const bindings = {
+  CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_LINK_SECRET: 'a'.repeat(64), PAYLOAD_ORIGIN: origin,
+  PAYLOAD_MAGICO_AUTH_ISSUER: 'https://auth.example.test', PAYLOAD_MAGICO_AUTH_CLIENT_ID: 'local-payload-fixture',
+  PAYLOAD_SECRET: 'local-payload-editorial-secret-fixture-only',
+  PAYLOAD_AUTH_SESSION_SECRET: 'local-payload-session-secret-fixture-only',
+};
+const server = spawn(process.execPath, [...processArgs,
+  ...Object.entries(bindings).flatMap(([key, value]) => ['--binding', key + '=' + value])], { cwd: stage });
+let output = '';
+for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-12_000); });
+try {
+  for (let i = 0; i < 60; i++) {
+    assert.equal(server.exitCode, null, output);
+    if (output.includes('Ready on ')) break;
+    await pause(1000);
+  }
+  const request = (path, options) => fetch(origin + path, { signal: AbortSignal.timeout(15_000), ...options });
+  assert.equal((await request('/admin/contenido')).status, 200);
+  const admin = await request('/payload-dev/admin/login');
+  const html = await admin.text();
+  assert.equal(admin.status, 200);
+  assert.match(html, /\/payload-dev\/api\/v1\/auth\/login/);
+  const asset = html.match(/\/payload-dev\/_next\/static\/[^" ]+\.(?:js|css)/)?.[0];
+  assert.ok(asset);
+  assert.equal((await request(asset)).status, 200);
+  for (const basePath of ['', '/payload-dev']) {
+    const calendar = await request(basePath + '/api/v1/cms/calendar', { method: 'POST', headers: { Origin: origin } });
+    assert.equal(calendar.status, 200);
+    assert.deepEqual(await calendar.json(), { cards: [] });
+  }
+  const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
+  assert.equal(feed.status, 200);
+  assert.deepEqual(await feed.json(), { version: 1, installation: 'pueblo-magico', next: null, items: [] });
+  const preview = await request('/payload-dev/vista-previa/proposals/1');
+  assert.equal(preview.status, 404);
+  assert.match(preview.headers.get('X-Robots-Tag') ?? '', /noindex/);
+  console.log('Verified both CMSes, namespaced assets, published feed, calendars, and private previews on one Pages origin.');
+} catch (error) {
+  console.error(output);
+  throw error;
+} finally {
+  if (server.exitCode === null) {
+    server.kill();
+    await Promise.race([once(server, 'exit'), pause(3000)]);
+  }
+}
