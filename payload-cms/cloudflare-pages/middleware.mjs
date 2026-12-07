@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
 import { sharedEditor, sharedEditorAvailable } from '../../cms/payload-shared-editor.ts';
-import { isLayoutPath, sharedEditorApi, sharedEditorGrant, sharedEditorPath } from '../../cms/payload-shared-paths.ts';
+import { isLayoutPath, layoutStaffApi, sharedEditorApi, sharedEditorGrant, sharedEditorPath } from '../../cms/payload-shared-paths.ts';
+import { staffLayoutAction } from '../../cms/page-layout-staff.ts';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
 import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
 import { payloadCookieNamespace } from '../src/paths.ts';
@@ -47,6 +48,7 @@ export async function onRequest(context) {
   const path = url.pathname;
   const isPayloadPath = payloadRoute.test(path) && path !== websiteCalendar;
   if (!payloadDevEnabled(request, env)) return isPayloadPath ? new Response(null, { status: 404 }) : next();
+  if (path.startsWith(layoutStaffApi)) return staffLayoutAction(request, env);
   const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi) || isLayoutPath(path);
   if (path === sharedEditorGrant || (isSharedEditor && !sharedEditorAvailable(request, env))) {
     return new Response(null, { status: 404 });

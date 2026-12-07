@@ -77,6 +77,8 @@ export async function pageLayoutAction(request: Request, env: Env, db: Db, actor
   }
   if (path.startsWith(layoutPreviewPath)) {
     const entry = await loadEntry(db, path.slice(layoutPreviewPath.length));
+    const revision = new URL(request.url).searchParams.get('revision');
+    if (revision !== null && revision !== String(entry?.version)) throw new CmsError(409, 'El borrador cambió. Pedí una vista previa nueva.');
     const draft = entry && JSON.parse(entry.draft);
     if (!draft?.pageLayout) throw new CmsError(404, 'No encontramos ese borrador del constructor.');
     return pageLayoutPreview(checkedLayout(draft.pageLayout), String(draft.title), env.RESERVAS_PUBLIC_ORIGIN);
