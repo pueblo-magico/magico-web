@@ -1,5 +1,4 @@
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
-import payloadWorker from '../.open-next/worker.js';
 
 const payloadRoute = /^\/payload-dev(?:\/(?:admin|api|cuenta|vista-previa|_next)(?:\/|$)|\/?$)/;
 const websiteCalendar = '/payload-dev/api/v1/cms/calendar';
@@ -23,10 +22,13 @@ export async function onRequest(context) {
     RESERVAS_PUBLIC_ORIGIN: env.RESERVAS_PUBLIC_ORIGIN,
   };
   if (!payloadEnv.D1 || !payloadEnv.R2) return forPayload ? new Response(null, { status: 503 }) : next();
-  const dispatch = scopedRequest => payloadWorker.fetch(scopedRequest, payloadEnv, {
-    waitUntil: promise => context.waitUntil(promise),
-    passThroughOnException: () => context.passThroughOnException(),
-  });
+  const dispatch = async scopedRequest => {
+    const { default: payloadWorker } = await import('../.open-next/worker.js');
+    return payloadWorker.fetch(scopedRequest, payloadEnv, {
+      waitUntil: promise => context.waitUntil(promise),
+      passThroughOnException: () => context.passThroughOnException(),
+    });
+  };
   data.payloadDispatch = dispatch;
   return forPayload ? dispatch(request) : next();
 }
