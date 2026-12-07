@@ -82,3 +82,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:worker
+      - name: Validate the Worker upload bundle
+        run: npm exec -- wrangler deploy --config wrangler.jsonc --dry-run
+        env:
+          OPEN_NEXT_DEPLOY: 'true'
