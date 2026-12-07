@@ -66,6 +66,11 @@ try {
   assert.equal((await request('/admin/contenido')).status, 200);
   const websiteRequestOptions = async () => (await request('/__payload-smoke-request')).json();
   assert.deepEqual(await websiteRequestOptions(), { cache: 'no-store' });
+  for (const path of ['/payload-dev/admin', '/payload-dev/admin/collections/experiences']) {
+    const entry = await request(path, { redirect: 'manual' });
+    assert.equal(entry.status, 303, path);
+    assert.equal(entry.headers.get('location'), '/payload-dev/admin/login');
+  }
   const admin = await request('/payload-dev/admin/login');
   const html = await admin.text();
   assert.equal(admin.status, 200);

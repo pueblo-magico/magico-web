@@ -1,11 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
-import { matchesWebsiteCallbackTransaction } from '../../functions/_lib/websiteOidc.ts';
+import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
+import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
 import { payloadCookieNamespace } from '../src/paths.ts';
 
 const payloadRoute = /^\/payload-dev(?:\/(?:admin|api|cuenta|vista-previa|_next)(?:\/|$)|\/?$)/;
 const websiteCalendar = '/payload-dev/api/v1/cms/calendar';
 const authCallback = '/api/v1/auth/callback';
+const adminRoot = '/payload-dev/admin';
+const adminLogin = adminRoot + '/login';
 const payloadRequestScope = new AsyncLocalStorage();
 const websiteFetch = globalThis.fetch;
 const WebsiteRequest = globalThis.Request;
@@ -63,6 +66,20 @@ export async function onRequest(context) {
   };
   const forPayload = isPayloadPath || isSharedCallback;
   if (!payloadEnv.D1 || !payloadEnv.R2) return forPayload ? new Response(null, { status: 503 }) : next();
+  if ((path === adminRoot || path.startsWith(adminRoot + '/')) && path !== adminLogin && path !== adminLogin + '/') {
+    const config = readWebsiteAuthConfig({
+      WEBSITE_BASE_URL: payloadEnv.PAYLOAD_ORIGIN,
+      WEBSITE_SESSION_SECRET: payloadEnv.PAYLOAD_AUTH_SESSION_SECRET,
+      MAGICO_AUTH_ISSUER: payloadEnv.PAYLOAD_MAGICO_AUTH_ISSUER,
+      MAGICO_AUTH_CLIENT_ID: payloadEnv.PAYLOAD_MAGICO_AUTH_CLIENT_ID,
+    });
+    const auth = { ...config, scope: { accountPath: '/payload-dev/cuenta', cookieNamespace: payloadCookieNamespace } };
+    if (!await readWebsiteSession(request, auth)) {
+      return new Response(null, {
+        status: 303, headers: { Location: adminLogin, 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+      });
+    }
+  }
   const dispatch = async scopedRequest => {
     const { default: payloadWorker } = await import('../.open-next/worker.js');
     return fetchWithPayloadRuntime(() => payloadWorker.fetch(scopedRequest, payloadEnv, {
