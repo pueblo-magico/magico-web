@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { websiteCookieName } from '../../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
+import { cmsIdentity } from '../../cms/identity.ts';
+import { sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const stage = resolve(process.argv[2]);
 const wrangler = resolve(root, 'payload-cms/node_modules/wrangler/bin/wrangler.js');
 const origin = 'http://127.0.0.1:3127';
+const issuer = 'https://auth.example.test';
+const editorSubject = 'editora-compartida';
+const editorDigest = 'oidc:' + createHash('sha256').update(cmsIdentity(issuer, editorSubject)).digest('hex');
 const persist = '.wrangler/smoke';
 const compatibilityDate = '2026-11-10';
 const databases = ['PAYLOAD_D1', 'CMS_DB'].map((binding, i) => ({
@@ -27,7 +33,14 @@ const up = initial.split('export async function down(')[0];
 const statements = [...up.matchAll(/await db\.run\(sql`((?:\\`|[^`])*)`\)/g)].map(item => item[1].replaceAll('\\`', '`'));
 assert.ok(statements.length > 0);
 assert.equal(statements.length, [...up.matchAll(/await db\.run/g)].length);
-await writeFile(resolve(stage, 'smoke-payload-schema.sql'), statements.join('\n'));
+await writeFile(resolve(stage, 'smoke-payload-schema.sql'), statements.join('\n') + `
+INSERT INTO users (name, email, role, active, oidc_issuer, oidc_subject)
+  VALUES ('Editora compartida', 'editora@example.test', 'editor', 1, '${issuer}', '${editorSubject}');
+`);
+await writeFile(resolve(stage, 'smoke-cms-schema.sql'), await readFile(resolve(root, 'cms/migrations/0001_editorial.sql'), 'utf8')
+  + '\n' + await readFile(resolve(root, 'cms/migrations/0002_proposal_access.sql'), 'utf8') + `
+INSERT INTO cms_keys (digest, label) VALUES ('${editorDigest}', 'Editora compartida');
+`);
 await writeFile(resolve(stage, 'functions/__payload-smoke-request.js'), `
 export function onRequest() {
   const options = { cache: 'no-store' };
@@ -35,7 +48,23 @@ export function onRequest() {
   return Response.json(options);
 }
 `);
-for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'cms/migrations/0001_editorial.sql']]) {
+// This fixture forwards into the real middleware with the exact pilot Host.
+// The test runner and both database bindings stay on loopback.
+await mkdir(resolve(stage, 'functions/__payload-shared-smoke'), { recursive: true });
+await writeFile(resolve(stage, 'functions/__payload-shared-smoke/[[path]].js'), `
+import { onRequest as payload } from '../../payload-cms/cloudflare-pages/middleware.mjs';
+export function onRequest(context) {
+  const url = new URL(context.request.url);
+  const origin = ${JSON.stringify(sharedEditorPilot)};
+  const target = new URL(url.pathname.replace('/__payload-shared-smoke/', '/payload-dev/') + url.search, origin);
+  const headers = new Headers(context.request.headers);
+  headers.set('Host', target.host);
+  const request = new Request(target, new Request(context.request, { headers }));
+  return payload({ ...context, request, env: { ...context.env, PAYLOAD_ORIGIN: origin,
+    WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true' } });
+}
+`);
+for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'smoke-cms-schema.sql']]) {
   const result = spawnSync(process.execPath, [wrangler, 'd1', 'execute', binding, '--local', '--config', configFile,
     '--persist-to', persist, '--file', file], { cwd: stage, encoding: 'utf8', timeout: 30_000 });
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
@@ -47,7 +76,7 @@ const processArgs = [wrangler, 'pages', 'dev', 'dist', '--compatibility-date', c
   '--r2', 'PAYLOAD_R2=smoke-payload-media'];
 const bindings = {
   CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_LINK_SECRET: 'a'.repeat(64), PAYLOAD_ORIGIN: origin,
-  WEBSITE_BASE_URL: origin, MAGICO_AUTH_ISSUER: 'https://auth.example.test', MAGICO_AUTH_CLIENT_ID: 'local-shared-website-client',
+  WEBSITE_BASE_URL: origin, MAGICO_AUTH_ISSUER: issuer, MAGICO_AUTH_CLIENT_ID: 'local-shared-website-client',
   WEBSITE_SESSION_SECRET: 'local-website-session-secret-fixture-only',
   PAYLOAD_SECRET: 'local-payload-editorial-secret-fixture-only',
   PAYLOAD_AUTH_SESSION_SECRET: 'local-payload-session-secret-fixture-only',
@@ -93,6 +122,26 @@ try {
   const asset = html.match(/\/payload-dev\/_next\/static\/[^" ]+\.(?:js|css)/)?.[0];
   assert.ok(asset);
   assert.equal((await request(asset)).status, 200, asset);
+  const shared = '/__payload-shared-smoke';
+  const editorSession = { subject: editorSubject, issuer, displayName: 'Editora compartida',
+    email: 'editora@example.test', expiresAt: Math.floor(Date.now() / 1000) + 900 };
+  const editorCookie = websiteCookieName('session', new URL(sharedEditorPilot), 'magico_payload') + '='
+    + await sealWebsiteValue(editorSession, bindings.PAYLOAD_AUTH_SESSION_SECRET);
+  const sharedHeaders = { Cookie: editorCookie, Origin: sharedEditorPilot, 'Content-Type': 'application/json' };
+  const sharedScreen = '/admin/contenido-compartido';
+  assert.equal((await request('/payload-dev' + sharedScreen)).status, 404);
+  const signedInAdmin = await request(shared + '/admin', { headers: sharedHeaders, redirect: 'manual' });
+  assert.equal(signedInAdmin.status, 200);
+  assert.match(await signedInAdmin.text(), /Contenido compartido/);
+  const sharedShell = await request(shared + sharedScreen, { headers: sharedHeaders, redirect: 'manual' });
+  assert.equal(sharedShell.status, 200, await sharedShell.clone().text());
+  assert.match(await sharedShell.text(), /Contenido compartido.*data-can-publish="false"/s);
+  const sharedList = await request(shared + '/api/v1/shared-cms/list', {
+    method: 'POST', headers: sharedHeaders, body: '{}',
+  });
+  assert.equal(sharedList.status, 200, await sharedList.clone().text());
+  assert.equal((await sharedList.json()).actor, 'Editora compartida');
+  assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();
   assert.equal(feed.status, 200, JSON.stringify(published));

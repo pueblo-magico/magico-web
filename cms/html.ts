@@ -3,6 +3,7 @@ import { cordobaDay, dateLabel, eventDateLabel, totalMinor, type Content, type S
 import { privateHeaders } from './store.ts';
 import { safeEventLink, type Action, type EventSection, type Photo } from './event-layout.ts';
 import { escape } from './escape.ts';
+import { sharedEditorApi, sharedEditorPath } from './payload-shared-paths.ts';
 
 export { escape };
 
@@ -11,7 +12,8 @@ const editorFrameAncestors = [
   'https://magico-staff-portal-dev.dev-pueblomagico.workers.dev',
   'https://admin.experienciamagico.com',
 ].join(' ');
-type Options = { script?: 'editor' | 'proposal' | 'draft-preview'; canonical?: string; description?: string; shareImage?: string; previewFrame?: boolean };
+type Options = { script?: 'editor' | 'proposal' | 'draft-preview'; canonical?: string; description?: string; shareImage?: string;
+  previewFrame?: boolean; blockFraming?: boolean };
 export function html(title: string, markup: string, options: Options = {}, status = 200) {
   const { script, canonical, description, shareImage } = options;
   const nonce = script === 'draft-preview' ? crypto.randomUUID() : undefined;
@@ -29,7 +31,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     (script === 'editor' ? " 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com" :
       proposalFonts ? "; font-src 'self'" : '') + "; script-src " +
     (script ? "'self'" : "'none'") + "; connect-src 'self'; frame-src 'self'; base-uri 'none'; object-src 'none'; " +
-    "form-action 'self'; frame-ancestors " + (script === 'editor' ? editorFrameAncestors : "'none'");
+    "form-action 'self'; frame-ancestors " + (script === 'editor' && !options.blockFraming ? editorFrameAncestors : "'none'");
   const headers = new Headers(canonical ? { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } : privateHeaders);
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('Content-Security-Policy', nonce
@@ -42,7 +44,7 @@ export function html(title: string, markup: string, options: Options = {}, statu
     '<link rel="stylesheet" href="/cms-content.v1.css?v=12">' +
     (proposalFonts ? '<link rel="stylesheet" href="/aula-verde.v1.css?v=2"><link rel="stylesheet" href="/cms-retreat.v1.css">' : '') +
     (script ? '<script type="module"' + (nonce ? ' nonce="' + nonce + '"' : '') + ' src="/cms-' + script +
-      '.v1.js?v=' + (script === 'editor' ? '24' : '8') + '"></script>' : '') +
+      '.v1.js?v=' + (script === 'editor' ? '25' : '8') + '"></script>' : '') +
     '</head><body>' + markup + '</body></html>', { status, headers });
 }
 
@@ -129,10 +131,16 @@ export function draftPreviewShell() {
     '<main id="cms-draft-preview"><p class="notice" role="status">Abriendo la vista previa…</p>' +
     '<noscript>Activá JavaScript para abrir este enlace.</noscript></main>', { script: 'draft-preview' });
 }
-export function editorShell(magicoAuth = false) {
-  return html('Contenido · Pueblo Mágico', shellTop +
-    '<main class="editor"><h1>Contenido</h1><p id="cms-feedback" role="status" aria-live="polite"></p>' +
-    '<div id="cms-editor"' + (magicoAuth ? ' data-auth="magico"' : '') +
+export function editorShell(magicoAuth = false, shared?: { canPublish: boolean }) {
+  const heading = shared ? 'Contenido compartido' : 'Contenido';
+  const navigation = shared ? '<p><a href="/payload-dev/admin">Volver a Payload</a></p>' : '';
+  const config = shared
+    ? ' data-auth="payload" data-api="' + sharedEditorApi + '" data-editor-path="' + sharedEditorPath +
+      '" data-can-publish="' + shared.canPublish + '"'
+    : magicoAuth ? ' data-auth="magico"' : '';
+  return html(heading + ' · Pueblo Mágico', shellTop +
+    '<main class="editor">' + navigation + '<h1>' + heading + '</h1><p id="cms-feedback" role="status" aria-live="polite"></p>' +
+    '<div id="cms-editor"' + config +
     '><p>Cargando el editor…</p><noscript>Activá JavaScript para usar el editor.</noscript></div></main>',
-    { script: 'editor' });
+    { script: 'editor', blockFraming: Boolean(shared) });
 }

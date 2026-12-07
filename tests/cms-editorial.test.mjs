@@ -6,6 +6,10 @@ import test from 'node:test';
 import { normalize, publishable, totalMinor } from '../cms/content.ts';
 import { draftPreviewShell, proposalShell } from '../cms/html.ts';
 import { hash } from '../cms/store.ts';
+import { cmsIdentity } from '../cms/identity.ts';
+import { sharedEditor } from '../cms/payload-shared-editor.ts';
+import { sharedEditorApi, sharedEditorGrant, sharedEditorPath, sharedEditorPilot } from '../cms/payload-shared-paths.ts';
+import { websiteCookieName } from '../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 import * as api from '../functions/api/v1/cms/[action].ts';
 import * as service from '../functions/api/v1/cms/service/[action].ts';
@@ -69,6 +73,102 @@ async function team(f) {
   return { Cookie: cookie.split(';')[0], digest };
 }
 const action = (entry) => ({ id: entry.id, version: entry.version });
+
+test('Payload shared content reads and saves the same CMS revisions and honors both grants', async t => {
+  const f = fixture();
+  t.after(() => f.sqlite.close());
+  const pilot = sharedEditorPilot;
+  const issuer = 'https://auth.example.test';
+  const subject = 'editor-contenido';
+  const websiteSecret = 'fixture-shared-website-secret-not-for-live-use';
+  const env = { ...f.env, CMS_PUBLIC_ORIGIN: pilot, CMS_AUTH_ORIGIN: pilot, WEBSITE_BASE_URL: pilot,
+    CMS_PAYLOAD_DEV_ENABLED: 'true', CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true', PAYLOAD_ORIGIN: pilot,
+    MAGICO_AUTH_ISSUER: issuer, MAGICO_AUTH_CLIENT_ID: 'fixture', WEBSITE_SESSION_SECRET: websiteSecret };
+  const digest = 'oidc:' + await hash(cmsIdentity(issuer, subject));
+  f.sqlite.prepare('INSERT INTO cms_keys(digest,label) VALUES(?,?)').run(digest, 'Editora compartida');
+  const websiteCookie = websiteCookieName('session', new URL(pilot)) + '=' + await sealWebsiteValue({
+    issuer, subject, displayName: 'Editora compartida', email: 'editor@example.test', expiresAt: Math.floor(Date.now() / 1000) + 900,
+  }, websiteSecret);
+  const payloadCookie = '__Host-magico_payload_session=fixture-session';
+  let role = 'editor';
+  let signedIn = true;
+  const grant = async request => {
+    assert.equal(request.url, pilot + sharedEditorGrant);
+    assert.equal(request.headers.get('Cookie'), payloadCookie);
+    return signedIn ? Response.json({ role, issuer, subject }) : new Response(null, { status: 401 });
+  };
+  const openShared = (overrides = {}) => sharedEditor(
+    new Request(pilot + sharedEditorPath, { headers: { Cookie: payloadCookie } }), { ...env, ...overrides }, grant);
+  const edit = (endpoint, args, headers = {}) => sharedEditor(new Request(pilot + sharedEditorApi + endpoint, {
+    method: 'POST', headers: { Origin: pilot, Cookie: payloadCookie, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(args),
+  }), env, grant);
+  const normal = (endpoint, args) => api.onRequestPost({
+    env, params: { action: endpoint }, request: new Request(pilot + '/api/v1/cms/' + endpoint, {
+      method: 'POST', headers: { Origin: pilot, Cookie: websiteCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    }),
+  });
+
+  assert.equal((await openShared({ CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'false' })).status, 404);
+  const shell = await openShared();
+  assert.equal(shell.status, 200);
+  assert.match(shell.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
+  assert.match(await shell.text(), /Contenido compartido.*data-can-publish="false"/s);
+  assert.equal((await edit('list', {}, { Origin: 'https://other.example.test' })).status, 403);
+
+  const proposal = await (await normal('create', { kind: 'proposal', slug: 'propuesta-existente', draft: liveProposal, publish: true })).json();
+  assert.ok(proposal.id, JSON.stringify(proposal));
+  const existing = await (await edit('list', {})).json();
+  assert.equal(existing.entries[0].id, proposal.id);
+  const original = await (await edit('open', { id: proposal.id })).json();
+  assert.equal(original.version, proposal.version);
+  assert.equal(original.link, proposal.link);
+  const nextDraft = { ...original.draft, title: 'Actualizada desde Payload' };
+  const sharedSave = await edit('save', { ...action(original), draft: nextDraft });
+  assert.equal(sharedSave.status, 200, await sharedSave.clone().text());
+  const updated = await sharedSave.json();
+  const current = await (await normal('open', { id: proposal.id })).json();
+  assert.deepEqual(current, updated);
+  assert.deepEqual(current.draft, nextDraft);
+  assert.equal(current.link, proposal.link);
+  assert.deepEqual(f.sqlite.prepare('SELECT published FROM cms_entries WHERE id=?').get(proposal.id).published,
+    JSON.stringify(original.draft));
+
+  assert.equal((await normal('save', { ...action(original), draft: original.draft })).status, 409);
+  const otherDraft = { ...current.draft, intro: 'Edición desde el CMS original' };
+  assert.equal((await normal('save', { ...action(current), draft: otherDraft })).status, 200);
+  assert.equal((await edit('save', { ...action(updated), draft: updated.draft })).status, 409);
+  const reopened = await (await edit('open', { id: proposal.id })).json();
+  assert.equal(reopened.draft.intro, otherDraft.intro);
+  const activity = await (await edit('activity', { id: proposal.id })).json();
+  assert.deepEqual(activity.items.map(item => [item.action, item.label]),
+    [['save', 'Editora compartida'], ['save', 'Editora compartida'], ['publish', 'Editora compartida']]);
+  assert.equal((await edit('publish', action(reopened))).status, 403);
+  assert.equal((await edit('create', { kind: 'event', slug: 'debe-seguir-privado', draft: liveEvent, publish: true })).status, 403);
+  assert.equal((await edit('set-proposal-access', { ...action(reopened), mode: 'public' })).status, 403);
+  assert.equal((await edit('preview-link', { ...action(reopened), ttlSeconds: 900 })).status, 200);
+
+  role = 'reader';
+  assert.equal((await edit('open', { id: proposal.id })).status, 403);
+  role = 'publisher';
+  assert.match(await (await openShared()).text(), /data-can-publish="true"/);
+  assert.equal((await edit('publish', action(reopened))).status, 200);
+  const eventResponse = await normal('create', { kind: 'event', slug: 'retiro-existente', draft: liveEvent, publish: true });
+  assert.equal(eventResponse.status, 201, await eventResponse.clone().text());
+  const event = await eventResponse.json();
+  role = 'editor';
+  const revisedEvent = { ...event.draft, intro: 'Nueva introducción del retiro' };
+  assert.equal((await edit('save', { ...action(event), draft: revisedEvent })).status, 200);
+  assert.deepEqual((await (await normal('open', { id: event.id })).json()).draft, revisedEvent);
+  assert.equal(JSON.parse(f.sqlite.prepare('SELECT published FROM cms_entries WHERE id=?').get(event.id).published).intro, liveEvent.intro);
+  f.sqlite.prepare('UPDATE cms_keys SET revoked_at=? WHERE digest=?').run(Date.now(), digest);
+  assert.equal((await edit('list', {})).status, 403);
+  signedIn = false;
+  const redirected = await openShared();
+  assert.equal(redirected.status, 303);
+  assert.equal(redirected.headers.get('Location'), '/payload-dev/admin/login');
+});
 
 test('Payload DEV reads only reserved published snapshots and leaves the default Website on legacy', async (t) => {
   const f = fixture();

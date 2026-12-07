@@ -17,7 +17,11 @@ export function cmsWebsiteAuth(env: Env, request: Request) {
 export async function websiteEditor(request: Request, env: Env, db: Db) {
   const session = await readWebsiteSession(request, cmsWebsiteAuth(env, request));
   if (!session) throw new CmsError(401, 'Ingresá con Mágico Auth.');
-  const digest = 'oidc:' + await hash(cmsIdentity(session.issuer, session.subject));
+  return editorForIdentity(db, session);
+}
+
+export async function editorForIdentity(db: Db, identity: { issuer: string; subject: string }) {
+  const digest = 'oidc:' + await hash(cmsIdentity(identity.issuer, identity.subject));
   const editor = await db.prepare('SELECT digest,label FROM cms_keys WHERE digest=? AND revoked_at IS NULL')
     .bind(digest).first<Actor>();
   if (!editor) throw new CmsError(403, 'Tu cuenta no tiene acceso editorial.', 'cms_access_denied');

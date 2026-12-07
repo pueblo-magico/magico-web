@@ -5,8 +5,10 @@ import { openMediaPicker } from './cms-media-picker.v1.js?v=1';
 
 const root = document.querySelector('#cms-editor');
 const feedback = document.querySelector('#cms-feedback');
-const API = '/api/v1/cms/';
-const editorPath = '/admin/contenido';
+const API = root.dataset.api || '/api/v1/cms/';
+const editorPath = root.dataset.editorPath || '/admin/contenido';
+const payloadEditor = root.dataset.auth === 'payload';
+const canPublish = root.dataset.canPublish !== 'false';
 const newEntryFormats = new Map([
   ['evento', 'event'],
   ['presupuesto', 'proposal'],
@@ -158,6 +160,12 @@ function showLogin(accessDenied = false) {
   duplicateSource = null;
   proposalContract = null;
   eventLayoutContract = null;
+  if (payloadEditor) {
+    root.replaceChildren(el('div', { className: 'panel login' }, el('h2', {}, 'Acceso al contenido compartido'),
+      accessDenied ? el('a', { href: '/payload-dev/admin' }, 'Volver a Payload')
+        : el('a', { href: '/payload-dev/admin/login' }, 'Ingresar a Payload con Mágico Auth')));
+    return;
+  }
   if (root.dataset.auth === 'magico') {
     const params = new URLSearchParams({ returnTo: location.pathname + location.search });
     const action = accessDenied ? 'switch' : 'login';
@@ -206,7 +214,7 @@ async function showList() {
   }
   root.replaceChildren(
     el('div', { className: 'toolbar' }, el('p', {}, 'Ingresaste como ', el('strong', {}, actor)),
-      button('Cerrar sesión', () => void work(async () => { await api('logout'); note(); showLogin(); }))),
+      !payloadEditor && button('Cerrar sesión', () => void work(async () => { await api('logout'); note(); showLogin(); }))),
     el('div', { className: 'toolbar' },
       routeLink('Nuevo evento', editorUrl({ nuevo: 'evento' }), 'primary'),
       routeLink('Nuevo presupuesto', editorUrl({ nuevo: 'presupuesto' })),
@@ -512,7 +520,7 @@ function showEditor(entry, contract = null) {
       }),
       routeLink('Ver historial', editUrl(entry.id, 'historial')),
     );
-    if (!event && entry.proposalAccess) {
+    if (canPublish && !event && entry.proposalAccess) {
       const modes = { token: 'Enlace privado', public: 'Público con la URL', password: 'Usuario y contraseña' };
       const mode = el('select', {}, ...Object.entries(modes).map(([value, label]) =>
         el('option', { value, selected: entry.proposalAccess.mode === value }, label)));
@@ -545,12 +553,12 @@ function showEditor(entry, contract = null) {
     links.append(button('Copiar enlace', () => void work(async () => {
       if (await copyLink(link, links, 'Enlace para copiar')) note('Enlace copiado.');
     })));
-    links.append(button('Retirar publicación', () => void work(async () => {
+    if (canPublish) links.append(button('Retirar publicación', () => void work(async () => {
       if (!confirm('¿Querés retirar la página? Su enlace dejará de funcionar.')) return;
       entry = await api('unpublish', { id: entry.id, version: entry.version });
       refresh(); note('Publicación retirada.');
     })));
-    if (!event && entry.proposalAccess?.mode === 'token') links.append(button('Renovar enlace', () => void work(async () => {
+    if (canPublish && !event && entry.proposalAccess?.mode === 'token') links.append(button('Renovar enlace', () => void work(async () => {
       if (!confirm('¿Querés invalidar el enlace anterior y generar uno nuevo?')) return;
       entry = await api('rotate-link', { id: entry.id, version: entry.version });
       refresh(); note('Enlace renovado. El anterior ya no funciona.');
@@ -567,7 +575,7 @@ function showEditor(entry, contract = null) {
         setRoute(editUrl(entry.id, 'previa'));
         await showPanel('previa');
       })),
-      button('Publicar', () => void work(async () => {
+      canPublish && button('Publicar', () => void work(async () => {
         const draft = values();
         await api('validate', { kind: entry.kind, slug: slug.value.trim(), draft });
         if (!confirm(event ? '¿Publicar el evento?' : '¿Publicar y habilitar el enlace del presupuesto?')) return;

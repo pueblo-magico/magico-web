@@ -18,7 +18,7 @@ export default buildConfig({
   admin: {
     user: 'users', autoRefresh: false,
     importMap: { baseDir: location('.') },
-    components: { beforeLogin: ['/AdminSignIn'], logout: { Button: '/AdminSignOut' } },
+    components: { beforeLogin: ['/AdminSignIn'], beforeNavLinks: ['/SharedEditorLink'], logout: { Button: '/AdminSignOut' } },
     meta: { titleSuffix: ' · Contenido Pueblo Mágico' },
   },
   collections: [Experiences, Proposals, Media, Users],

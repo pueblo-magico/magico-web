@@ -16,6 +16,7 @@ export type Db = { prepare(sql: string): Statement };
 export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_PUBLIC_ORIGIN?: string; CMS_PREVIEW_MEDIA?: PreviewMediaBucket;
   CMS_AUTH_ORIGIN?: string;
   CMS_PAYLOAD_DEV_ENABLED?: string;
+  CMS_PAYLOAD_SHARED_EDITOR_ENABLED?: string;
   PAYLOAD_ORIGIN?: string;
   RESERVAS_PUBLIC_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
