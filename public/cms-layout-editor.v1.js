@@ -34,10 +34,11 @@ async function action(name, data = {}, file) {
 async function change(task) {
   if (state.pending) return;
   state.pending = true;
+  root.inert = true;
   drawToolbar();
   try { await task(); }
   catch (error) { message(error.message, true); }
-  finally { state.pending = false; draw(); }
+  finally { state.pending = false; root.inert = false; draw(); }
 }
 
 function walk(nodes, parent = null) {

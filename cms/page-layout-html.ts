@@ -1,5 +1,5 @@
 import { escape } from './escape.ts';
-import { layoutImage, layoutLink, layoutVideo, type LayoutNode, type PageLayout } from './page-layout.ts';
+import { layoutCatalog, layoutImage, layoutLink, layoutVideo, type LayoutNode, type PageLayout } from './page-layout.ts';
 import { layoutAppearances, layoutRecipes } from './page-layout-references.ts';
 import { fetchReservasEventOffer, type ReservasEventOffer } from './reservas-event-pricing.ts';
 
@@ -43,7 +43,8 @@ function reservasPricing(offer: ReservasEventOffer | null, placement: string, bo
 
 type Offers = ReadonlyMap<string, ReservasEventOffer | null>;
 function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): string {
-  const p = (key: string) => String(node.props[key] ?? '');
+  const fields = layoutCatalog[node.type].fields as Record<string, { initial: unknown } | undefined>;
+  const p = (key: string) => String(node.props[key] ?? fields[key]?.initial ?? '');
   const t = (key: string) => escape(p(key));
   const title = t('title');
   const desc = t('description');
@@ -62,13 +63,29 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
     const preset = layoutAppearances[node.appearance];
     if (node.type === 'decoration') return preset.svg ?? '';
     const tag = node.type === 'heading' ? `h${p('level') || '2'}` : preset.tag && tags.has(preset.tag) ? preset.tag : 'div';
-    const attributes = attr('class', preset.classes) + attr('style', preset.style) + attr('id', p('anchor') || preset.anchor)
+    const applies = (...keys: string[]) => keys.some(key => Object.hasOwn(node.props, key));
+    let classes = preset.classes ?? '';
+    let style = preset.style ?? '';
+    if (applies('tone', 'width', 'spacing') && (node.type === 'section' || node.type === 'card')) {
+      classes += ` ${cls} pm-surface-${p('tone') || 'default'} pm-width-${p('width') || 'default'} pm-space-${p('spacing') || 'md'}`;
+    }
+    if (node.type === 'grid' && applies('columns', 'spacing')) {
+      classes += ` ${cls} pm-gap-${p('spacing')}`;
+      style += `;grid-template-columns:repeat(${Number(p('columns'))},minmax(0,1fr))`;
+    }
+    if (node.type === 'button' && applies('variant', 'size', 'shape')) classes += ` ${cls} pm-button-${p('variant')} pm-button-${p('size')} pm-button-${p('shape')}`;
+    const attributes = attr('class', classes.trim()) + attr('style', style) + attr('id', p('anchor') || preset.anchor)
       + (tag === 'details' && preset.open ? ' open' : '');
-    if (tag === 'img') return layoutImage(p('src')) ? `<img${attributes}${attr('src', layoutImage(p('src')))} alt="${t('alt')}">` : '';
+    if (tag === 'img') {
+      if (!layoutImage(p('src'))) return '';
+      const markup = `<img${attributes}${attr('src', layoutImage(p('src')))} alt="${t('alt')}">`;
+      return applies('caption', 'crop') ? `<figure${toggle('pm-crop-' + p('crop'))}>${markup}${p('caption') ? `<figcaption>${t('caption')}</figcaption>` : ''}</figure>` : markup;
+    }
     if (tag === 'br' || tag === 'hr') return `<${tag}${attributes}>`;
     const text = node.type === 'button' ? t('label') : t('text');
     const href = tag === 'a' ? attr('href', layoutLink(p('href'))) : '';
-    return `<${tag}${attributes}${href}>${text || renderChildren()}${text ? (node.children ?? []).filter(child => child.type === 'decoration').map(child => renderNode(child, offers, node)).join('') : ''}</${tag}>`;
+    const lead = node.type === 'section' || node.type === 'card' ? heading() + body('description') : '';
+    return `<${tag}${attributes}${href}>${lead}${text || renderChildren()}${text ? (node.children ?? []).filter(child => child.type === 'decoration').map(child => renderNode(child, offers, node)).join('') : ''}</${tag}>`;
   }
   switch (node.type) {
     case 'section': return `<section${toggle(`pm-surface-${p('tone')} pm-width-${p('width')} pm-space-${p('spacing')}`)}${attr('id', p('anchor'))}>${heading()}${renderChildren()}</section>`;

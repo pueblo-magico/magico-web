@@ -60,11 +60,12 @@ export function pageLayoutFromDraft(draft: Content): PageLayout {
   const proposal = draft.kind === 'proposal' ? draft : null;
   const contact = event ? event.hero?.actions.flatMap(action) ?? action({ label: event.ctaLabel, href: event.ctaUrl })
     : action(proposal?.composer?.contact ?? null);
-  const sections = [node('section', {}, [node('hero', {
+  const hero = node('hero', {
     title: proposal?.composer?.heroTitle || draft.title, description: event?.hero?.description || draft.intro,
     eyebrow: event?.hero?.subtitle || proposal?.composer?.heroNote || '', src: photo({ src: draft.image }), alt: draft.alt, layout: 'screen',
   }, [...(event?.hero?.tagsAbove ?? []).map(label => node('badge', { label })), ...contact,
-    ...(event?.hero?.tagsBelow ?? []).map(label => node('badge', { label }))])];
+    ...(event?.hero?.tagsBelow ?? []).map(label => node('badge', { label }))]);
+  const sections = [node('section', {}, [hero])];
   if (proposal) {
     const facts = [['Cliente', proposal.client], ['Fecha prevista', proposal.dates], ['Grupo estimado', proposal.guests]].filter(([, value]) => value);
     if (facts.length) sections.push(node('section', {}, [node('facts', {}, facts.map(([label, value]) => node('fact', { label, value })))]));
