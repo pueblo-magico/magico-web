@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
 import { authConfig, installation, pilotOrigin } from './runtime.ts';
@@ -29,9 +30,22 @@ export type StaffInput = Context & (
 );
 export type SaveInput = Extract<StaffInput, { action: 'save' }>;
 
-export function available(request: Request) {
-  return process.env.PAYLOAD_STAFF_API_ENABLED === 'true' && new URL(request.url).origin === pilotOrigin
-    && process.env.PAYLOAD_ORIGIN === pilotOrigin && payloadPath('/') === '/payload-dev/';
+export function staffRouteContext(request: Request) {
+  let env: NodeJS.ProcessEnv;
+  let url: URL;
+  try {
+    // The Pages middleware passes the public URL and bindings in the current
+    // request context. Next may reconstruct the URL using the isolate's origin.
+    env = getCloudflareContext().env as unknown as NodeJS.ProcessEnv;
+    if (!env.PAYLOAD_STAFF_REQUEST_URL) return;
+    url = new URL(env.PAYLOAD_STAFF_REQUEST_URL);
+  } catch {
+    if (process.env.PAYLOAD_WORKER_RUNTIME !== '0') return;
+    env = process.env;
+    url = new URL(request.url);
+  }
+  if (env.PAYLOAD_STAFF_API_ENABLED === 'true' && url.origin === pilotOrigin
+    && env.PAYLOAD_ORIGIN === pilotOrigin && payloadPath('/') === '/payload-dev/') return { url, env };
 }
 
 export async function readSmallBody(request: Request, maxBytes: number) {
@@ -63,10 +77,10 @@ export function parseJson(text: string): unknown {
   try { return JSON.parse(text) as unknown; } catch { throw invalid(); }
 }
 
-async function verifiedIdentity(request: Request, body: string) {
+async function verifiedIdentity(request: Request, body: string, env: NodeJS.ProcessEnv) {
   const stamp = request.headers.get('X-CMS-Staff-Draft') ?? '';
   const [prefix, claims, signature, extra] = stamp.split('.');
-  const configured = process.env.PAYLOAD_STAFF_PUBLIC_KEY ?? '';
+  const configured = env.PAYLOAD_STAFF_PUBLIC_KEY ?? '';
   if (stamp.length > 4096 || prefix !== 'cms-staff-draft-v1' || !claims || !b64.test(claims)
     || signature?.length !== 86 || !b64.test(signature) || extra !== undefined
     || configured.length !== 43 || !b64.test(configured)) throw denied();
@@ -78,7 +92,7 @@ async function verifiedIdentity(request: Request, body: string) {
     const [origin, tenant, issuer, subject, name, time, hash] = identity;
     const now = Math.floor(Date.now() / 1000);
     const requestHash = Buffer.from(await crypto.subtle.digest('SHA-256', utf8.encode(body))).toString('hex');
-    if (origin !== pilotOrigin || tenant !== installation || issuer !== authConfig().issuer
+    if (origin !== pilotOrigin || tenant !== installation || issuer !== authConfig(env).issuer
       || typeof subject !== 'string' || !stableId.test(subject) || typeof name !== 'string' || name.length > 240
       || !positive(time) || time < now - 60 || time > now + 15 || hash !== requestHash) throw denied();
     return { issuer: issuer as string, subject, requestHash };
@@ -86,17 +100,17 @@ async function verifiedIdentity(request: Request, body: string) {
 }
 
 export async function verifyStaffRequest(request: Request, action: string): Promise<StaffInput> {
-  const url = new URL(request.url);
-  if (!available(request) || !['open', 'access', 'save', 'preview'].includes(action)
-    || url.pathname !== payloadPath('/api/v1/payload/editorial/' + action) || url.search) throw missing();
-  const secret = process.env.PAYLOAD_STAFF_SERVICE_KEY ?? '';
+  const context = staffRouteContext(request);
+  if (!context || !['open', 'access', 'save', 'preview'].includes(action)
+    || context.url.pathname !== payloadPath('/api/v1/payload/editorial/' + action) || context.url.search) throw missing();
+  const secret = context.env.PAYLOAD_STAFF_SERVICE_KEY ?? '';
   const incoming = request.headers.get('Authorization') ?? '';
   const expected = Buffer.from('Bearer ' + secret);
   const supplied = Buffer.from(incoming);
   if (request.headers.has('Origin') || request.headers.has('Cookie') || secret.length < 32
     || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) throw denied();
   const raw = await readSmallBody(request, 8192);
-  const identity = await verifiedIdentity(request, raw);
+  const identity = await verifiedIdentity(request, raw, context.env);
   const body = parseJson(raw);
   if (!isRecord(body) || body.version !== 1 || body.installation !== installation || body.action !== action
     || typeof body.actor !== 'string' || !stableId.test(body.actor)

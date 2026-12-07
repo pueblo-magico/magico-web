@@ -72,6 +72,7 @@ export async function onRequest(context) {
     PAYLOAD_STAFF_API_ENABLED: env.PAYLOAD_STAFF_API_ENABLED,
     PAYLOAD_STAFF_SERVICE_KEY: env.PAYLOAD_STAFF_SERVICE_KEY,
     PAYLOAD_STAFF_PUBLIC_KEY: env.PAYLOAD_STAFF_PUBLIC_KEY,
+    PAYLOAD_STAFF_REQUEST_URL: request.url,
     RESERVAS_PUBLIC_ORIGIN: env.RESERVAS_PUBLIC_ORIGIN,
   };
   const forPayload = isPayloadPath || isSharedCallback;
