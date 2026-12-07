@@ -27,7 +27,11 @@ export function payloadDevEnabled(request: Request, env: Pick<Env, 'CMS_PAYLOAD_
 export async function readPayloadEvents(request: Request, dispatch: PayloadDispatch): Promise<PublishedEvent[]> {
   const url = new URL('/payload-dev/api/v1/published/events', request.url);
   url.search = new URLSearchParams({ installation, prefix: rehearsalPrefix, limit: '100' }).toString();
-  const response = await dispatch(new Request(url, { redirect: 'manual', signal: AbortSignal.timeout(4_000) }));
+  const response = await dispatch(new Request(url, {
+    // Internal dispatch skips the HTTP layer that normally supplies the request host.
+    headers: { Host: url.host, Accept: 'application/json' },
+    redirect: 'manual', signal: AbortSignal.timeout(4_000),
+  }));
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) throw new Error('payload_unavailable');
   const raw = await response.text();
   if (raw.length > 512_000) throw new Error('payload_invalid_feed');

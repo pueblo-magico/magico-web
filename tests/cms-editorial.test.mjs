@@ -101,6 +101,7 @@ test('Payload DEV reads only reserved published snapshots and leaves the default
     assert.equal(url.origin, dev);
     assert.equal(url.pathname, '/payload-dev/api/v1/published/events');
     assert.equal(url.searchParams.get('prefix'), prefix);
+    assert.equal(request.headers.get('Host'), url.host);
     assert.equal(request.redirect, 'manual');
     if (failure === 'offline') throw new Error('offline');
     return Response.json({ version: 1, installation: failure === 'invalid' ? 'otra-instalacion' : 'pueblo-magico', next: null, items });

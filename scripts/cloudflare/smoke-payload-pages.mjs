@@ -61,14 +61,16 @@ try {
   const asset = html.match(/\/payload-dev\/_next\/static\/[^" ]+\.(?:js|css)/)?.[0];
   assert.ok(asset);
   assert.equal((await request(asset)).status, 200, asset);
+  const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
+  const published = await feed.json();
+  assert.equal(feed.status, 200, JSON.stringify(published));
+  assert.deepEqual(published, { version: 1, installation: 'pueblo-magico', next: null, items: [] });
   for (const basePath of ['', '/payload-dev']) {
     const calendar = await request(basePath + '/api/v1/cms/calendar', { method: 'POST', headers: { Origin: origin } });
-    assert.equal(calendar.status, 200);
-    assert.deepEqual(await calendar.json(), { cards: [] });
+    const cards = await calendar.json();
+    assert.equal(calendar.status, 200, JSON.stringify(cards));
+    assert.deepEqual(cards, { cards: [] });
   }
-  const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
-  assert.equal(feed.status, 200);
-  assert.deepEqual(await feed.json(), { version: 1, installation: 'pueblo-magico', next: null, items: [] });
   const preview = await request('/payload-dev/vista-previa/proposals/1');
   assert.equal(preview.status, 404);
   assert.match(preview.headers.get('X-Robots-Tag') ?? '', /noindex/);
