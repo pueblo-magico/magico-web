@@ -11,7 +11,8 @@ function hasRole(user: PayloadRequest['user'], allowed: readonly Role[]) {
 }
 
 export const readContent: Access = ({ req }) => hasRole(req.user, roles);
-export const editContent: Access = ({ req }) => hasRole(req.user, ['editor', 'publisher', 'admin']);
+export const editorRoles = ['editor', 'publisher', 'admin'] as const;
+export const editContent: Access = ({ req }) => hasRole(req.user, editorRoles);
 export const manageUsers: Access = ({ req }) => hasRole(req.user, ['admin']);
 export const canPublish = (user: PayloadRequest['user']) => hasRole(user, ['publisher', 'admin']);
 
