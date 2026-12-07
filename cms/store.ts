@@ -17,6 +17,9 @@ export type Env = WebsiteAuthEnv & { CMS_DB?: Db; CMS_LINK_SECRET?: string; CMS_
   CMS_AUTH_ORIGIN?: string;
   CMS_PAYLOAD_DEV_ENABLED?: string;
   CMS_PAYLOAD_SHARED_EDITOR_ENABLED?: string;
+  CMS_PAYLOAD_BUILDER_ENABLED?: string;
+  PAYLOAD_R2?: { put(key: string, value: Uint8Array, options: { httpMetadata: { contentType: string } }): Promise<unknown>;
+    get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null> };
   PAYLOAD_ORIGIN?: string;
   RESERVAS_PUBLIC_ORIGIN?: string;
   ASSETS?: { fetch(input: URL): Promise<Response> } };
@@ -343,10 +346,14 @@ async function suggestCopySlug(db: Db, kind: Kind, source: string) {
 }
 
 export async function adminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, origin?: string) {
+  return saveAdminAction(action, env, db, who, input, origin, false);
+}
+
+export async function saveAdminAction(action: string, env: Env, db: Db, who: Actor, input: Record<string, unknown>, origin: string | undefined, builder: boolean) {
   if (action === 'list') {
     const { results } = await db.prepare(
       "SELECT id,kind,slug,version,updated_at AS updatedAt, json_extract(draft,'$.title') AS title, " +
-      "(published IS NOT NULL) AS isPublished FROM cms_entries ORDER BY updated_at DESC,id LIMIT 500",
+      "(published IS NOT NULL) AS isPublished, (json_type(draft,'$.pageLayout') IS NOT NULL) AS hasLayout FROM cms_entries ORDER BY updated_at DESC,id LIMIT 500",
     ).all();
     return json({ entries: results, actor: who.label });
   }
@@ -364,6 +371,7 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
     const slug = parseSlug(input.slug);
     const publish = input.publish === true;
     const content = normalize(kind, input.draft, publish);
+    if (content.pageLayout && !builder) throw new CmsError(403, 'Abrí el constructor de Payload para guardar ese diseño.');
     if (publish) await verifyBookingOnPublish(content, env);
     else bookingFor(content, env);
     const draft = JSON.stringify(content);
@@ -421,7 +429,15 @@ export async function adminAction(action: string, env: Env, db: Db, who: Actor, 
       }
     }
     if (action === 'save' || input.draft !== undefined) {
-      const content = normalize(entry.kind, input.draft, action === 'publish');
+      const current = JSON.parse(entry.draft) as Content;
+      const submitted = input.draft;
+      if (!builder && submitted && typeof submitted === 'object' && 'pageLayout' in submitted &&
+        JSON.stringify(submitted.pageLayout) !== JSON.stringify(current.pageLayout)) {
+        throw new CmsError(403, 'Abrí el constructor de Payload para cambiar ese diseño.');
+      }
+      const next = current.pageLayout && !builder && submitted && typeof submitted === 'object' && !Array.isArray(submitted)
+        ? { ...submitted, pageLayout: current.pageLayout } : submitted;
+      const content = normalize(entry.kind, next, action === 'publish');
       if (action === 'save') bookingFor(content, env);
       draft = JSON.stringify(content);
     }
