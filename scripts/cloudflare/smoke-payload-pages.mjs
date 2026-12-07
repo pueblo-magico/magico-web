@@ -10,6 +10,7 @@ import { websiteCookieName } from '../../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
 import { cmsIdentity } from '../../cms/identity.ts';
 import { layoutStaffApi, sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
+import { huellaPilotSeed } from './huella-pilot-fixture.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const stage = resolve(process.argv[2]);
@@ -36,10 +37,17 @@ const up = initial.split('export async function down(')[0];
 const statements = [...up.matchAll(/await db\.run\(sql`((?:\\`|[^`])*)`\)/g)].map(item => item[1].replaceAll('\\`', '`'));
 assert.ok(statements.length > 0);
 assert.equal(statements.length, [...up.matchAll(/await db\.run/g)].length);
-await writeFile(resolve(stage, 'smoke-payload-schema.sql'), statements.join('\n') + `
+const staffMigration = (await readFile(resolve(root, 'payload-cms/src/migrations/20261207_140000_staff_editorial.ts'), 'utf8')).split('export async function down(')[0];
+const staffStatements = [...staffMigration.matchAll(/await db\.run\(sql`((?:\\`|[^`])*)`\)/g)].map(item => item[1].replaceAll('\\`', '`'));
+assert.ok(staffStatements.length > 0);
+await writeFile(resolve(stage, 'smoke-payload-schema.sql'), [...statements, ...staffStatements].join(';\n') + `;
 INSERT INTO users (name, email, role, active, oidc_issuer, oidc_subject)
   VALUES ('Editora compartida', 'editora@example.test', 'editor', 1, '${issuer}', '${editorSubject}');
-`);
+` + huellaPilotSeed({ issuer, subject: editorSubject, timestamp: '2026-12-07T10:00:00.000Z' }));
+// CI's combined Worker job validates the preview response via an asset fixture.
+// Local release smoke also supplies the compiled Website preview and assets.
+await writeFile(resolve(stage, 'dist/cms-huella-preview.html'), '<html><head><title>Huella Sonora · Vista previa</title></head><body><!-- HUELLA_DRAFT --></body></html>', { flag: 'wx' })
+  .catch(error => { if (error.code !== 'EEXIST') throw error; });
 await writeFile(resolve(stage, 'smoke-cms-schema.sql'), await readFile(resolve(root, 'cms/migrations/0001_editorial.sql'), 'utf8')
   + '\n' + await readFile(resolve(root, 'cms/migrations/0002_proposal_access.sql'), 'utf8') + `
 INSERT INTO cms_keys (digest, label) VALUES ('${editorDigest}', 'Editora compartida');
@@ -202,12 +210,14 @@ try {
   assert.equal((await request(mediaPath, { redirect: 'manual' })).status, 303);
   const layoutApi = layoutStaffApi.replace('/payload-dev', shared);
   const staff = (action, input = {}, options = {}) => {
+    const tag = options.nativeHuella ? '8c77' : '8c76';
     const body = JSON.stringify({ version: 1, action, installation: 'pueblo-magico', actor: 'fixture-actor',
-      conversation: '477d514f-04ca-8c76-a860-3d8203baa18a', ...input });
+      conversation: `477d514f-04ca-${tag}-a860-3d8203baa18a`, ...input });
     const identity = JSON.stringify([sharedEditorPilot, 'pueblo-magico', issuer, options.subject ?? editorSubject, 'Fixture',
       Math.floor(Date.now() / 1_000), createHash('sha256').update(body).digest('hex')]);
     const proof = 'cms-staff-draft-v1.' + Buffer.from(identity).toString('base64url');
-    return request(layoutApi + action, { method: 'POST', body: options.tamper ? body.replace('fixture-actor','other-actor') : body,
+    const route = options.nativeHuella ? shared + '/api/v1/native-huella/editorial/' : layoutApi;
+    return request(route + action, { method: 'POST', body: options.tamper ? body.replace('fixture-actor','other-actor') : body,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + staffKey,
         'X-CMS-Staff-Draft': proof + '.' + sign(null, Buffer.from(proof), layoutSigning.privateKey).toString('base64url'), ...options.headers } });
   };
@@ -244,6 +254,32 @@ try {
   assert.equal((await request(path, { redirect: 'manual' })).status, 303);
   assert.match(await (await request(path, { headers: sharedHeaders })).text(), /Programa confirmado/);
   assert.equal((await request(path.replace('revision=2', 'revision=1'), { headers: sharedHeaders })).status, 409);
+  const huella = (action, input) => staff(action, input, { nativeHuella: true });
+  const nativeOpened = await huella('open');
+  assert.equal(nativeOpened.status, 200, await nativeOpened.clone().text());
+  const nativeDraft = (await nativeOpened.json()).entry;
+  assert.equal(nativeDraft.title, 'Huella Sonora');
+  assert.equal(nativeDraft.layout.sections.length, 13);
+  const amendment = await huella('amend', { id: nativeDraft.id, revision: nativeDraft.revision, operations: [
+    { op: 'set', id: 'explore-items-1', property: 'title', value: 'Huella interconectada' },
+  ] });
+  assert.equal(amendment.status, 200, await amendment.clone().text());
+  const { candidate } = await amendment.json();
+  const nativeSave = await huella('save', { id: nativeDraft.id, revision: nativeDraft.revision, operationId: crypto.randomUUID(), layout: candidate.layout });
+  assert.equal(nativeSave.status, 200, await nativeSave.clone().text());
+  const nativeVersion = (await nativeSave.json()).entry.revision;
+  const nativeDoc = shared + '/admin/collections/experiences/' + nativeDraft.id;
+  const nativeAdmin = await request(nativeDoc, { headers: sharedHeaders });
+  assert.equal(nativeAdmin.status, 200, await nativeAdmin.clone().text());
+  assert.match(await nativeAdmin.text(), /Huella Sonora/);
+  const previewResult = await huella('preview', { id: nativeDraft.id, revision: nativeVersion });
+  assert.equal(previewResult.status, 200, await previewResult.clone().text());
+  const nativePreview = (await previewResult.json()).preview.url.replace(sharedEditorPilot + '/payload-dev', shared);
+  assert.equal((await request(nativePreview)).status, 404);
+  const nativeRendered = await request(nativePreview, { headers: sharedHeaders });
+  assert.equal(nativeRendered.status, 200, await nativeRendered.clone().text());
+  assert.match(await nativeRendered.text(), /huella-draft-data[\s\S]*Huella interconectada/);
+  assert.equal((await request(nativePreview.replace(String(nativeVersion), String(nativeDraft.revision)), { headers: sharedHeaders })).status, 409);
   assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();

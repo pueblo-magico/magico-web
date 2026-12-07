@@ -21,6 +21,7 @@ export default defineConfig({
     rollupOptions: { input: {
       main: fileURLToPath(new URL('./index.html', import.meta.url)),
       event: fileURLToPath(new URL('./cms-event.html', import.meta.url)),
+      huellaPreview: fileURLToPath(new URL('./cms-huella-preview.html', import.meta.url)),
     } },
   },
   plugins: [

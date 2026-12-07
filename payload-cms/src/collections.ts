@@ -5,6 +5,7 @@ import { canPublish, editContent, readContent } from './access.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
 import { rehearsalPrefix } from './runtime.ts';
+import { huellaPilotSlug, isHuellaLayout, normalizeHuellaLayout } from '../../src/huella-sonora/layout.ts';
 
 const dateField = (name: string, label: string): Field => ({ name, label, type: 'date', admin: { date: { pickerAppearance: 'dayOnly' } } });
 
@@ -54,12 +55,17 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
     const publishing = data._status === 'published';
     try {
       if (kind === 'event') {
+        if (candidate.slug === huellaPilotSlug) {
+          if (publishing) throw new APIError('Huella Sonora está disponible como borrador de prueba en DEV.', 403);
+          data.layoutSections = normalizeHuellaLayout(candidate.layoutSections);
+        } else if (isHuellaLayout(candidate.layoutSections)) throw new APIError('Este diseño corresponde al borrador de prueba de Huella Sonora.', 400);
         const content = eventContent(candidate, { publishing });
         const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
         if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent({ ...published }) : undefined);
         else bookingFor(content, env);
       } else proposalContent(candidate, publishing);
     } catch (error) {
+      if (error instanceof APIError) throw error;
       if (error instanceof CmsError && error.fields) {
         throw new ValidationError({ req, errors: Object.entries(error.fields).map(([path, message]) => ({
           path: kind === 'event' && candidate.layoutSections != null ? path.replace(/^sections(?=\.)/, 'layoutSections') : path, message,
@@ -97,7 +103,8 @@ export const Experiences = editorialCollection('experiences', 'event', [
   { name: 'ctaLabel', label: 'Texto del botón de inscripción', type: 'text', maxLength: 64 },
   { name: 'ctaUrl', label: 'Enlace de inscripción', type: 'text', maxLength: 500 },
   { name: 'hero', label: 'Portada avanzada (JSON)', type: 'json', admin: { description: 'Opcional. Conserva la configuración de portadas importadas.' } },
-  { name: 'layoutSections', label: 'Secciones avanzadas (JSON)', type: 'json', admin: { description: 'Opcional. Al completarlo reemplaza las secciones simples y conserva los componentes importados.' } },
+  { name: 'layoutSections', label: 'Diseño de página', type: 'json', admin: { components: { Field: '/HuellaLayoutField' },
+    description: 'Diseño editorial de la página.' } },
 ]);
 
 export const Proposals = editorialCollection('proposals', 'proposal', [
