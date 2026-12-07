@@ -17,35 +17,19 @@ permissions:
 jobs:
   build:
     name: Build pull request
-    # Keep pull-request validation on the same image as production.
     runs-on: ubuntu-24.04
-
     steps:
       - name: Checkout pull request
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: '24'
-          cache: npm
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Build PR site
+        uses: ./.github/actions/build-pr-site
+        with:
+          github-token: ${{ github.token }}
+          preview-artifact: ${{ github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'preview:auto-deploy') && format('cloudflare-pr-preview-{0}', github.run_attempt) || '' }}
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install Playwright Chromium
-        run: npx playwright install chromium
-
-      - name: Build
-        run: npm run build
-        env:
-          VITE_COMPANION_PORTAL_URL: https://magico-companion-dev.dev-pueblomagico.workers.dev
-          VITE_STAFF_PORTAL_URL: https://magico-staff-portal-dev.dev-pueblomagico.workers.dev
-          # Pull-request builds delegate OIDC to the exact, registered DEV
-          # origin. This workflow validates the artifact but never deploys it.
-          VITE_WEBSITE_LOGIN_URL: https://dev.pueblo-magico-web.pages.dev/api/v1/auth/login
           VITE_REFORESTATION_SEPA_ACCOUNT_HOLDER: ${{ vars.VITE_REFORESTATION_SEPA_ACCOUNT_HOLDER }}
           VITE_REFORESTATION_SEPA_IBAN: ${{ vars.VITE_REFORESTATION_SEPA_IBAN }}
           VITE_REFORESTATION_SEPA_BIC: ${{ vars.VITE_REFORESTATION_SEPA_BIC }}
