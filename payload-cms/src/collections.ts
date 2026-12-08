@@ -1,7 +1,7 @@
 import { APIError, ValidationError, type CollectionBeforeChangeHook, type CollectionBeforeOperationHook, type CollectionConfig, type Field } from 'payload';
 import { CmsError } from '../../cms/content.ts';
 import { bookingFor, verifyBookingOnPublish } from '../../cms/reservas-editorial.ts';
-import { canPublish, editContent, readContent } from './access.ts';
+import { canPublish, canUseBuilder, editContent, readContent } from './access.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
 import { rehearsalPrefix } from './runtime.ts';
@@ -95,15 +95,16 @@ function editorialCollection(slug: 'experiences' | 'proposals', kind: 'event' | 
   return {
     slug, labels: { singular: kind === 'event' ? 'Experiencia' : 'Presupuesto', plural: label },
     admin: { useAsTitle: 'title', defaultColumns: ['title', 'slug', '_status', 'updatedAt'],
+      components: { views: { edit: { design: {
+        Component: '/BuilderTab', path: '/diseno',
+        tab: { href: '/diseno', label: 'Diseño', order: 200, condition: ({ req }) => canUseBuilder(req.user) },
+      } } } },
       preview: doc => doc.id == null ? null : payloadPath(`/vista-previa/${slug}/${encodeURIComponent(String(doc.id))}`) },
     access: { read: readContent, readVersions: readContent, create: editContent, update: editContent,
       delete: ({ req }) => canPublish(req.user) },
     versions: { drafts: true, maxPerDoc: 25 },
     hooks: { beforeOperation: [guardPublication], beforeChange: [validateContent(slug, kind)] },
     fields: [...commonFields, ...fields,
-      { name: 'openBuilder', type: 'ui', admin: { components: {
-        Field: { path: '/BuilderLink', serverProps: { kind } },
-      } } },
       { name: 'lastEditedBy', label: 'Última edición', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
     ],
   };

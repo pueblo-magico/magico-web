@@ -254,6 +254,9 @@ try {
   assert.equal(created.status, 201, await created.clone().text());
   const createdEntry = (await created.json()).entry;
   assert.equal(createdEntry.isPublished, false);
+  const proposalDesign = await request(createdEntry.editorUrl.replace('/payload-dev', shared) + '/diseno', { headers: sharedHeaders });
+  assert.equal(proposalDesign.status, 200);
+  assert.match(await proposalDesign.text(), new RegExp('data-page="' + createdEntry.id + '"'));
   const read = await (await staff('open', { id: createdEntry.id })).json();
   const plan = await (await staff('amend', { id: read.entry.id, revision: read.entry.revision, operations: [
     { op: 'set', id: 'card-test', property: 'title', value: 'Programa confirmado' },
@@ -291,7 +294,16 @@ try {
   const nativeDoc = shared + '/admin/collections/experiences/' + nativeDraft.id;
   const nativeAdmin = await request(nativeDoc, { headers: sharedHeaders });
   assert.equal(nativeAdmin.status, 200, await nativeAdmin.clone().text());
-  assert.match(await nativeAdmin.text(), /Huella Sonora/);
+  const adminHtml = await nativeAdmin.text();
+  assert.match(adminHtml, /Huella Sonora/);
+  assert.ok(/<a\b(?=[^>]*\baria-label="Diseño")(?=[^>]*\bhref="[^"]*\/experiences\/\d+\/diseno")[^>]*>/.test(adminHtml),
+    'The native document header links to the Diseño tab.');
+  const designTab = await request(nativeDoc + '/diseno', { headers: sharedHeaders, redirect: 'manual' });
+  assert.equal(designTab.status, 200, (await designTab.clone().text()).slice(0, 500));
+  const designHtml = await designTab.text();
+  assert.match(designHtml, new RegExp('data-page="event-' + nativeDraft.id + '"'));
+  assert.match(designHtml, /aria-label="Constructor de la página"/);
+  assert.equal((await request(nativeDoc + '/diseno', { redirect: 'manual' })).status, 303);
   const previewResult = await huella('preview', { id: nativeDraft.id, revision: nativeVersion });
   assert.equal(previewResult.status, 200, await previewResult.clone().text());
   const nativePreview = (await previewResult.json()).preview.url.replace(sharedEditorPilot + '/payload-dev', shared);
