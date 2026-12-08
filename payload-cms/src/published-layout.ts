@@ -6,6 +6,7 @@ import { rehearsalSlug } from './content.ts';
 import { renderEditorialPreview } from './editorial-preview.ts';
 import { renderHuellaPreview } from './huella-preview.ts';
 import { huellaPilotSlug } from './huella.ts';
+import { publicLayoutMedia } from './layout-media.ts';
 import { payloadPath } from './paths.ts';
 import { canPublishBuilderPages, privateHeaders } from './runtime.ts';
 
@@ -24,6 +25,9 @@ export async function renderPublishedLayout(request: Request, slug: string, kind
   if (!doc) return missing();
   const canonical = payloadPath('/' + (kind === 'event' ? 'eventos' : 'presupuestos') + '/' + slug);
   if (kind === 'event' && slug === huellaPilotSlug && 'layoutSections' in doc) return renderHuellaPreview(doc.layoutSections, true);
-  if (doc.pageLayout) return pageLayoutPreview(checkedLayout(doc.pageLayout), doc.title, process.env.RESERVAS_PUBLIC_ORIGIN, canonical);
+  if (doc.pageLayout) {
+    const layout = checkedLayout(doc.pageLayout);
+    return pageLayoutPreview(kind === 'event' ? publicLayoutMedia(layout, slug) : layout, doc.title, process.env.RESERVAS_PUBLIC_ORIGIN, canonical);
+  }
   return kind === 'proposal' ? renderEditorialPreview('proposals', doc) : missing();
 }

@@ -248,11 +248,34 @@ try {
     method: 'POST', headers: { ...sharedHeaders, 'Content-Type': 'application/octet-stream' }, body: tinyPng,
   });
   assert.equal(uploaded.status, 201, await uploaded.clone().text());
-  const mediaPath = (await uploaded.json()).src.replace('/payload-dev', shared);
+  const { src: uploadedSrc } = await uploaded.json();
+  const mediaPath = uploadedSrc.replace('/payload-dev', shared);
   const mediaResponse = await request(mediaPath, { headers: sharedHeaders });
   assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), tinyPng);
   assert.ok([401, 403, 404].includes((await request(mediaPath, { redirect: 'manual' })).status));
+  const galleryPage = (await (await builder('create', { kind: 'event', title: 'Galería de prueba', slug: 'prueba-imagen-publicada' })).json()).entry;
+  const galleryDesign = { ...galleryPage.layout, sections: [{ id: 'gallery', type: 'section', props: {}, children: [
+    { id: 'photograph', type: 'image', props: { src: uploadedSrc, alt: 'Imagen exclusiva de la galería' } },
+  ] }] };
+  const imageSave = await builder('save', { id: galleryPage.id, revision: galleryPage.revision, layout: galleryDesign });
+  assert.equal(imageSave.status, 200, await imageSave.clone().text());
+  const publicImage = shared + '/api/v1/published/cover/' + galleryPage.slug + '?archivo=' + uploadedSrc.split('/').at(-1);
+  assert.equal((await request(publicImage)).status, 404);
+  const galleryPublication = await publish('experiences', galleryPage.id.split('-')[1], publisherHeaders);
+  assert.equal(galleryPublication.status, 200, await galleryPublication.clone().text());
+  const gallery = await request(shared + '/eventos/' + galleryPage.slug);
+  assert.equal(gallery.status, 200);
+  assert.ok((await gallery.text()).includes(publicImage.replace(shared, '/payload-dev')));
+  const publicImageResponse = await request(publicImage);
+  assert.equal(publicImageResponse.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await publicImageResponse.arrayBuffer()), tinyPng);
+  const galleryEntry = (await (await builder('open', { id: galleryPage.id })).json()).entry;
+  galleryDesign.sections[0].children[0].props.src = '/uploads/reforestacion/montana-hero.webp';
+  assert.equal((await builder('save', { id: galleryPage.id, revision: galleryEntry.revision, layout: galleryDesign })).status, 200);
+  assert.equal((await request(publicImage)).status, 200);
+  assert.equal((await publish('experiences', galleryPage.id.split('-')[1], publisherHeaders)).status, 200);
+  assert.equal((await request(publicImage)).status, 404);
   const layoutApi = layoutStaffApi.replace('/payload-dev', shared);
   const staff = (action, input = {}, options = {}) => {
     const tag = options.nativeHuella ? '8c77' : '8c76';
