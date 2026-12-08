@@ -296,7 +296,8 @@ try {
   assert.equal(nativeAdmin.status, 200, await nativeAdmin.clone().text());
   const adminHtml = await nativeAdmin.text();
   assert.match(adminHtml, /Huella Sonora/);
-  assert.match(adminHtml, /href="[^"]*\/experiences\/\d+\/diseno"[^>]*>Diseño/);
+  assert.ok(/<a\b(?=[^>]*\baria-label="Diseño")(?=[^>]*\bhref="[^"]*\/experiences\/\d+\/diseno")[^>]*>/.test(adminHtml),
+    'The native document header links to the Diseño tab.');
   const designTab = await request(nativeDoc + '/diseno', { headers: sharedHeaders, redirect: 'manual' });
   assert.equal(designTab.status, 200, (await designTab.clone().text()).slice(0, 500));
   const designHtml = await designTab.text();

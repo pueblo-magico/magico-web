@@ -96,7 +96,8 @@ function editorialCollection(slug: 'experiences' | 'proposals', kind: 'event' | 
     slug, labels: { singular: kind === 'event' ? 'Experiencia' : 'Presupuesto', plural: label },
     admin: { useAsTitle: 'title', defaultColumns: ['title', 'slug', '_status', 'updatedAt'],
       components: { views: { edit: { design: {
-        Component: '/BuilderTab', path: '/diseno', tab: { label: 'Diseño', order: 50, condition: ({ req }) => canUseBuilder(req.user) },
+        Component: '/BuilderTab', path: '/diseno',
+        tab: { href: '/diseno', label: 'Diseño', order: 200, condition: ({ req }) => canUseBuilder(req.user) },
       } } } },
       preview: doc => doc.id == null ? null : payloadPath(`/vista-previa/${slug}/${encodeURIComponent(String(doc.id))}`) },
     access: { read: readContent, readVersions: readContent, create: editContent, update: editContent,
