@@ -4,7 +4,8 @@ import { layoutImage, layoutLink, type LayoutNode, type PageLayout } from './pag
 
 const node = (type: LayoutNode['type'], props: LayoutNode['props'] = {}, children: LayoutNode[] = []): LayoutNode =>
   ({ id: crypto.randomUUID(), type, props, ...(children.length ? { children } : {}) });
-const photo = (value?: Partial<Photo> | null) => layoutImage((value?.src ?? '').replace(/ /g, '%20'));
+const photo = (value?: Partial<Photo> | null) => layoutImage((value?.src ?? '')
+  .replace(/^https:\/\/(?:www\.)?experienciamagico\.com(?=\/)/i, '').replaceAll(' ', '%20'));
 const image = (value?: Photo | null) => photo(value) ? [node('image', { src: photo(value), alt: value!.alt, caption: value!.caption })] : [];
 const action = (value: Action | null) => value && layoutLink(value.href) ? [node('button', { label: value.label, href: value.href })] : [];
 const text = (value: string) => value ? [node('richText', { text: value })] : [];
