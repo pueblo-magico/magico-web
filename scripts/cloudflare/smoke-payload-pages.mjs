@@ -102,11 +102,12 @@ const server = spawn(process.execPath, [...processArgs,
 let output = '';
 for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-12_000); });
 try {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     assert.equal(server.exitCode, null, output);
     if (output.includes('Ready on ')) break;
     await pause(1000);
   }
+  assert.ok(output.includes('Ready on '), 'Pages fixture did not start.\n' + output);
   const request = (path, options) => fetch(origin + path, { signal: AbortSignal.timeout(15_000), ...options });
   assert.equal((await request('/admin/contenido')).status, 200);
   const websiteRequestOptions = async () => (await request('/__payload-smoke-request')).json();

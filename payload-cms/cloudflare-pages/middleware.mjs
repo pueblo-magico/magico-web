@@ -49,6 +49,10 @@ export async function onRequest(context) {
   const isPayloadPath = payloadRoute.test(path) && path !== websiteCalendar;
   if (!payloadDevEnabled(request, env)) return isPayloadPath ? new Response(null, { status: 404 }) : next();
   const legacyPreview = isLegacyBuilderPreview(path);
+  const builderScreen = path === layoutEditorPath || path.startsWith(layoutMediaPath);
+  const builderEnabled = url.origin === sharedEditorPilot && env.PAYLOAD_ORIGIN === sharedEditorPilot
+    && env.CMS_PAYLOAD_BUILDER_ENABLED === 'true';
+  if (builderScreen && !builderEnabled) return new Response(null, { status: 404 });
   const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi) || legacyPreview;
   if (path === sharedEditorGrant || (isSharedEditor && !sharedEditorAvailable(request, env))) {
     return new Response(null, { status: 404 });
@@ -65,8 +69,7 @@ export async function onRequest(context) {
     R2: env.PAYLOAD_R2,
     PAYLOAD_WORKER_RUNTIME: '1',
     CMS_PAYLOAD_SHARED_EDITOR_ENABLED: sharedEditorAvailable(request, env) ? 'true' : 'false',
-    CMS_PAYLOAD_BUILDER_ENABLED: url.origin === sharedEditorPilot && env.PAYLOAD_ORIGIN === sharedEditorPilot
-      && env.CMS_PAYLOAD_BUILDER_ENABLED === 'true' ? 'true' : 'false',
+    CMS_PAYLOAD_BUILDER_ENABLED: builderEnabled ? 'true' : 'false',
     PAYLOAD_ORIGIN: env.PAYLOAD_ORIGIN,
     PAYLOAD_MAGICO_AUTH_ISSUER: env.MAGICO_AUTH_ISSUER,
     PAYLOAD_MAGICO_AUTH_CLIENT_ID: env.MAGICO_AUTH_CLIENT_ID,
@@ -111,8 +114,7 @@ export async function onRequest(context) {
       ...payloadEnv, PAYLOAD_INTERNAL_SHARED_GRANT_CHECK: 'true',
     }), legacyPreview);
   }
-  if (path === layoutEditorPath || path.startsWith(layoutMediaPath)) {
-    if (payloadEnv.CMS_PAYLOAD_BUILDER_ENABLED !== 'true') return new Response(null, { status: 404 });
+  if (builderScreen) {
     url.pathname = layoutBrowserApi + (path === layoutEditorPath ? 'shell' : 'legacy-media');
     return dispatch(new Request(url, request));
   }
