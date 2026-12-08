@@ -4,7 +4,7 @@ import { bookingFor, verifyBookingOnPublish } from '../../cms/reservas-editorial
 import { canPublish, canUseBuilder, editContent, readContent } from './access.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
-import { rehearsalPrefix } from './runtime.ts';
+import { canPublishBuilderPages, rehearsalPrefix } from './runtime.ts';
 import { huellaPilotSlug, isHuellaLayout, normalizeHuellaLayout } from '../../src/huella-sonora/layout.ts';
 import { normalizeLayout } from '../../cms/page-layout.ts';
 import { layoutAppearances } from '../../cms/page-layout-references.ts';
@@ -62,21 +62,27 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
     }
     const publishing = data._status === 'published';
     try {
-      if (candidate.pageLayout != null) {
-        if (publishing) throw new APIError('Los diseños del constructor se guardan como borradores durante la prueba.', 403);
+      const layout = candidate.pageLayout == null ? null : normalizeLayout(candidate.pageLayout, layoutAppearances.length);
+      const huella = kind === 'event' && candidate.slug === huellaPilotSlug;
+      if (publishing && (layout || huella) && (!canPublish(req.user) || !canPublishBuilderPages())) {
+        throw new APIError('Se necesita permiso de publicación en el piloto DEV.', 403);
+      }
+      if (layout) {
         if (candidate.slug === huellaPilotSlug) throw new APIError('Huella Sonora usa su propio diseño en Payload.', 400);
-        if (Object.hasOwn(data, 'pageLayout')) data.pageLayout = normalizeLayout(candidate.pageLayout, layoutAppearances.length);
+        if (publishing && !layout.sections.some(section => section.children?.length || section.props.title)) {
+          throw new APIError('Agregá contenido al diseño antes de publicar.', 400);
+        }
+        if (Object.hasOwn(data, 'pageLayout') || publishing) data.pageLayout = layout;
       }
       if (kind === 'event') {
-        if (candidate.slug === huellaPilotSlug) {
-          if (publishing) throw new APIError('Huella Sonora está disponible como borrador de prueba en DEV.', 403);
-          data.layoutSections = normalizeHuellaLayout(candidate.layoutSections);
-        } else if (isHuellaLayout(candidate.layoutSections)) throw new APIError('Este diseño corresponde al borrador de prueba de Huella Sonora.', 400);
-        const content = eventContent(candidate, { publishing });
+        if (huella) data.layoutSections = normalizeHuellaLayout(candidate.layoutSections);
+        else if (isHuellaLayout(candidate.layoutSections)) throw new APIError('Este diseño corresponde al borrador de prueba de Huella Sonora.', 400);
+        // Builder-only landings get their copy from the design. Agenda entries still require full event metadata.
+        const content = eventContent(candidate, { publishing: publishing && (!layout || (candidate.category !== 'landing' && candidate.showInAgenda !== false)) });
         const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
         if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent({ ...published }) : undefined);
         else bookingFor(content, env);
-      } else proposalContent(candidate, publishing);
+      } else proposalContent(candidate, publishing && !layout);
     } catch (error) {
       if (error instanceof APIError) throw error;
       if (error instanceof CmsError && error.fields) {

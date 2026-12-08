@@ -1,3 +1,5 @@
+import { createRichTextEditor } from './cms-rich-text.v1.js';
+
 /** @param {HTMLElement} container */
 export function mountLayoutBuilder(container) {
   const root = container.querySelector('#layout-editor');
@@ -123,6 +125,12 @@ export function mountLayoutBuilder(container) {
     }, { disabled: state.pending }));
     if (!state.entry) return;
     if (!lockedId) toolbar.append(element('a', { href: state.entry.editorUrl + '/diseno', class: 'pm-builder-action' }, 'Abrir Diseño en Payload'));
+    if (state.entry.canPublish && state.entry.hasLayout) toolbar.append(element('a', {
+      href: state.entry.editorUrl, target: '_blank', rel: 'noopener', class: 'pm-builder-action',
+    }, 'Publicar en Payload'));
+    if (state.entry.publishedUrl) toolbar.append(element('a', {
+      href: state.entry.publishedUrl, target: '_blank', rel: 'noopener', class: 'pm-builder-action',
+    }, 'Abrir página publicada'));
     toolbar.append(fullscreenButton);
     toolbar.append(button('Actualizar', () => loadEntry(state.entry.id, true), { disabled: state.pending }));
     if (state.entry.hasLayout) toolbar.append(element('a', {
@@ -266,10 +274,16 @@ export function mountLayoutBuilder(container) {
   function fieldEditor(node, key, field) {
     const initial = node.props[key] ?? field.initial;
     const props = { id: 'layout-field-' + key };
+    if (field.kind === 'rich') {
+      const editor = createRichTextEditor(props.id, field.label, String(initial), value => {
+        node.props[key] = value;
+        markDirty();
+      });
+      return element('div', { class: 'pm-builder-rich-field' }, element('label', { for: props.id }, field.label), editor.element);
+    }
     let input;
     if (field.kind === 'select') input = element('select', props, ...field.options.map(value =>
       element('option', { value, selected: value === initial }, fixedTemplate() ? value.split('/').at(-1) : value)));
-    else if (field.kind === 'rich') input = element('textarea', { ...props, value: initial, rows: 4, maxlength: 6000 });
     else if (field.kind === 'flag') input = element('input', { ...props, type: 'checkbox', checked: initial });
     else input = element('input', { ...props, type: field.kind === 'number' ? 'number' : 'text', value: initial, maxlength: 1024 });
     input.addEventListener('input', () => {

@@ -37,6 +37,7 @@ export function proposalContent(doc: Record<string, unknown>, publishing = false
 export function publishedEvent(doc: EditorialDoc, origin: string) {
   const revision = Date.parse(doc.updatedAt);
   if (doc._status !== 'published' || !rehearsalSlug(doc.slug) || doc.slug === huellaPilotSlug || !Number.isSafeInteger(revision) || revision < 1) return null;
+  if (doc.pageLayout != null && (doc.category === 'landing' || doc.showInAgenda === false)) return null;
   const cover = mediaRecord(doc.cover);
   const content = eventContent(doc, { publishing: true });
   if (cover) content.image = origin + payloadPath(`/api/v1/published/cover/${doc.slug}`);

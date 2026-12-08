@@ -1,7 +1,9 @@
 'use client';
 
 import { Button, CheckboxInput, FieldLabel, ReactSelect, TextInput, TextareaInput } from '@payloadcms/ui';
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { createRichTextEditor } from '../../public/cms-rich-text.v1.js';
+import '../../public/cms-rich-text.v1.css';
 import { builderRequest, type FieldSpec, type Media, type Value } from './native-builder-client';
 
 export function DesignSelect({ name, label, options, value, onChange }: {
@@ -24,7 +26,8 @@ export function PropertyInput({ name, field, value, onChange, images }: {
   const options = field.kind === 'image' ? images : field.options;
   if (options) return <DesignSelect name={name} label={field.label} value={String(value)} onChange={onChange}
     options={options.map(option => ({ value: option, label: images && field.kind === 'image' ? option.split('/').at(-1)! : option }))} />;
-  if (field.kind === 'rich' || field.kind === 'lines') return <TextareaInput path={name} label={field.label} rows={4}
+  if (field.kind === 'rich') return <RichTextInput name={name} label={field.label} value={String(value)} onChange={onChange} />;
+  if (field.kind === 'lines') return <TextareaInput path={name} label={field.label} rows={4}
     value={String(value)} onChange={event => onChange(event.target.value)} />;
   if (field.kind === 'number') return <div className="native-builder-number">
     <label htmlFor={name}>{field.label}</label>
@@ -39,6 +42,21 @@ export function PropertyInput({ name, field, value, onChange, images }: {
       {showMedia && <MediaPicker name={name} onChoose={src => { onChange(src); setShowMedia(false); }} />}
     </>}
   </div>;
+}
+
+function RichTextInput({ name, label, value, onChange }: { name: string; label: string; value: string; onChange(value: string): void }) {
+  const container = useRef<HTMLDivElement>(null);
+  const editor = useRef<ReturnType<typeof createRichTextEditor>>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  useEffect(() => {
+    const control = createRichTextEditor(name, label, '', value => onChangeRef.current(value));
+    editor.current = control;
+    container.current?.append(control.element);
+    return () => control.element.remove();
+  }, [name, label]);
+  useEffect(() => { editor.current?.setValue(value); }, [name, label, value]);
+  return <div className="field-type"><FieldLabel htmlFor={name} label={label} /><div ref={container} /></div>;
 }
 
 function MediaPicker({ name, onChoose }: { name: string; onChoose(src: string): void }) {

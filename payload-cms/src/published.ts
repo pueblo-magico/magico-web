@@ -9,7 +9,7 @@ export async function publishedExperiences(scope: Where, limit: number) {
     draft: false, depth: 1, limit, sort: 'slug',
     select: { slug: true, _status: true, updatedAt: true, title: true, intro: true, location: true,
       start: true, end: true, category: true, showInAgenda: true, image: true, alt: true, cover: true,
-      ctaLabel: true, ctaUrl: true, sections: true, layoutSections: true, hero: true },
+      ctaLabel: true, ctaUrl: true, sections: true, layoutSections: true, hero: true, pageLayout: true },
   });
   return { docs: result.docs as EditorialDoc[], total: result.totalDocs };
 }

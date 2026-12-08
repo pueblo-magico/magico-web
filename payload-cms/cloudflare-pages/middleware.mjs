@@ -7,7 +7,7 @@ import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts
 import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
 import { payloadCookieNamespace } from '../src/paths.ts';
 
-const payloadRoute = /^\/payload-dev(?:\/(?:admin|api|cuenta|vista-previa|_next)(?:\/|$)|\/?$)/;
+const payloadRoute = /^\/payload-dev(?:\/(?:admin|api|cuenta|vista-previa|presupuestos|_next)(?:\/|$)|\/?$)/;
 const websiteCalendar = '/payload-dev/api/v1/cms/calendar';
 const authCallback = '/api/v1/auth/callback';
 const adminRoot = '/payload-dev/admin';

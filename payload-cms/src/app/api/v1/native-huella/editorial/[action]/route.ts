@@ -1,9 +1,10 @@
 import config from '@payload-config';
 import { getPayload } from 'payload';
+import { canPublish } from '@/access';
 import { editHuellaLayout, huellaBlocks, huellaImages, huellaPilotSlug, normalizeHuellaLayout } from '@/huella';
 import { payloadPath } from '@/paths';
 import { installation, persistence, pilotOrigin, privateHeaders } from '@/runtime';
-import { draftRevision, openStaffDraft, requireStaffEditor, saveStaffDraft } from '@/staff-drafts';
+import { draftRevision, openStaffDraft, publishedRevision, requireStaffEditor, saveStaffDraft } from '@/staff-drafts';
 import { invalid, missing, positive, StaffEditorialError, stale, verifyStaffEnvelope } from '@/staff-proof';
 
 const operations = new Set(['access', 'documentation', 'list', 'open', 'media', 'amend', 'save', 'preview']);
@@ -26,8 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ action
     const existing = await openStaffDraft(payload, D1, user, { id, slug: huellaPilotSlug });
     const nativeLayout = normalizeHuellaLayout(existing.doc.layoutSections);
     const entry = { id: String(existing.row.parent_id), kind: 'event', slug: huellaPilotSlug, title: existing.doc.title,
-      revision: draftRevision(existing.row), lastOperationId: existing.row.operation_id, hasLayout: true, isPublished: false };
-    if (existing.row.published_at !== null) throw stale();
+      revision: draftRevision(existing.row), lastOperationId: existing.row.operation_id, hasLayout: true, canPublish: canPublish(user), isPublished: existing.row.published_at !== null };
     if (action === 'access') return respond({ canEditDraft: true });
     if (action === 'documentation') return respond({ template: 'huella-sonora', fields: huellaBlocks,
       operations: ['set', 'move'], note: 'Native Payload Huella Sonora draft. A move reorders a component within the same parent.' });
@@ -48,7 +48,7 @@ export async function POST(request: Request, context: { params: Promise<{ action
     let layout;
     try { layout = normalizeHuellaLayout(body.layout); } catch { throw invalid(); }
     const saved = await saveStaffDraft(payload, D1, user, { ...identity, action: 'save', id, slug: huellaPilotSlug,
-      expectedRevision: body.revision, expectedPublishedRevision: null, operationId: body.operationId, patch: { field: 'layoutSections', value: layout } });
+      expectedRevision: body.revision, expectedPublishedRevision: publishedRevision(existing.row), operationId: body.operationId, patch: { field: 'layoutSections', value: layout } });
     return respond({ entry: { ...entry, revision: saved.revision, lastOperationId: saved.lastOperationId } });
   } catch (error) {
     const known = error instanceof StaffEditorialError;

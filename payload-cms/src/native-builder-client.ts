@@ -5,7 +5,7 @@ export type FieldSpec = { label: string; kind: string; initial: Value; options?:
 export type BlockSpec = { label: string; container?: boolean; internal?: boolean; fields: Record<string, FieldSpec> };
 export type Node = { id: string; type: string; props: Record<string, Value>; children?: Node[]; appearance?: number };
 export type Layout = { version: 1; sections: Node[]; theme?: string; template?: string };
-export type Entry = { id: string; revision: number; hasLayout: boolean; previewUrl: string; layout: Layout };
+export type Entry = { id: string; revision: number; hasLayout: boolean; previewUrl: string; publishedUrl?: string | null; layout: Layout };
 export type Catalog = {
   components: Record<string, BlockSpec>;
   recipes: { id: string; kind: 'event' | 'proposal'; title: string }[];

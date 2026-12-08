@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { mountLayoutBuilder } from '../../public/cms-layout-editor.v1.js';
 import { layoutBrowserApi } from '../../cms/payload-shared-paths.ts';
 import '../../public/cms-layout-admin.v1.css';
+import '../../public/cms-rich-text.v1.css';
 
 export default function BuilderWorkspace({ page }: { page: string }) {
   const container = useRef<HTMLElement>(null);
