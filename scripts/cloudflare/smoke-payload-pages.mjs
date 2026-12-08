@@ -310,6 +310,11 @@ try {
   const proposalDesign = await request(createdEntry.editorUrl.replace('/payload-dev', shared) + '/diseno', { headers: sharedHeaders });
   assert.equal(proposalDesign.status, 200);
   assert.match(await proposalDesign.text(), new RegExp('data-page="' + createdEntry.id + '"'));
+  const focusedPath = shared + '/admin/constructor?pagina=' + createdEntry.id + '&vista=pagina';
+  const focusedEditor = await request(focusedPath, { headers: sharedHeaders });
+  assert.equal(focusedEditor.status, 200);
+  assert.match(await focusedEditor.text(), new RegExp('data-page="' + createdEntry.id + '"'));
+  assert.equal((await request(focusedPath, { redirect: 'manual' })).status, 303);
   const proposalEdit = await request(createdEntry.editorUrl.replace('/payload-dev', shared), { headers: sharedHeaders });
   assert.equal(proposalEdit.status, 200);
   assert.match(await proposalEdit.text(), new RegExp('data-native-builder="' + createdEntry.id + '"'));
@@ -331,6 +336,32 @@ try {
   assert.equal((await request(path, { redirect: 'manual' })).status, 404);
   assert.match(await (await request(path, { headers: sharedHeaders })).text(), /Programa confirmado/);
   assert.equal((await request(path.replace(String(draft.revision), String(edit.revision)), { headers: sharedHeaders })).status, 409);
+  const proposalId = draft.id.split('-')[1];
+  const withDetails = await request(shared + '/api/proposals/' + proposalId + '?draft=true', {
+    method: 'PATCH', headers: sharedHeaders, body: JSON.stringify({ sections: [{ title: 'Detalle preservado', text: 'Descripción privada' }],
+      lines: [{ label: 'Tarifa', quantity: 2, amountMinor: 9000 }] }),
+  });
+  assert.equal(withDetails.status, 200, await withDetails.clone().text());
+  const publishRequest = { id: draft.id, revision: (await (await staff('open', { id: draft.id })).json()).entry.revision, operationId: crypto.randomUUID() };
+  const publisher = { subject: publisherSubject };
+  assert.equal((await staff('publish', publishRequest)).status, 403);
+  assert.equal((await staff('publish', { ...publishRequest, revision: draft.revision }, publisher)).status, 409);
+  assert.equal((await (await staff('publication', publishRequest, publisher)).json()).publication, null);
+  const publications = await Promise.all([staff('publish', publishRequest, publisher), staff('publish', publishRequest, publisher)]);
+  const receipt = { ...publishRequest, kind: 'proposal', slug: draft.slug,
+    url: sharedEditorPilot + '/payload-dev/presupuestos/' + draft.slug };
+  for (const result of publications) {
+    assert.equal(result.status, 200, await result.clone().text());
+    assert.deepEqual((await result.json()).publication, receipt);
+  }
+  const proposalUrl = receipt.url.replace(sharedEditorPilot + '/payload-dev', shared);
+  assert.equal((await request(proposalUrl)).status, 404);
+  assert.match(await (await request(proposalUrl, { headers: sharedHeaders })).text(), /Programa confirmado/);
+  const persistedProposal = (await (await request(shared + '/api/proposals/' + proposalId + '?draft=false', { headers: sharedHeaders })).json());
+  assert.deepEqual(persistedProposal.sections.map(section => section.title), ['Detalle preservado']);
+  assert.deepEqual(persistedProposal.lines.map(line => line.amountMinor), [9000]);
+  assert.deepEqual((await (await staff('publication', publishRequest, publisher)).json()).publication, receipt);
+  assert.equal((await staff('publish', { ...publishRequest, operationId: crypto.randomUUID() }, publisher)).status, 409);
   const huella = (action, input) => staff(action, input, { nativeHuella: true });
   const nativeOpened = await huella('open');
   assert.equal(nativeOpened.status, 200, await nativeOpened.clone().text());
@@ -416,7 +447,10 @@ try {
       const browserProposal = (await (await builder('open', { id: createdEntry.id })).json()).entry;
       const nativeCard = browserProposal.layout.sections[0].children.find(child => child.props.title === 'Tarjeta desde Payload');
       assert.match(nativeCard?.props.description ?? '', /<strong>Texto con formato desde el editor nativo<\/strong>/);
-      await page.goto(sharedEditorPilot + '/payload-dev/admin/constructor?pagina=' + createdEntry.id);
+      const fullEditorLink = await inlineProposal.getByRole('link', { name: 'Abrir editor en pantalla completa' }).getAttribute('href');
+      await page.goto(sharedEditorPilot + fullEditorLink);
+      await page.getByRole('heading', { name: 'Retiro de comparación', exact: true }).waitFor();
+      assert.equal(await page.getByRole('link', { name: 'Volver a Payload' }).getAttribute('href'), createdEntry.editorUrl);
       const standaloneCard = page.getByRole('button', { name: /Tarjeta desde Payload/ });
       await standaloneCard.click();
       const standaloneDescription = page.getByRole('textbox', { name: 'Descripción', exact: true });
@@ -434,7 +468,8 @@ try {
   }
   const huellaPublishedPath = shared + '/eventos/' + nativeDraft.slug;
   assert.equal((await request(huellaPublishedPath)).status, 404);
-  const huellaPublication = await publish('experiences', nativeDraft.id, publisherHeaders);
+  const currentHuella = (await (await huella('open')).json()).entry;
+  const huellaPublication = await staff('publish', { id: nativeDraft.id, revision: currentHuella.revision, operationId: crypto.randomUUID() }, { subject: publisherSubject, nativeHuella: true });
   assert.equal(huellaPublication.status, 200, await huellaPublication.clone().text());
   assert.match(await (await request(huellaPublishedPath)).text(), /huella-draft-data[\s\S]*Huella interconectada/);
   assert.equal((await huella('open')).status, 200);

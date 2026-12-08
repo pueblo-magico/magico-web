@@ -4,6 +4,8 @@ import { layoutEditorShell } from '../../../../../../../../cms/page-layout-edito
 import { layoutEditorPath, layoutMediaPath, layoutBrowserApi } from '../../../../../../../../cms/payload-shared-paths.ts';
 import { browserEditor, builderAction, builderContext, builderError, legacyImage, uploadBuilderImage } from '@/builder';
 import { denied, invalid, isRecord, missing, parseJson, readSmallBody } from '@/staff-proof';
+import { collectionsByKind, targetForId } from '@/builder-drafts';
+import { payloadPath } from '@/paths';
 
 type Params = { params: Promise<{ action: string }> };
 
@@ -15,7 +17,12 @@ export async function GET(request: Request, { params }: Params) {
     const oldMedia = action === 'legacy-media' && url.pathname.startsWith(layoutMediaPath);
     if (!shell && !oldMedia) throw missing();
     await browserEditor(await getPayload({ config }), request);
-    return shell ? layoutEditorShell() : await legacyImage(url.pathname, env);
+    if (!shell) return legacyImage(url.pathname, env);
+    if (url.searchParams.get('vista') !== 'pagina') return layoutEditorShell();
+    const id = url.searchParams.get('pagina') ?? '';
+    const target = targetForId(id);
+    if (!target?.id) throw missing();
+    return layoutEditorShell({ id, back: payloadPath('/admin/collections/' + collectionsByKind[target.kind] + '/' + target.id) });
   } catch (error) { return builderError(error); }
 }
 

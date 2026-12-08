@@ -124,7 +124,9 @@ export function mountLayoutBuilder(container) {
       if (!state.dirty || confirm('¿Descartar los cambios sin guardar?')) createDialog();
     }, { disabled: state.pending }));
     if (!state.entry) return;
-    if (!lockedId) toolbar.append(element('a', { href: state.entry.editorUrl + '/diseno', class: 'pm-builder-action' }, 'Abrir Diseño en Payload'));
+    if (!lockedId) toolbar.append(element('a', { href: '?pagina=' + encodeURIComponent(state.entry.id) + '&vista=pagina', target: '_blank', rel: 'noopener', class: 'pm-builder-action' }, 'Abrir editor en pantalla completa'));
+    const title = container.querySelector('[data-page-title]');
+    if (title) title.textContent = state.entry.title;
     if (state.entry.canPublish && state.entry.hasLayout) toolbar.append(element('a', {
       href: state.entry.editorUrl, target: '_blank', rel: 'noopener', class: 'pm-builder-action',
     }, 'Publicar en Payload'));

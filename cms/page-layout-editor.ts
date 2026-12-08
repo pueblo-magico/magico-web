@@ -1,4 +1,5 @@
 import { CmsError } from './content.ts';
+import { escape } from './escape.ts';
 import { checkedLayout } from './page-layout-operations.ts';
 import { layoutHeaders, pageLayoutPreview } from './page-layout-html.ts';
 import { layoutBrowserApi, layoutMediaPath, layoutPreviewPath } from './payload-shared-paths.ts';
@@ -20,14 +21,14 @@ export function imageFormat(bytes: Uint8Array): keyof typeof mediaTypes | undefi
   if (start.slice(4, 12) === 'ftypavif' || start.slice(4, 12) === 'ftypavis') return 'avif';
 }
 
-export function layoutEditorShell() {
-  const title = 'Constructor de páginas';
+export function layoutEditorShell(focused?: { id: string; back: string }) {
+  const title = focused ? 'Editor de página' : 'Constructor de páginas';
   return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="robots" content="noindex,nofollow"><title>${title} · Pueblo Mágico</title>
     <link rel="stylesheet" href="/cms-layout-admin.v1.css"><link rel="stylesheet" href="/cms-rich-text.v1.css"><script type="module" src="/cms-layout-editor.v1.js"></script></head>
-    <body class="pm-layout-admin" data-api="${layoutBrowserApi}">
-    <header class="pm-builder-toolbar"><div><a href="/payload-dev/admin">Payload</a></div>
-      <h1>${title}</h1><div id="layout-toolbar"></div></header>
+    <body class="pm-layout-admin" data-api="${layoutBrowserApi}"${focused ? ` data-page="${escape(focused.id)}"` : ''}>
+    <header class="pm-builder-toolbar"><div><a href="${focused ? escape(focused.back) : '/payload-dev/admin'}">${focused ? 'Volver a Payload' : 'Payload'}</a></div>
+      <h1${focused ? ' data-page-title' : ''}>${title}</h1><div id="layout-toolbar"></div></header>
     <p id="layout-status" role="status" aria-live="polite"></p>
     <main class="pm-builder-workspace" id="layout-editor" aria-label="Editor de diseño"><p>Cargando páginas…</p></main>
     <dialog id="layout-dialog" class="pm-builder-dialog"></dialog></body></html>`, { headers: layoutHeaders });

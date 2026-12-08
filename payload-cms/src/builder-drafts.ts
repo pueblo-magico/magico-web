@@ -25,6 +25,7 @@ const tables = {
     lines: true },
 };
 const baseColumns = 'title slug legacy_id intro cover_id image alt created_at'.split(' ');
+export const snapshotColumns = (kind: Kind) => [...baseColumns, ...tables[kind].columns];
 const laterVersion = (versions: string) => `NOT EXISTS (SELECT 1 FROM ${versions} later
   WHERE later.parent_id = v.parent_id AND later.latest = 1
     AND (later.updated_at > v.updated_at OR (later.updated_at = v.updated_at AND later.id > v.id)))`;
@@ -55,7 +56,7 @@ export async function appendBuilderDraft(db: D1Database, user: BuilderEditor, cu
   const { row, kind, doc } = current;
   const collection = collectionsByKind[kind];
   const versions = `_${collection}_v`;
-  const columns = [...baseColumns, ...tables[kind].columns].map(column => 'version_' + column);
+  const columns = snapshotColumns(kind).map(column => 'version_' + column);
   const timestamp = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
   const roles = editorRoles.map(() => '?').join(', ');
   const inserted = `(SELECT id FROM ${versions} WHERE parent_id=? AND updated_at=? AND version_builder_operation=?)`;
