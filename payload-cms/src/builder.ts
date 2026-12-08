@@ -135,6 +135,7 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
   if (!actions.has(action)) throw missing();
   if (action === 'access') return respond({ canEditDraft: true });
   if (action === 'documentation') return respond({ components: layoutCatalog, recipes,
+    referenceDrafts: 'Para crear un borrador a partir de un evento existente, buscá su nombre en recipes y pasá su id como recipe al crear. Usá un título e identificador nuevos. Las fechas, tarifas y enlaces que figuran en el diseño son de la página original y necesitan revisión. El borrador nuevo queda fuera de la agenda.',
     huella: { fields: huellaBlocks, images: huellaImages.map(photo => photo.src), operations: ['set', 'move'] } });
   if (action === 'media') return media(payload, user, env, input);
   const { D1 } = await persistence();

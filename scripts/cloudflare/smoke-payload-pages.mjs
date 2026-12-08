@@ -182,7 +182,16 @@ try {
   assert.equal((await request(shared + '/api/v1/shared-cms/layout-create', {
     method: 'POST', headers: sharedHeaders, body: '{"recipe":"raiz-sonora"}',
   })).status, 404);
-  for (const [recipe, heading, kind] of [['raiz-sonora', 'RAÍZ', 'event'], ['huella-sonora', 'HUELLA SONORA', 'event'],
+  const eventReferences = [
+    ['raiz-sonora', 'RAÍZ'],
+    ['huella-sonora', 'HUELLA SONORA'],
+    ['despertar-del-colibri', 'El Despertar del Colibrí'],
+    ['brote', 'BROTE'],
+    ['familion', 'Familión'],
+  ];
+  const pickerCatalog = (await (await builder('documentation', {})).json()).recipes;
+  assert.deepEqual(pickerCatalog.filter(recipe => recipe.kind === 'event').map(recipe => recipe.id), eventReferences.map(([id]) => id));
+  for (const [recipe, heading, kind] of [...eventReferences.map(reference => [...reference, 'event']),
     ['retiro-estandar', 'Jorgelina Asís', 'proposal']]) {
     const created = await builder('create', { recipe, slug: 'test-' + recipe });
     assert.equal(created.status, 201, await created.clone().text());
@@ -194,7 +203,12 @@ try {
     const preview = await request(previewPath, { headers: sharedHeaders });
     assert.equal(preview.status, 200);
     assert.match(preview.headers.get('x-robots-tag'), /noindex/);
-    assert.match(await preview.text(), new RegExp(heading));
+    const referenceHtml = await preview.text();
+    assert.match(referenceHtml, new RegExp(heading));
+    if (recipe === 'familion') {
+      assert.match(referenceHtml, /<img[^>]+src="\/uploads\/portada%20familion.webp"/);
+      assert.match(referenceHtml, /<iframe[^>]+src="https:\/\/www\.youtube-nocookie\.com\/embed\//);
+    }
     assert.equal((await request(previewPath, { redirect: 'manual' })).status, 404);
     const layout = structuredClone(entry.layout);
     layout.sections.push({ id: 'new-section', type: 'section', props: {}, children: [
@@ -298,7 +312,26 @@ try {
   assert.equal((await staff('access')).status, 200);
   const docs = await (await staff('documentation')).json();
   assert.ok(docs.components.section.container);
-  assert.ok(docs.recipes.some(recipe => recipe.id === 'retiro-estandar'));
+  assert.deepEqual(docs.recipes, pickerCatalog);
+  for (const [recipe, heading] of eventReferences) {
+    const slug = 'test-assistant-' + recipe;
+    const title = 'Nuevo evento basado en ' + heading;
+    const proposal = await staff('compose', { recipe, slug, title });
+    assert.equal(proposal.status, 200, await proposal.clone().text());
+    const { candidate } = await proposal.json();
+    assert.equal(candidate.title, title);
+    assert.equal(candidate.kind, 'event');
+    assert.deepEqual(candidate.layout, (await (await builder('open', { recipe })).json()).template.layout);
+    assert.equal((await staff('open', { kind: 'event', slug })).status, 404);
+    const confirm = await staff('create', { ...candidate, operationId: crypto.randomUUID() });
+    assert.equal(confirm.status, 201, await confirm.clone().text());
+    const { entry } = await confirm.json();
+    assert.equal(entry.isPublished, false);
+    assert.equal(entry.agenda.showInAgenda, false);
+    const preview = await request(entry.previewUrl.replace('/payload-dev', shared), { headers: sharedHeaders });
+    assert.equal(preview.status, 200);
+    assert.match(await preview.text(), new RegExp(heading));
+  }
   const composed = await (await staff('compose', { kind: 'proposal', slug: 'test-staff-layout', title: 'Retiro de comparación', operations: [
     { op: 'add', parent: null, block: { id: 'section-test', type: 'section', props: { title: 'Servicios' }, children: [
       { id: 'card-test', type: 'card', props: { title: 'Programa' } },
@@ -450,6 +483,22 @@ try {
         const response = await intercepted.fetch({ url: origin + path, headers, maxRedirects: 0 });
         await intercepted.fulfill({ response });
       });
+      await page.goto(sharedEditorPilot + '/payload-dev/admin/constructor');
+      await page.getByRole('button', { name: 'Nuevo borrador', exact: true }).click();
+      const createDialog = page.getByRole('dialog');
+      const picker = createDialog.getByLabel('Plantilla o página de referencia');
+      assert.deepEqual(await picker.locator('option').evaluateAll(options => options.filter(option => option.value).map(option => option.value)),
+        pickerCatalog.map(recipe => recipe.id));
+      await picker.selectOption('despertar-del-colibri');
+      await createDialog.getByText('Revisá las fechas, tarifas y enlaces', { exact: false }).waitFor();
+      await createDialog.getByLabel('Título', { exact: true }).fill('Nuevo encuentro desde el selector');
+      await createDialog.getByRole('button', { name: 'Crear borrador', exact: true }).click();
+      await page.getByText('Borrador creado.', { exact: true }).waitFor();
+      const { entry: picked } = await (await builder('open', { kind: 'event', slug: 'nuevo-encuentro-desde-el-selector' })).json();
+      assert.equal(picked.title, 'Nuevo encuentro desde el selector');
+      assert.equal(picked.layout.theme, 'colibri');
+      assert.equal(picked.isPublished, false);
+
       await page.goto(sharedEditorPilot + '/#eventos');
       await page.getByRole('heading', { name: newAgenda.title, exact: true }).waitFor();
       const id = 'event-' + nativeDraft.id;

@@ -70,8 +70,9 @@ export const layoutCatalog = catalogue({
 
 export type LayoutType = keyof typeof layoutCatalog;
 export type LayoutNode = { id: string; type: LayoutType; appearance?: number; props: Record<string, Value>; children?: LayoutNode[] };
-export type PageLayout = { version: 1; theme: 'magico' | 'festival' | 'huella' | 'retreat'; sections: LayoutNode[] };
-const themes = new Set(['magico', 'festival', 'huella', 'retreat']);
+const layoutThemes = ['magico', 'festival', 'huella', 'retreat', 'colibri', 'brote', 'familion'] as const;
+export type PageLayout = { version: 1; theme: (typeof layoutThemes)[number]; sections: LayoutNode[] };
+const themes = new Set<string>(layoutThemes);
 const own = (obj: object, key: string) => Object.hasOwn(obj, key);
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const localMedia = /^\/(?:uploads\/|assets\/|payload-dev\/(?:admin\/constructor-medios\/|api\/(?:media\/file\/|v1\/published\/cover\/))|[^/]+\.(?:avif|gif|jpe?g|png|webp|svg)$)/i;

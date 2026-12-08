@@ -16,12 +16,12 @@ export const layoutHeaders = {
   'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': csp,
 };
 
-function video(url: string, title: string, poster?: string) {
+function video(url: string, title: string, poster?: string, classes = 'pm-layout-video') {
   const media = layoutVideo(url);
   if (!media) return '';
   return media.file
-    ? `<video class="pm-layout-video" controls preload="none"${attr('src', media.url)}${attr('poster', layoutImage(poster ?? ''))}></video>`
-    : `<iframe class="pm-layout-video" loading="lazy" allowfullscreen allow="fullscreen; encrypted-media; picture-in-picture"${attr('src', media.url)}${attr('title', title || 'Video')}></iframe>`;
+    ? `<video${attr('class', classes)} controls preload="none"${attr('src', media.url)}${attr('poster', layoutImage(poster ?? ''))}></video>`
+    : `<iframe${attr('class', classes)} loading="lazy" allowfullscreen allow="fullscreen; encrypted-media; picture-in-picture"${attr('src', media.url)}${attr('title', title || 'Video')}></iframe>`;
 }
 
 function reservasPlans(option: ReservasEventOffer['opciones_precio'][number]) {
@@ -66,6 +66,7 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
   if (node.appearance !== undefined) {
     const preset = layoutAppearances[node.appearance];
     if (node.type === 'decoration') return preset.svg ?? '';
+    if (node.type === 'video') return video(p('url'), p('title'), p('poster'), preset.classes || undefined);
     const tag = node.type === 'heading' ? `h${p('level') || '2'}` : preset.tag && tags.has(preset.tag) ? preset.tag : 'div';
     const applies = (...keys: string[]) => keys.some(key => Object.hasOwn(node.props, key));
     let classes = preset.classes ?? '';
