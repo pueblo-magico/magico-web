@@ -75,10 +75,16 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
         if (Object.hasOwn(data, 'pageLayout') || publishing) data.pageLayout = layout;
       }
       if (kind === 'event') {
-        if (huella) data.layoutSections = normalizeHuellaLayout(candidate.layoutSections);
-        else if (isHuellaLayout(candidate.layoutSections)) throw new APIError('Este diseño corresponde al borrador de prueba de Huella Sonora.', 400);
-        // Builder-only landings get their copy from the design. Agenda entries still require full event metadata.
-        const content = eventContent(candidate, { publishing: publishing && (!layout || (candidate.category !== 'landing' && candidate.showInAgenda !== false)) });
+        if (huella) {
+          const native = normalizeHuellaLayout(candidate.layoutSections);
+          if (publishing && !native.sections.find(section => section.id === 'hero')?.props.title?.trim()) {
+            throw new APIError('Escribí el título de la portada antes de publicar.', 400);
+          }
+          data.layoutSections = native;
+        } else if (isHuellaLayout(candidate.layoutSections)) throw new APIError('Este diseño corresponde al borrador de prueba de Huella Sonora.', 400);
+        // Huella supplies its own calls to action. Calendar metadata applies to the standard event renderer.
+        const content = eventContent(huella ? { ...candidate, category: 'landing' } : candidate,
+          { publishing: publishing && (!layout || (candidate.category !== 'landing' && candidate.showInAgenda !== false)) });
         const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
         if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent({ ...published }) : undefined);
         else bookingFor(content, env);
