@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
 import { sharedEditor, sharedEditorAvailable } from '../../cms/payload-shared-editor.ts';
-import { isLayoutPath, layoutStaffApi, sharedEditorApi, sharedEditorGrant, sharedEditorPath } from '../../cms/payload-shared-paths.ts';
-import { staffLayoutAction } from '../../cms/page-layout-staff.ts';
+import { layoutBrowserApi, layoutEditorPath, layoutMediaPath, sharedEditorApi, sharedEditorGrant, sharedEditorPath, sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
+import { isLegacyBuilderPreview } from '../../cms/page-layout-editor.ts';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
 import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
 import { payloadCookieNamespace } from '../src/paths.ts';
@@ -48,8 +48,12 @@ export async function onRequest(context) {
   const path = url.pathname;
   const isPayloadPath = payloadRoute.test(path) && path !== websiteCalendar;
   if (!payloadDevEnabled(request, env)) return isPayloadPath ? new Response(null, { status: 404 }) : next();
-  if (path.startsWith(layoutStaffApi)) return staffLayoutAction(request, env);
-  const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi) || isLayoutPath(path);
+  const legacyPreview = isLegacyBuilderPreview(path);
+  const builderScreen = path === layoutEditorPath || path.startsWith(layoutMediaPath);
+  const builderEnabled = url.origin === sharedEditorPilot && env.PAYLOAD_ORIGIN === sharedEditorPilot
+    && env.CMS_PAYLOAD_BUILDER_ENABLED === 'true';
+  if (builderScreen && !builderEnabled) return new Response(null, { status: 404 });
+  const isSharedEditor = path === sharedEditorPath || path.startsWith(sharedEditorApi) || legacyPreview;
   if (path === sharedEditorGrant || (isSharedEditor && !sharedEditorAvailable(request, env))) {
     return new Response(null, { status: 404 });
   }
@@ -65,7 +69,7 @@ export async function onRequest(context) {
     R2: env.PAYLOAD_R2,
     PAYLOAD_WORKER_RUNTIME: '1',
     CMS_PAYLOAD_SHARED_EDITOR_ENABLED: sharedEditorAvailable(request, env) ? 'true' : 'false',
-    CMS_PAYLOAD_BUILDER_ENABLED: sharedEditorAvailable(request, env) && env.CMS_PAYLOAD_BUILDER_ENABLED === 'true' ? 'true' : 'false',
+    CMS_PAYLOAD_BUILDER_ENABLED: builderEnabled ? 'true' : 'false',
     PAYLOAD_ORIGIN: env.PAYLOAD_ORIGIN,
     PAYLOAD_MAGICO_AUTH_ISSUER: env.MAGICO_AUTH_ISSUER,
     PAYLOAD_MAGICO_AUTH_CLIENT_ID: env.MAGICO_AUTH_CLIENT_ID,
@@ -108,7 +112,11 @@ export async function onRequest(context) {
   if (isSharedEditor) {
     return sharedEditor(request, env, grantRequest => dispatch(grantRequest, {
       ...payloadEnv, PAYLOAD_INTERNAL_SHARED_GRANT_CHECK: 'true',
-    }));
+    }), legacyPreview);
+  }
+  if (builderScreen) {
+    url.pathname = layoutBrowserApi + (path === layoutEditorPath ? 'shell' : 'legacy-media');
+    return dispatch(new Request(url, request));
   }
   data.payloadDispatch = scopedRequest => dispatch(scopedRequest);
   return forPayload ? dispatch(request) : next();

@@ -6,6 +6,8 @@ import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
 import { rehearsalPrefix } from './runtime.ts';
 import { huellaPilotSlug, isHuellaLayout, normalizeHuellaLayout } from '../../src/huella-sonora/layout.ts';
+import { normalizeLayout } from '../../cms/page-layout.ts';
+import { layoutAppearances } from '../../cms/page-layout-references.ts';
 
 const dateField = (name: string, label: string): Field => ({ name, label, type: 'date', admin: { date: { pickerAppearance: 'dayOnly' } } });
 
@@ -19,6 +21,12 @@ const commonFields: Field[] = [
   { name: 'cover', label: 'Portada de la biblioteca', type: 'upload', relationTo: 'media' },
   { name: 'image', label: 'Enlace de portada', type: 'text', maxLength: 2048 },
   { name: 'alt', label: 'Descripción de portada', type: 'text', maxLength: 180 },
+  { name: 'pageLayout', label: 'Diseño del constructor', type: 'json', admin: { hidden: true }, access: {
+    create: ({ req }) => req.context?.nativeBuilderCreate === true, update: () => false,
+  } },
+  { name: 'builderOperation', type: 'text', admin: { hidden: true }, access: {
+    read: () => false, create: ({ req }) => req.context?.nativeBuilderCreate === true, update: () => false,
+  } },
   { name: 'sections', label: 'Secciones de contenido', type: 'array', maxRows: 10, fields: [
     { name: 'title', label: 'Título', type: 'text', maxLength: 95 },
     { name: 'text', label: 'Texto', type: 'textarea', maxLength: 3200 },
@@ -54,6 +62,11 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
     }
     const publishing = data._status === 'published';
     try {
+      if (candidate.pageLayout != null) {
+        if (publishing) throw new APIError('Los diseños del constructor se guardan como borradores durante la prueba.', 403);
+        if (candidate.slug === huellaPilotSlug) throw new APIError('Huella Sonora usa su propio diseño en Payload.', 400);
+        if (Object.hasOwn(data, 'pageLayout')) data.pageLayout = normalizeLayout(candidate.pageLayout, layoutAppearances.length);
+      }
       if (kind === 'event') {
         if (candidate.slug === huellaPilotSlug) {
           if (publishing) throw new APIError('Huella Sonora está disponible como borrador de prueba en DEV.', 403);
@@ -73,7 +86,7 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
       }
       throw new APIError(error instanceof Error ? error.message : 'Revisá los datos del contenido.', 400);
     }
-    return { ...data, lastEditedBy: req.user?.id };
+    return { ...data, ...(req.context?.nativeBuilderCreate === true ? {} : { builderOperation: null }), lastEditedBy: req.user?.id };
   };
 }
 
@@ -88,6 +101,9 @@ function editorialCollection(slug: 'experiences' | 'proposals', kind: 'event' | 
     versions: { drafts: true, maxPerDoc: 25 },
     hooks: { beforeOperation: [guardPublication], beforeChange: [validateContent(slug, kind)] },
     fields: [...commonFields, ...fields,
+      { name: 'openBuilder', type: 'ui', admin: { components: {
+        Field: { path: '/BuilderLink', serverProps: { kind } },
+      } } },
       { name: 'lastEditedBy', label: 'Última edición', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
     ],
   };
@@ -126,6 +142,6 @@ export const Proposals = editorialCollection('proposals', 'proposal', [
 export const Media: CollectionConfig = {
   slug: 'media', labels: { singular: 'Imagen', plural: 'Biblioteca de imágenes' },
   access: { read: readContent, create: editContent, update: () => false, delete: () => false },
-  upload: { mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] },
+  upload: { mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'] },
   fields: [{ name: 'alt', label: 'Descripción de la imagen', type: 'text', required: true, maxLength: 180 }],
 };
