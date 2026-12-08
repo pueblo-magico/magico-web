@@ -257,6 +257,9 @@ try {
   const proposalDesign = await request(createdEntry.editorUrl.replace('/payload-dev', shared) + '/diseno', { headers: sharedHeaders });
   assert.equal(proposalDesign.status, 200);
   assert.match(await proposalDesign.text(), new RegExp('data-page="' + createdEntry.id + '"'));
+  const proposalEdit = await request(createdEntry.editorUrl.replace('/payload-dev', shared), { headers: sharedHeaders });
+  assert.equal(proposalEdit.status, 200);
+  assert.match(await proposalEdit.text(), new RegExp('data-native-builder="' + createdEntry.id + '"'));
   const read = await (await staff('open', { id: createdEntry.id })).json();
   const plan = await (await staff('amend', { id: read.entry.id, revision: read.entry.revision, operations: [
     { op: 'set', id: 'card-test', property: 'title', value: 'Programa confirmado' },
@@ -296,6 +299,8 @@ try {
   assert.equal(nativeAdmin.status, 200, await nativeAdmin.clone().text());
   const adminHtml = await nativeAdmin.text();
   assert.match(adminHtml, /Huella Sonora/);
+  assert.match(adminHtml, new RegExp('data-native-builder="event-' + nativeDraft.id + '"'));
+  assert.match(adminHtml, /Constructor de página/);
   assert.ok(/<a\b(?=[^>]*\baria-label="Diseño")(?=[^>]*\bhref="[^"]*\/experiences\/\d+\/diseno")[^>]*>/.test(adminHtml),
     'The native document header links to the Diseño tab.');
   const designTab = await request(nativeDoc + '/diseno', { headers: sharedHeaders, redirect: 'manual' });
@@ -312,6 +317,38 @@ try {
   assert.equal(nativeRendered.status, 200, await nativeRendered.clone().text());
   assert.match(await nativeRendered.text(), /huella-draft-data[\s\S]*Huella interconectada/);
   assert.equal((await request(nativePreview.replace(String(nativeVersion), String(nativeDraft.revision)), { headers: sharedHeaders })).status, 409);
+  if (process.env.PAYLOAD_SMOKE_BROWSER === '1') {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.route('**/*', async intercepted => {
+        const outgoing = intercepted.request();
+        const url = new URL(outgoing.url());
+        if (url.origin !== sharedEditorPilot) return intercepted.abort();
+        const path = url.pathname.replace(/^\/payload-dev(?=\/)/, shared) + url.search;
+        const headers = { ...outgoing.headers(), Cookie: editorCookie };
+        if (outgoing.method() !== 'GET') headers.Origin = sharedEditorPilot;
+        const response = await intercepted.fetch({ url: origin + path, headers, maxRedirects: 0 });
+        await intercepted.fulfill({ response });
+      });
+      const id = 'event-' + nativeDraft.id;
+      await page.goto(sharedEditorPilot + '/payload-dev/admin/collections/experiences/' + nativeDraft.id);
+      const editor = page.locator(`[data-native-builder="${id}"]`);
+      await editor.getByText('Constructor de página', { exact: true }).click();
+      await editor.getByLabel('Título', { exact: true }).fill('Portada desde el editor nativo');
+      await editor.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
+      await editor.getByText('Diseño guardado como borrador.', { exact: true }).waitFor();
+      const sharedEntry = (await (await builder('open', { id })).json()).entry;
+      assert.equal(sharedEntry.layout.sections[0].props.title, 'Portada desde el editor nativo');
+      const previewLink = await editor.getByRole('link', { name: 'Vista previa guardada' }).getAttribute('href');
+      assert.equal(previewLink, sharedEntry.previewUrl);
+      const html = await request(previewLink.replace('/payload-dev', shared), { headers: sharedHeaders });
+      assert.match(await html.text(), /Portada desde el editor nativo/);
+      assert.equal((await (await huella('open')).json()).entry.revision, sharedEntry.revision);
+      console.log('Verified saving the inline Payload editor in Chromium and reopening the same draft and preview.');
+    } finally { await browser.close(); }
+  }
   assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();

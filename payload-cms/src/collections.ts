@@ -105,6 +105,7 @@ function editorialCollection(slug: 'experiences' | 'proposals', kind: 'event' | 
     versions: { drafts: true, maxPerDoc: 25 },
     hooks: { beforeOperation: [guardPublication], beforeChange: [validateContent(slug, kind)] },
     fields: [...commonFields, ...fields,
+      { name: 'nativePageBuilder', type: 'ui', admin: { disableListColumn: true, components: { Field: '/NativeBuilderField' } } },
       { name: 'lastEditedBy', label: 'Última edición', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
     ],
   };
@@ -120,7 +121,7 @@ export const Experiences = editorialCollection('experiences', 'event', [
   { name: 'ctaLabel', label: 'Texto del botón de inscripción', type: 'text', maxLength: 64 },
   { name: 'ctaUrl', label: 'Enlace de inscripción', type: 'text', maxLength: 500 },
   { name: 'hero', label: 'Portada avanzada (JSON)', type: 'json', admin: { description: 'Opcional. Conserva la configuración de portadas importadas.' } },
-  { name: 'layoutSections', label: 'Diseño de página', type: 'json', admin: { components: { Field: '/HuellaLayoutField' },
+  { name: 'layoutSections', label: 'Diseño de página', type: 'json', admin: { components: { Field: '/NativeBuilderField#AdvancedEventLayoutField' },
     description: 'Diseño editorial de la página.' } },
 ]);
 
