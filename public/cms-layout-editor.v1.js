@@ -176,9 +176,12 @@ export function mountLayoutBuilder(container) {
       slug.value = title.value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 39).replace(/-$/, '');
     });
     slug.addEventListener('input', () => { slug.dataset.edited = 'true'; });
+    const sourceNote = element('p', { hidden: '', role: 'status' },
+      'Revisá las fechas, tarifas y enlaces de inscripción de la página de referencia antes de publicar.');
     recipe.addEventListener('change', () => {
       const selected = state.schema.recipes.find(item => item.id === recipe.value);
       kind.disabled = !!selected;
+      sourceNote.hidden = selected?.kind !== 'event';
       if (selected) kind.value = selected.kind;
     });
     const form = element('form', { onsubmit: event => {
@@ -190,7 +193,7 @@ export function mountLayoutBuilder(container) {
         dialog.close();
         message('Borrador creado.');
       });
-    } }, element('label', {}, 'Inicio', recipe), element('label', {}, 'Tipo', kind), element('label', {}, 'Título', title), element('label', {}, 'Identificador', slug),
+    } }, element('label', {}, 'Plantilla o página de referencia', recipe), sourceNote, element('label', {}, 'Tipo', kind), element('label', {}, 'Título', title), element('label', {}, 'Identificador', slug),
     element('div', { class: 'pm-builder-actions' }, element('button', { class: 'pm-builder-primary' }, 'Crear borrador'), button('Cancelar', () => dialog.close())));
     dialog.replaceChildren(element('h2', {}, 'Nuevo borrador'), form);
     dialog.showModal();
