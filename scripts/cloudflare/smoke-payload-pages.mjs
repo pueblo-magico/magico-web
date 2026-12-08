@@ -314,7 +314,7 @@ try {
   const focusedEditor = await request(focusedPath, { headers: sharedHeaders });
   assert.equal(focusedEditor.status, 200);
   assert.match(await focusedEditor.text(), new RegExp('data-page="' + createdEntry.id + '"'));
-  assert.equal((await request(focusedPath)).status, 303);
+  assert.equal((await request(focusedPath, { redirect: 'manual' })).status, 303);
   const proposalEdit = await request(createdEntry.editorUrl.replace('/payload-dev', shared), { headers: sharedHeaders });
   assert.equal(proposalEdit.status, 200);
   assert.match(await proposalEdit.text(), new RegExp('data-native-builder="' + createdEntry.id + '"'));
