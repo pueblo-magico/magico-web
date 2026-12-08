@@ -12,10 +12,16 @@ export const SectionEventos: React.FC = () => {
   useEffect(() => {
     const controller = new AbortController();
     // POST avoids the legacy service worker's cache for non-navigation GETs.
-    fetch('/api/v1/cms/calendar', { method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit' })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => { if (!controller.signal.aborted && Array.isArray(data?.cards)) setCmsCards(data.cards); })
-      .catch(() => { /* The existing static calendar remains available. */ });
+    const load = (path: string): Promise<CmsCard[]> => fetch(path, {
+      method: 'POST', signal: controller.signal, cache: 'no-store', credentials: 'omit',
+    }).then(response => response.ok ? response.json() : null)
+      .then(data => Array.isArray(data?.cards) ? data.cards : []).catch(() => []);
+    const payloadPilot = window.location.origin === 'https://cms-dev-pilot.pueblo-magico-web-2pw.pages.dev';
+    void Promise.all([load('/api/v1/cms/calendar'), payloadPilot ? load('/payload-dev/api/v1/cms/calendar') : []])
+      .then(([current, payload]) => {
+        if (controller.signal.aborted) return;
+        setCmsCards(payload.length ? [...current, ...payload].sort((left, right) => left.startDate.localeCompare(right.startDate)) : current);
+      });
     return () => controller.abort();
   }, []);
   const localizedCmsCards = cmsCards.map(card => ({

@@ -12,6 +12,7 @@ import { layoutMediaPath } from '../../cms/payload-shared-paths.ts';
 import type { Env } from '../../cms/store.ts';
 import { appendBuilderDraft, builderDraft, collectionsByKind, revisionOf, targetForId, type BuilderEditor, type Kind } from './builder-drafts.ts';
 import { canPublish } from './access.ts';
+import { agendaAmend, agendaDetails } from './builder-agenda.ts';
 import { builderPublication } from './builder-publication.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { huellaPilotSlug, normalizeHuellaLayout, editHuellaLayout, huellaBlocks, huellaImages } from './huella.ts';
@@ -23,7 +24,7 @@ import { denied, invalid, isRecord, missing, positive, StaffEditorialError, stal
 import type { Experience } from './payload-types.ts';
 
 type Actor = { actor: string; issuer: string; subject: string; conversation: string };
-const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication']);
+const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication', 'amend_agenda', 'save_agenda']);
 const operationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const searchable = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const respond = (data: object, status = 200) => Response.json({ version: 1, installation, ...data }, { status, headers: privateHeaders });
@@ -206,6 +207,20 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
   const openHuella = () => openStaffDraft(payload, D1, user, { id: String(current.row.parent_id), slug: current.doc.slug });
   if (action === 'open') return respond({ entry: fixed ? { ...entry, lastOperationId: (await openHuella()).row.operation_id } : entry });
   if (!positive(input.revision)) throw invalid();
+  if (action === 'amend_agenda' || action === 'save_agenda') {
+    if (browser || current.kind !== 'event') throw missing();
+    const operation = action === 'save_agenda'
+      ? staffOperation(input, owner, await hash([action, entry.id, input.revision, input.changes])) : null;
+    if (operation && operation === current.row.operation) return respond({ entry });
+    if (entry.revision !== input.revision) throw stale();
+    const result = agendaAmend(current.doc as Experience, input.changes);
+    if (action === 'amend_agenda') return respond({ entry, ...result });
+    if (!operation || !result.patch || !Object.keys(result.patch).length) throw invalid();
+    await appendBuilderDraft(D1, user, current, undefined, operation, result.patch);
+    const saved = await builderDraft(payload, D1, user, target);
+    if (saved.row.operation !== operation) throw stale();
+    return respond({ entry: { ...details(saved, owner), canPublish: canPublish(user) } });
+  }
   if (action === 'save') {
     if (fixed) {
       const layout = normalizeHuellaLayout(input.layout);
@@ -248,6 +263,7 @@ function staffOperation(input: Record<string, unknown>, owner: string, content: 
 function details(current: Awaited<ReturnType<typeof builderDraft>>, owner: string) {
   const receipt: unknown = current.row.operation ? JSON.parse(current.row.operation) : null;
   return { ...describe(current), layout: getLayout(current),
+    ...(current.kind === 'event' ? { agenda: agendaDetails(current.doc as Experience) } : {}),
     lastOperationId: Array.isArray(receipt) && receipt[0] === owner ? String(receipt[1]) : null };
 }
 

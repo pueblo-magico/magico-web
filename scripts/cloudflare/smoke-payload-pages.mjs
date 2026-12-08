@@ -70,6 +70,7 @@ await mkdir(resolve(stage, 'functions/__payload-shared-smoke'), { recursive: tru
 await writeFile(resolve(stage, 'functions/__payload-shared-smoke/[[path]].js'), `
 import { onRequest as payload } from '../../payload-cms/cloudflare-pages/middleware.mjs';
 import { onRequestGet as event } from '../../functions/payload-dev/eventos/[slug].ts';
+import { onRequestPost as calendar } from '../../functions/payload-dev/api/v1/cms/calendar.ts';
 export function onRequest(context) {
   const url = new URL(context.request.url);
   const origin = ${JSON.stringify(sharedEditorPilot)};
@@ -82,7 +83,8 @@ export function onRequest(context) {
     PAYLOAD_STAFF_API_ENABLED: 'true', PAYLOAD_STAFF_SERVICE_KEY: ${JSON.stringify(staffKey)},
     PAYLOAD_STAFF_PUBLIC_KEY: ${JSON.stringify(layoutPublicKey)} } };
   return payload({ ...forwarded, next: () => target.pathname.startsWith('/payload-dev/eventos/')
-    ? event({ ...forwarded, params: { slug: target.pathname.split('/').at(-1) } }) : context.next() });
+    ? event({ ...forwarded, params: { slug: target.pathname.split('/').at(-1) } })
+    : target.pathname === '/payload-dev/api/v1/cms/calendar' ? calendar(forwarded) : context.next() });
 }
 `);
 for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'smoke-cms-schema.sql']]) {
@@ -362,6 +364,38 @@ try {
   assert.deepEqual(persistedProposal.lines.map(line => line.amountMinor), [9000]);
   assert.deepEqual((await (await staff('publication', publishRequest, publisher)).json()).publication, receipt);
   assert.equal((await staff('publish', { ...publishRequest, operationId: crypto.randomUUID() }, publisher)).status, 409);
+  const agendaUrl = shared + '/api/v1/cms/calendar';
+  const agendaCards = async () => {
+    const result = await request(agendaUrl, { method: 'POST', headers: { Origin: sharedEditorPilot } });
+    assert.equal(result.status, 200, await result.clone().text());
+    return (await result.json()).cards;
+  };
+  const calendarEntry = (await (await builder('open', { id: galleryPage.id })).json()).entry;
+  const dateRequired = await staff('amend_agenda', { id: calendarEntry.id, revision: calendarEntry.revision, changes: { category: 'event', showInAgenda: true } });
+  assert.equal(dateRequired.status, 200, await dateRequired.clone().text());
+  assert.equal((await dateRequired.json()).requiresSchedule, true);
+  const agenda = { category: 'event', showInAgenda: true, start: '2099-05-12', end: '2099-05-13',
+    location: 'Los Gigantes', intro: 'Una experiencia en la montaña', image: '/uploads/reforestacion/montana-hero.webp',
+    alt: 'Montaña en Los Gigantes', ctaLabel: 'Inscripciones', ctaUrl: 'https://wa.me/5493510000000' };
+  const plannedAgenda = await staff('amend_agenda', { id: calendarEntry.id, revision: calendarEntry.revision, changes: agenda });
+  assert.equal(plannedAgenda.status, 200, await plannedAgenda.clone().text());
+  const { patch } = await plannedAgenda.json();
+  assert.equal(patch.start, '2099-05-12');
+  assert.deepEqual(await agendaCards(), []);
+  const editAgenda = { id: calendarEntry.id, revision: calendarEntry.revision, changes: patch, operationId: crypto.randomUUID() };
+  const savedAgenda = await staff('save_agenda', editAgenda);
+  assert.equal(savedAgenda.status, 200, await savedAgenda.clone().text());
+  const { entry: newAgenda } = await savedAgenda.json();
+  assert.deepEqual(newAgenda.layout, calendarEntry.layout);
+  assert.equal(newAgenda.agenda.showInAgenda, true);
+  assert.equal(newAgenda.agenda.start, '2099-05-12');
+  assert.equal((await staff('save_agenda', editAgenda)).status, 200);
+  assert.equal((await staff('save_agenda', { ...editAgenda, operationId: crypto.randomUUID() })).status, 409);
+  assert.deepEqual(await agendaCards(), []);
+  const publishAgenda = await staff('publish', { id: newAgenda.id, revision: newAgenda.revision, operationId: crypto.randomUUID() }, publisher);
+  assert.equal(publishAgenda.status, 200, await publishAgenda.clone().text());
+  assert.deepEqual((await agendaCards()).map(({ title, startDate, link }) => ({ title, startDate, link })),
+    [{ title: newAgenda.title, startDate: '2099-05-12', link: '/payload-dev/eventos/' + newAgenda.slug }]);
   const huella = (action, input) => staff(action, input, { nativeHuella: true });
   const nativeOpened = await huella('open');
   assert.equal(nativeOpened.status, 200, await nativeOpened.clone().text());
@@ -416,6 +450,8 @@ try {
         const response = await intercepted.fetch({ url: origin + path, headers, maxRedirects: 0 });
         await intercepted.fulfill({ response });
       });
+      await page.goto(sharedEditorPilot + '/#eventos');
+      await page.getByRole('heading', { name: newAgenda.title, exact: true }).waitFor();
       const id = 'event-' + nativeDraft.id;
       await page.goto(sharedEditorPilot + '/payload-dev/admin/collections/experiences/' + nativeDraft.id);
       const editor = page.locator(`[data-native-builder="${id}"]`);
@@ -477,12 +513,13 @@ try {
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();
   assert.equal(feed.status, 200, JSON.stringify(published));
-  assert.deepEqual(published, { version: 1, installation: 'pueblo-magico', next: null, items: [] });
+  assert.deepEqual(published.items.map(({ slug }) => slug), [newAgenda.slug]);
+  assert.equal(published.version, 1);
   for (const basePath of ['', '/payload-dev']) {
     const calendar = await request(basePath + '/api/v1/cms/calendar', { method: 'POST', headers: { Origin: origin } });
     const cards = await calendar.json();
     assert.equal(calendar.status, 200, JSON.stringify(cards));
-    assert.deepEqual(cards, { cards: [] });
+    assert.deepEqual(cards.cards.map(({ title }) => title), basePath === '/payload-dev' ? [newAgenda.title] : []);
   }
   const preview = await request('/payload-dev/vista-previa/proposals/1');
   assert.equal(preview.status, 404);
