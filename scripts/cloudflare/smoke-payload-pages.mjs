@@ -58,7 +58,9 @@ await writeFile(resolve(stage, 'smoke-cms-schema.sql'), await readFile(resolve(r
 INSERT INTO cms_keys (digest, label) VALUES ('${editorDigest}', 'Editora compartida');
 INSERT INTO cms_entries (id, kind, slug, draft, version, updated_at, actor, action) VALUES
   ('3b993f17-2375-490a-a324-d8c7ba591775', 'event', 'brangio-cordoiuzin', '{"title":"Brangio Cordoiuzin","intro":"Texto del CMS de Brangio","image":"https://experienciamagico.com/uploads/events/brangio-cordoiuzin/portada.jpg"}', 9, 1, '${editorDigest}', 'create'),
-  ('3b993f17-2375-490a-a324-d8c7ba591776', 'event', 'tambor-medicina', '{"title":"Tambor Medicina","intro":"Texto del CMS de Tambor","image":"https://images.unsplash.com/photo-1741243781186-fee59344ea4f?q=80"}', 10, 1, '${editorDigest}', 'create');
+  ('3b993f17-2375-490a-a324-d8c7ba591776', 'event', 'tambor-medicina', '{"title":"Tambor Medicina","intro":"Texto del CMS de Tambor","image":"https://images.unsplash.com/photo-1741243781186-fee59344ea4f?q=80"}', 10, 1, '${editorDigest}', 'create'),
+  ('3b993f17-2375-490a-a324-d8c7ba591777', 'event', 'una-nueva-experiencia', '{"title":"Una nueva experiencia"}', 1, 1, '${editorDigest}', 'create'),
+  ('3b993f17-2375-490a-a324-d8c7ba591778', 'proposal', 'presupuesto-privado', '{"title":"Presupuesto privado"}', 1, 1, '${editorDigest}', 'create');
 `);
 await writeFile(resolve(stage, 'functions/__payload-smoke-request.js'), `
 export function onRequest() {
@@ -203,6 +205,7 @@ try {
     ['sunset-y-rio', 'Sunset'],
     ['cms-brangio-cordoiuzin', 'Brangio Cordoiuzin'],
     ['cms-tambor-medicina', 'Tambor Medicina'],
+    ['cms-una-nueva-experiencia', 'Una nueva experiencia'],
   ];
   const pickerCatalog = (await (await builder('documentation', {})).json()).recipes;
   assert.deepEqual(pickerCatalog.filter(recipe => recipe.kind === 'event').map(recipe => recipe.id), eventReferences.map(([id]) => id));

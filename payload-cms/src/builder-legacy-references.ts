@@ -7,31 +7,42 @@ import { editorForIdentity } from '../../cms/website-access.ts';
 import { pilotOrigin } from './runtime.ts';
 import { invalid } from './staff-proof.ts';
 
-const sources = [
-  { id: 'cms-brangio-cordoiuzin', slug: 'brangio-cordoiuzin' },
-  { id: 'cms-tambor-medicina', slug: 'tambor-medicina' },
-];
+const prefix = 'cms-';
+type Identity = { issuer: string; subject: string };
+const catalogEntry = (slug: string, title: string) => ({ id: prefix + slug, kind: 'event' as const, title, path: '/eventos/' + slug });
 
-export async function legacyEventReferences(env: Env, identity: { issuer: string; subject: string }, recipeId?: string) {
+async function referenceDb(env: Env, identity: Identity) {
   const db = env.CMS_DB;
-  const requested = recipeId ? sources.filter(source => source.id === recipeId) : sources;
-  if (!requested.length || !db || env.CMS_AUTH_ORIGIN !== pilotOrigin || env.CMS_PAYLOAD_SHARED_EDITOR_ENABLED !== 'true') return [];
+  if (!db || env.CMS_AUTH_ORIGIN !== pilotOrigin || env.CMS_PAYLOAD_SHARED_EDITOR_ENABLED !== 'true') return;
   try {
     await editorForIdentity(db, identity);
+    return db;
   } catch (error) {
-    if (error instanceof CmsError && error.status === 403) return [];
-    throw error;
+    if (!(error instanceof CmsError && error.status === 403)) throw error;
   }
-  const entries = await Promise.all(requested.map(async ({ id, slug }) => {
-    const entry = await loadEntryBySlug(db, 'event', slug);
-    if (!entry) return null;
-    const draft = normalize('event', JSON.parse(entry.draft));
-    return { catalog: { id, kind: 'event' as const, title: draft.title, path: '/eventos/' + slug }, draft, revision: entry.version };
-  }));
-  return entries.filter(entry => entry !== null);
 }
 
-export function legacyReferenceLayout(entry: Awaited<ReturnType<typeof legacyEventReferences>>[number]) {
+export async function legacyEventReferenceCatalog(env: Env, identity: Identity) {
+  const db = await referenceDb(env, identity);
+  if (!db) return [];
+  const { results } = await db.prepare(
+    "SELECT slug, json_extract(draft, '$.title') AS title FROM cms_entries WHERE kind='event' ORDER BY slug",
+  ).all<{ slug: string; title: unknown }>();
+  return results.map(({ slug, title }) => catalogEntry(slug, typeof title === 'string' && title.trim() ? title : slug));
+}
+
+export async function legacyEventReference(env: Env, identity: Identity, recipeId: string) {
+  if (!recipeId.startsWith(prefix)) return;
+  const slug = recipeId.slice(prefix.length);
+  const db = await referenceDb(env, identity);
+  if (!db) return;
+  const entry = await loadEntryBySlug(db, 'event', slug);
+  if (!entry) return;
+  const draft = normalize('event', JSON.parse(entry.draft));
+  return { catalog: catalogEntry(slug, draft.title || slug), draft, revision: entry.version };
+}
+
+export function legacyReferenceLayout(entry: NonNullable<Awaited<ReturnType<typeof legacyEventReference>>>) {
   const layout = entry.draft.pageLayout ?? pageLayoutFromDraft(entry.draft);
   let index = 0;
   function assignIds(nodes: LayoutNode[]) {

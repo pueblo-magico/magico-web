@@ -14,7 +14,7 @@ import { appendBuilderDraft, builderDraft, collectionsByKind, revisionOf, target
 import { canPublish } from './access.ts';
 import { agendaAmend, agendaDetails } from './builder-agenda.ts';
 import { builderPublication } from './builder-publication.ts';
-import { legacyEventReferences, legacyReferenceLayout } from './builder-legacy-references.ts';
+import { legacyEventReference, legacyEventReferenceCatalog, legacyReferenceLayout } from './builder-legacy-references.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { huellaPilotSlug, normalizeHuellaLayout, editHuellaLayout, huellaBlocks, huellaImages } from './huella.ts';
 import { renderHuellaPreview } from './huella-preview.ts';
@@ -136,8 +136,8 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
   if (!actions.has(action)) throw missing();
   if (action === 'access') return respond({ canEditDraft: true });
   if (action === 'documentation') {
-    const legacy = await legacyEventReferences(env, actor).catch(() => []);
-    return respond({ components: layoutCatalog, recipes: [...recipes, ...legacy.map(entry => entry.catalog)],
+    const legacy = await legacyEventReferenceCatalog(env, actor).catch(() => []);
+    return respond({ components: layoutCatalog, recipes: [...recipes, ...legacy],
       referenceDrafts: 'Para crear un borrador a partir de un evento existente, buscá su nombre en recipes y pasá su id como recipe al crear. Usá un título e identificador nuevos. Las fechas, tarifas y enlaces que figuran en el diseño son de la página original y necesitan revisión. El borrador nuevo queda fuera de la agenda.',
       huella: { fields: huellaBlocks, images: huellaImages.map(photo => photo.src), operations: ['set', 'move'] } });
   }
@@ -168,8 +168,8 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
     return respond({ entries, total: matches.length });
   }
   const staticRecipe = input.recipe ? layoutRecipes.find(item => item.key === input.recipe) : undefined;
-  const [legacy] = !staticRecipe && typeof input.recipe === 'string' && input.recipe.startsWith('cms-')
-    ? await legacyEventReferences(env, actor, input.recipe) : [];
+  const legacy = !staticRecipe && typeof input.recipe === 'string'
+    ? await legacyEventReference(env, actor, input.recipe) : undefined;
   const recipe = staticRecipe ?? legacy?.catalog;
   if (input.recipe && !recipe) throw invalid();
   const reference = () => legacy ? legacyReferenceLayout(legacy) : staticRecipe ? referenceLayout(staticRecipe.key)! : emptyLayout;
