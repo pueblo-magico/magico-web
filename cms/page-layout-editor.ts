@@ -24,7 +24,7 @@ export function layoutEditorShell() {
   const title = 'Constructor de páginas';
   return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="robots" content="noindex,nofollow"><title>${title} · Pueblo Mágico</title>
-    <link rel="stylesheet" href="/cms-layout-admin.v1.css"><script type="module" src="/cms-layout-editor.v1.js"></script></head>
+    <link rel="stylesheet" href="/cms-layout-admin.v1.css"><link rel="stylesheet" href="/cms-rich-text.v1.css"><script type="module" src="/cms-layout-editor.v1.js"></script></head>
     <body class="pm-layout-admin" data-api="${layoutBrowserApi}">
     <header class="pm-builder-toolbar"><div><a href="/payload-dev/admin">Payload</a></div>
       <h1>${title}</h1><div id="layout-toolbar"></div></header>

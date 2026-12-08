@@ -18,6 +18,7 @@ const wrangler = resolve(root, 'payload-cms/node_modules/wrangler/bin/wrangler.j
 const origin = 'http://127.0.0.1:3127';
 const issuer = 'https://auth.example.test';
 const editorSubject = 'editora-compartida';
+const publisherSubject = 'publicadora-payload';
 const editorDigest = 'oidc:' + createHash('sha256').update(cmsIdentity(issuer, editorSubject)).digest('hex');
 const staffKey = 'fixture-only-draft-service-key-not-live';
 const layoutSigning = generateKeyPairSync('ed25519');
@@ -45,7 +46,8 @@ const builderStatements = [...builderMigration.matchAll(/await db\.run\(sql`([^`
 assert.equal(builderStatements.length, 8);
 await writeFile(resolve(stage, 'smoke-payload-schema.sql'), [...statements, ...staffStatements, ...builderStatements].map(statement => statement.trim().replace(/;$/, '') + ';').join('\n') + `
 INSERT INTO users (name, email, role, active, oidc_issuer, oidc_subject)
-  VALUES ('Editora compartida', 'editora@example.test', 'editor', 1, '${issuer}', '${editorSubject}');
+  VALUES ('Editora compartida', 'editora@example.test', 'editor', 1, '${issuer}', '${editorSubject}'),
+         ('Publicadora', 'pub@example.test', 'publisher', 1, '${issuer}', '${publisherSubject}');
 ` + huellaPilotSeed({ issuer, subject: editorSubject, timestamp: '2026-12-07T10:00:00.000Z' }));
 // CI's combined Worker job validates the preview response via an asset fixture.
 // Local release smoke also supplies the compiled Website preview and assets.
@@ -67,6 +69,7 @@ export function onRequest() {
 await mkdir(resolve(stage, 'functions/__payload-shared-smoke'), { recursive: true });
 await writeFile(resolve(stage, 'functions/__payload-shared-smoke/[[path]].js'), `
 import { onRequest as payload } from '../../payload-cms/cloudflare-pages/middleware.mjs';
+import { onRequestGet as event } from '../../functions/payload-dev/eventos/[slug].ts';
 export function onRequest(context) {
   const url = new URL(context.request.url);
   const origin = ${JSON.stringify(sharedEditorPilot)};
@@ -74,10 +77,12 @@ export function onRequest(context) {
   const headers = new Headers(context.request.headers);
   headers.set('Host', target.host);
   const request = new Request(target, new Request(context.request, { headers }));
-  return payload({ ...context, request, env: { ...context.env, PAYLOAD_ORIGIN: origin,
+  const forwarded = { ...context, request, env: { ...context.env, PAYLOAD_ORIGIN: origin,
     WEBSITE_BASE_URL: origin, CMS_AUTH_ORIGIN: origin, CMS_PAYLOAD_SHARED_EDITOR_ENABLED: 'true', CMS_PAYLOAD_BUILDER_ENABLED: 'true',
     PAYLOAD_STAFF_API_ENABLED: 'true', PAYLOAD_STAFF_SERVICE_KEY: ${JSON.stringify(staffKey)},
-    PAYLOAD_STAFF_PUBLIC_KEY: ${JSON.stringify(layoutPublicKey)} } });
+    PAYLOAD_STAFF_PUBLIC_KEY: ${JSON.stringify(layoutPublicKey)} } };
+  return payload({ ...forwarded, next: () => target.pathname.startsWith('/payload-dev/eventos/')
+    ? event({ ...forwarded, params: { slug: target.pathname.split('/').at(-1) } }) : context.next() });
 }
 `);
 for (const [binding, file] of [['PAYLOAD_D1', 'smoke-payload-schema.sql'], ['CMS_DB', 'smoke-cms-schema.sql']]) {
@@ -145,6 +150,12 @@ try {
   const editorCookie = websiteCookieName('session', new URL(sharedEditorPilot), 'magico_payload') + '='
     + await sealWebsiteValue(editorSession, bindings.PAYLOAD_AUTH_SESSION_SECRET);
   const sharedHeaders = { Cookie: editorCookie, Origin: sharedEditorPilot, 'Content-Type': 'application/json' };
+  const publisherCookie = websiteCookieName('session', new URL(sharedEditorPilot), 'magico_payload') + '='
+    + await sealWebsiteValue({ ...editorSession, subject: publisherSubject, email: 'pub@example.test' }, bindings.PAYLOAD_AUTH_SESSION_SECRET);
+  const publisherHeaders = { ...sharedHeaders, Cookie: publisherCookie };
+  const publish = (collection, id, headers) => request(shared + '/api/' + collection + '/' + id + '?draft=false', {
+    method: 'PATCH', headers, body: JSON.stringify({ _status: 'published' }),
+  });
   const sharedScreen = '/admin/contenido-compartido';
   assert.equal((await request('/payload-dev' + sharedScreen)).status, 404);
   const signedInAdmin = await request(shared + '/admin', { headers: sharedHeaders, redirect: 'manual' });
@@ -187,7 +198,7 @@ try {
     layout.sections.push({ id: 'new-section', type: 'section', props: {}, children: [
       { id: 'new-grid', type: 'grid', props: { columns: '2' }, children: [
         { id: 'new-card', type: 'card', props: { title: 'Una tarjeta' }, children: [
-          { id: 'new-text', type: 'richText', props: { text: 'Cambio local en el árbol' } },
+          { id: 'new-text', type: 'richText', props: { text: '<!--pm-rich-v1--><strong onclick="bad()">Cambio local en el árbol</strong><ul><li>Detalle</li></ul><img src=x onerror=bad()>' } },
           { id: 'new-video', type: 'video', props: { url: 'https://youtu.be/dQw4w9WgXcQ' } },
         ] },
       ] },
@@ -200,7 +211,8 @@ try {
     assert.equal((await builder('save', { id: entry.id, revision: entry.revision, layout })).status, 409);
     assert.equal((await request(previewPath, { headers: sharedHeaders })).status, 409);
     const html = await (await request(edited.previewUrl.replace('/payload-dev', shared), { headers: sharedHeaders })).text();
-    assert.match(html, /Cambio local en el árbol/);
+    assert.match(html, /<strong>Cambio local en el árbol<\/strong><ul><li>Detalle<\/li><\/ul>/);
+    assert.doesNotMatch(html, /onclick="bad\(\)"|onerror=bad\(\)/);
     assert.match(html, /www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
     const collection = kind === 'event' ? 'experiences' : 'proposals';
     const changed = await request(shared + '/api/' + collection + '/' + entry.id.split('-')[1] + '?draft=true', {
@@ -212,17 +224,58 @@ try {
     assert.deepEqual(reopened.layout, edited.layout);
     assert.equal((await builder('save', { id: entry.id, revision: edited.revision, layout })).status, 409);
     assert.equal((await request('/eventos/test-' + recipe)).status, 404);
+    const path = shared + '/' + (kind === 'event' ? 'eventos' : 'presupuestos') + '/' + reopened.slug;
+    const docId = entry.id.split('-')[1];
+    assert.equal((await publish(collection, docId, sharedHeaders)).status, 403);
+    assert.equal((await request(path, { headers: publisherHeaders })).status, 404);
+    const publication = await publish(collection, docId, publisherHeaders);
+    assert.equal(publication.status, 200, await publication.clone().text());
+    if (kind === 'proposal') assert.equal((await request(path)).status, 404);
+    const publishedPage = await request(path, kind === 'event' ? undefined : { headers: publisherHeaders });
+    assert.equal(publishedPage.status, 200, await publishedPage.clone().text());
+    assert.match(await publishedPage.text(), /<strong>Cambio local en el árbol<\/strong>/);
+    const publishedEntry = (await (await builder('open', { id: entry.id })).json()).entry;
+    assert.equal(publishedEntry.isPublished, true);
+    const updated = structuredClone(publishedEntry.layout);
+    updated.sections.at(-1).children[0].children[0].children[0].props.text = 'Cambio privado más nuevo';
+    assert.equal((await builder('save', { id: entry.id, revision: publishedEntry.revision, layout: updated })).status, 200);
+    const unchanged = await (await request(path, { headers: publisherHeaders })).text();
+    assert.match(unchanged, /Cambio local en el árbol/);
+    assert.doesNotMatch(unchanged, /Cambio privado más nuevo/);
   }
   const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3W0AAAAASUVORK5CYII=', 'base64');
   const uploaded = await request(shared + '/api/v1/layout/browser/upload', {
     method: 'POST', headers: { ...sharedHeaders, 'Content-Type': 'application/octet-stream' }, body: tinyPng,
   });
   assert.equal(uploaded.status, 201, await uploaded.clone().text());
-  const mediaPath = (await uploaded.json()).src.replace('/payload-dev', shared);
+  const { src: uploadedSrc } = await uploaded.json();
+  const mediaPath = uploadedSrc.replace('/payload-dev', shared);
   const mediaResponse = await request(mediaPath, { headers: sharedHeaders });
   assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), tinyPng);
   assert.ok([401, 403, 404].includes((await request(mediaPath, { redirect: 'manual' })).status));
+  const galleryPage = (await (await builder('create', { kind: 'event', title: 'Galería de prueba', slug: 'prueba-imagen-publicada' })).json()).entry;
+  const galleryDesign = { ...galleryPage.layout, sections: [{ id: 'gallery', type: 'section', props: {}, children: [
+    { id: 'photograph', type: 'image', props: { src: uploadedSrc, alt: 'Imagen exclusiva de la galería' } },
+  ] }] };
+  const imageSave = await builder('save', { id: galleryPage.id, revision: galleryPage.revision, layout: galleryDesign });
+  assert.equal(imageSave.status, 200, await imageSave.clone().text());
+  const publicImage = shared + '/api/v1/published/cover/' + galleryPage.slug + '?archivo=' + uploadedSrc.split('/').at(-1);
+  assert.equal((await request(publicImage)).status, 404);
+  const galleryPublication = await publish('experiences', galleryPage.id.split('-')[1], publisherHeaders);
+  assert.equal(galleryPublication.status, 200, await galleryPublication.clone().text());
+  const gallery = await request(shared + '/eventos/' + galleryPage.slug);
+  assert.equal(gallery.status, 200);
+  assert.ok((await gallery.text()).includes(publicImage.replace(shared, '/payload-dev')));
+  const publicImageResponse = await request(publicImage);
+  assert.equal(publicImageResponse.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await publicImageResponse.arrayBuffer()), tinyPng);
+  const galleryEntry = (await (await builder('open', { id: galleryPage.id })).json()).entry;
+  galleryDesign.sections[0].children[0].props.src = '/uploads/reforestacion/montana-hero.webp';
+  assert.equal((await builder('save', { id: galleryPage.id, revision: galleryEntry.revision, layout: galleryDesign })).status, 200);
+  assert.equal((await request(publicImage)).status, 200);
+  assert.equal((await publish('experiences', galleryPage.id.split('-')[1], publisherHeaders)).status, 200);
+  assert.equal((await request(publicImage)).status, 404);
   const layoutApi = layoutStaffApi.replace('/payload-dev', shared);
   const staff = (action, input = {}, options = {}) => {
     const tag = options.nativeHuella ? '8c77' : '8c76';
@@ -354,13 +407,37 @@ try {
       await page.getByRole('option', { name: 'Tarjeta', exact: true }).click();
       await inlineProposal.getByRole('button', { name: 'Agregar dentro', exact: true }).click();
       await inlineProposal.getByLabel('Título', { exact: true }).fill('Tarjeta desde Payload');
+      const description = inlineProposal.getByRole('textbox', { name: 'Descripción', exact: true });
+      await description.fill('Texto con formato desde el editor nativo');
+      await description.press('Control+a');
+      await inlineProposal.getByRole('button', { name: 'Negrita', exact: true }).click();
       await inlineProposal.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
       await inlineProposal.getByText('Diseño guardado como borrador.', { exact: true }).waitFor();
       const browserProposal = (await (await builder('open', { id: createdEntry.id })).json()).entry;
-      assert.ok(browserProposal.layout.sections[0].children.some(child => child.props.title === 'Tarjeta desde Payload'));
+      const nativeCard = browserProposal.layout.sections[0].children.find(child => child.props.title === 'Tarjeta desde Payload');
+      assert.match(nativeCard?.props.description ?? '', /<strong>Texto con formato desde el editor nativo<\/strong>/);
+      await page.goto(sharedEditorPilot + '/payload-dev/admin/constructor?pagina=' + createdEntry.id);
+      const standaloneCard = page.getByRole('button', { name: /Tarjeta desde Payload/ });
+      await standaloneCard.click();
+      const standaloneDescription = page.getByRole('textbox', { name: 'Descripción', exact: true });
+      assert.match(await standaloneDescription.innerHTML(), /<strong>Texto con formato desde el editor nativo<\/strong>/);
+      await standaloneDescription.fill('Texto compartido desde el constructor');
+      await standaloneDescription.press('Control+a');
+      await page.getByRole('button', { name: 'Cursiva', exact: true }).click();
+      await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click();
+      await page.getByText('Borrador guardado en Payload.', { exact: true }).waitFor();
+      const sharedProposal = (await (await builder('open', { id: createdEntry.id })).json()).entry;
+      assert.match(sharedProposal.layout.sections[0].children.find(child => child.id === nativeCard.id)?.props.description ?? '',
+        /<em>Texto compartido desde el constructor<\/em>/);
       console.log('Verified Chromium saves the inline event and nested proposal edits and reopens the same drafts through the shared API.');
     } finally { await browser.close(); }
   }
+  const huellaPublishedPath = shared + '/eventos/' + nativeDraft.slug;
+  assert.equal((await request(huellaPublishedPath)).status, 404);
+  const huellaPublication = await publish('experiences', nativeDraft.id, publisherHeaders);
+  assert.equal(huellaPublication.status, 200, await huellaPublication.clone().text());
+  assert.match(await (await request(huellaPublishedPath)).text(), /huella-draft-data[\s\S]*Huella interconectada/);
+  assert.equal((await huella('open')).status, 200);
   assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
   const feed = await request('/payload-dev/api/v1/published/events?installation=pueblo-magico&prefix=payload-dev-rehearsal-01-&limit=100');
   const published = await feed.json();

@@ -11,12 +11,13 @@ import { layoutCatalog } from '../../cms/page-layout.ts';
 import { layoutMediaPath } from '../../cms/payload-shared-paths.ts';
 import type { Env } from '../../cms/store.ts';
 import { appendBuilderDraft, builderDraft, collectionsByKind, revisionOf, targetForId, type BuilderEditor, type Kind } from './builder-drafts.ts';
+import { canPublish } from './access.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { huellaPilotSlug, normalizeHuellaLayout, editHuellaLayout, huellaBlocks, huellaImages } from './huella.ts';
 import { renderHuellaPreview } from './huella-preview.ts';
 import { payloadPath } from './paths.ts';
 import { installation, persistence, pilotOrigin, privateHeaders, rehearsalPrefix } from './runtime.ts';
-import { openStaffDraft, requireStaffEditor, saveStaffDraft } from './staff-drafts.ts';
+import { openStaffDraft, publishedRevision, requireStaffEditor, saveStaffDraft } from './staff-drafts.ts';
 import { denied, invalid, isRecord, missing, positive, StaffEditorialError, stale } from './staff-proof.ts';
 import type { Experience } from './payload-types.ts';
 
@@ -62,6 +63,7 @@ function describe(current: Awaited<ReturnType<typeof builderDraft>>) {
   const fixed = pageKind === 'event' && doc.slug === huellaPilotSlug;
   return { id: `${pageKind}-${row.parent_id}`, kind: pageKind, slug: doc.slug, title: doc.title, revision: revisionOf(row),
     hasLayout: fixed || doc.pageLayout != null, isPublished: row.published_at !== null, ...(fixed ? { template: 'huella-sonora' } : {}),
+    publishedUrl: row.published_at === null ? null : payloadPath('/' + (pageKind === 'event' ? 'eventos' : 'presupuestos') + '/' + doc.slug),
     editorUrl: payloadPath(`/admin/collections/${collectionsByKind[pageKind]}/${row.parent_id}`),
     previewUrl: payloadPath(`/vista-previa/${collectionsByKind[pageKind]}/${row.parent_id}?revision=${revisionOf(row)}`) };
 }
@@ -191,7 +193,7 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
     : { kind: kind(input.kind), slug: typeof input.slug === 'string' && rehearsalSlug(input.slug) ? input.slug : nativeSlug(input.slug) };
   if (!target) throw missing();
   const current = await builderDraft(payload, D1, user, target);
-  const entry = details(current, owner);
+  const entry = { ...details(current, owner), canPublish: canPublish(user) };
   const fixed = entry.template === 'huella-sonora';
   const openHuella = () => openStaffDraft(payload, D1, user, { id: String(current.row.parent_id), slug: current.doc.slug });
   if (action === 'open') return respond({ entry: fixed ? { ...entry, lastOperationId: (await openHuella()).row.operation_id } : entry });
@@ -203,8 +205,8 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
       if (typeof op !== 'string' || !operationId.test(op)) throw invalid();
       const result = await saveStaffDraft(payload, D1, user, { ...actor, requestHash: await hash([input.id, input.revision, layout]),
         action: 'save', id: String(current.row.parent_id), slug: current.doc.slug, expectedRevision: input.revision,
-        expectedPublishedRevision: null, operationId: op, patch: { field: 'layoutSections', value: layout } });
-      return respond({ entry: { ...details(await builderDraft(payload, D1, user, target), owner), lastOperationId: result.lastOperationId } });
+        expectedPublishedRevision: publishedRevision((await openHuella()).row), operationId: op, patch: { field: 'layoutSections', value: layout } });
+      return respond({ entry: { ...details(await builderDraft(payload, D1, user, target), owner), canPublish: canPublish(user), lastOperationId: result.lastOperationId } });
     }
     const layout = checkedLayout(input.layout);
     const operation = browser ? JSON.stringify([owner, crypto.randomUUID()]) :
@@ -214,7 +216,7 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
     await appendBuilderDraft(D1, user, current, layout, operation);
     const saved = await builderDraft(payload, D1, user, target);
     if (saved.row.operation !== operation) throw stale();
-    return respond({ entry: details(saved, owner) });
+    return respond({ entry: { ...details(saved, owner), canPublish: canPublish(user) } });
   }
   if (entry.revision !== input.revision) throw stale();
   if (action === 'preview') return respond({ preview: { provider: 'payload-native-layout', url: pilotOrigin + entry.previewUrl } });

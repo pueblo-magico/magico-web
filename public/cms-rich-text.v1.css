@@ -1,0 +1,12 @@
+.pm-rich-editor{border:1px solid var(--theme-elevation-200,#b8c8bf);border-radius:.5rem;overflow:hidden;font-weight:400}
+.pm-rich-toolbar{display:flex;flex-wrap:wrap;gap:.25rem;padding:.3rem;background:var(--theme-elevation-100,#f1f4f2)}
+.pm-rich-toolbar button{border:1px solid transparent;border-radius:.3rem;padding:.25rem .5rem;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.pm-rich-toolbar button:first-child{font-weight:700}
+.pm-rich-toolbar button:nth-child(2){font-style:italic}
+.pm-rich-toolbar button:nth-child(3){text-decoration:underline}
+.pm-rich-toolbar button:hover,.pm-rich-toolbar button[aria-pressed=true]{background:var(--theme-elevation-150,#dcebe2);border-color:var(--theme-elevation-250,#b8c8bf)}
+.pm-rich-input{min-height:6rem;padding:.65rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.pm-rich-input:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.pm-rich-input p{margin:.25rem 0}
+.pm-rich-input ul,.pm-rich-input ol{padding-inline-start:1.5rem}
+.pm-rich-editor [role=status]:not(:empty){display:block;padding:.35rem .65rem}

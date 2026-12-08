@@ -26,7 +26,7 @@ const newer = `later.parent_id = v.parent_id AND later.latest = 1
   AND (later.updated_at > v.updated_at OR (later.updated_at = v.updated_at AND later.id > v.id))`;
 const publishedAt = `CASE WHEN public._status = 'published' THEN public.updated_at END`;
 const revision = (time: string, id = 0) => Date.parse(time) * 2048 + id % 2048;
-const publishedRevision = (row: Version) => row.published_at === null ? null : revision(row.published_at);
+export const publishedRevision = (row: Version) => row.published_at === null ? null : revision(row.published_at);
 
 async function currentVersion(db: D1Database, entry: Entry) {
   const result = await db.prepare(`SELECT v.id, v.parent_id, v.updated_at, ${publishedAt} AS published_at,
@@ -89,7 +89,7 @@ export async function saveStaffDraft(payload: Payload, db: D1Database, user: Edi
   }
   const { row, doc } = current;
   if (draftRevision(row) !== input.expectedRevision || publishedRevision(row) !== input.expectedPublishedRevision) throw stale();
-  const huellaLayout = input.patch.field === 'layoutSections' && input.slug === huellaPilotSlug && row.published_at === null
+  const huellaLayout = input.patch.field === 'layoutSections' && input.slug === huellaPilotSlug
     ? normalizeHuellaLayout(input.patch.value) : null;
   if (input.patch.field === 'layoutSections' && !huellaLayout) throw missing();
   try {

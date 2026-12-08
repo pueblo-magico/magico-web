@@ -9,6 +9,9 @@ export const rehearsalPrefix = 'payload-dev-rehearsal-01-';
 export const websiteOrigin = 'https://experienciamagico.com';
 export const pilotOrigin = 'https://cms-dev-pilot.pueblo-magico-web-2pw.pages.dev';
 
+export const canPublishBuilderPages = () => process.env.PAYLOAD_ORIGIN === pilotOrigin
+  && process.env.CMS_PAYLOAD_BUILDER_ENABLED === 'true';
+
 interface Bindings { D1: D1Database; R2: R2StorageOptions['bucket'] }
 
 let local: Promise<{ env: Bindings; dispose: () => Promise<void> }> | undefined;

@@ -74,7 +74,7 @@ export type PageLayout = { version: 1; theme: 'magico' | 'festival' | 'huella' |
 const themes = new Set(['magico', 'festival', 'huella', 'retreat']);
 const own = (obj: object, key: string) => Object.hasOwn(obj, key);
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
-const localMedia = /^\/(?:uploads\/|assets\/|payload-dev\/(?:admin\/constructor-medios\/|api\/media\/file\/)|[^/]+\.(?:avif|gif|jpe?g|png|webp|svg)$)/i;
+const localMedia = /^\/(?:uploads\/|assets\/|payload-dev\/(?:admin\/constructor-medios\/|api\/(?:media\/file\/|v1\/published\/cover\/))|[^/]+\.(?:avif|gif|jpe?g|png|webp|svg)$)/i;
 
 export function layoutLink(value: string) {
   if (!value || /[\x00-\x20\x7f\\]/u.test(value)) return '';

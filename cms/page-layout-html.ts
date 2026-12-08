@@ -1,4 +1,5 @@
 import { escape } from './escape.ts';
+import { isRichText, richTextMarkup } from '../public/cms-rich-text.v1.js';
 import { layoutCatalog, layoutImage, layoutLink, layoutVideo, type LayoutNode, type PageLayout } from './page-layout.ts';
 import { layoutAppearances, layoutRecipes } from './page-layout-references.ts';
 import { fetchReservasEventOffer, type ReservasEventOffer } from './reservas-event-pricing.ts';
@@ -49,7 +50,9 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
   const title = t('title');
   const desc = t('description');
   const split = (key: string) => p(key).split('\n').map(item => item.trim()).filter(Boolean);
-  const body = (key: string) => p(key) ? `<p class="pm-layout-text">${t(key)}</p>` : '';
+  const rich = (key: string, inline = false) => isRichText(p(key)) ? richTextMarkup(p(key), inline) : t(key);
+  const body = (key: string) => !p(key) ? '' : isRichText(p(key))
+    ? `<div class="pm-layout-text">${rich(key)}</div>` : `<p class="pm-layout-text">${t(key)}</p>`;
   const small = (key: string) => p(key) ? `<small>${t(key)}</small>` : '';
   const heading = (html = title) => html ? `<h2>${html}</h2>` : '';
   const image = (key = 'src') => layoutImage(p(key)) ? `<img loading="lazy"${attr('src', layoutImage(p(key)))} alt="${t('alt')}">` : '';
@@ -57,8 +60,9 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
   const cls = `pm-layout-${node.type}`;
   const toggle = (state: string) => attr('class', cls + ' ' + state);
   const details = (key: string) => p(key) ? `<dl><dt>${escape(labels[key as keyof typeof labels])}</dt><dd>${t(key)}</dd></dl>` : '';
-  const list = (key: 'includes' | 'excludes') => p(key) ? `<h4>${labels[key]}</h4><ul>${split(key).map(item => `<li>${escape(item)}</li>`).join('')}</ul>` : '';
-  if (node.type === 'fragment') return t('text');
+  const list = (key: 'includes' | 'excludes') => !p(key) ? '' : `<h4>${labels[key]}</h4>` + (isRichText(p(key))
+    ? `<div class="pm-layout-text">${rich(key)}</div>` : `<ul>${split(key).map(item => `<li>${escape(item)}</li>`).join('')}</ul>`);
+  if (node.type === 'fragment') return rich('text', true);
   if (node.appearance !== undefined) {
     const preset = layoutAppearances[node.appearance];
     if (node.type === 'decoration') return preset.svg ?? '';
@@ -82,7 +86,7 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
       return applies('caption', 'crop') ? `<figure${toggle('pm-crop-' + p('crop'))}>${markup}${p('caption') ? `<figcaption>${t('caption')}</figcaption>` : ''}</figure>` : markup;
     }
     if (tag === 'br' || tag === 'hr') return `<${tag}${attributes}>`;
-    const text = node.type === 'button' ? t('label') : t('text');
+    const text = node.type === 'button' ? t('label') : rich('text', tag === 'p' || tag === 'span' || tag.startsWith('h'));
     const href = tag === 'a' ? attr('href', layoutLink(p('href'))) : '';
     const lead = node.type === 'section' || node.type === 'card' ? heading() + body('description') : '';
     return `<${tag}${attributes}${href}>${lead}${text || renderChildren()}${text ? (node.children ?? []).filter(child => child.type === 'decoration').map(child => renderNode(child, offers, node)).join('') : ''}</${tag}>`;
@@ -114,10 +118,10 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
     case 'panel': return parent?.type === 'tabs' ? renderChildren() : `<details class="${cls}"${node.props.open ? ' open' : ''}${parent?.type === 'faq' && parent.props.single ? attr('name', parent.id) : ''}><summary>${t('label')}</summary>${renderChildren()}</details>`;
     case 'faq': return `<div class="${cls}">${heading()}${renderChildren()}</div>`;
     case 'list': { const tag = node.props.ordered ? 'ol' : 'ul'; return `${heading()}<${tag} class="${cls}">${renderChildren()}</${tag}>`; }
-    case 'listItem': return `<li class="${cls}">${small('icon')}${t('text')}${renderChildren()}</li>`;
+    case 'listItem': return `<li class="${cls}">${small('icon')}${rich('text', true)}${renderChildren()}</li>`;
     case 'day': return `<article class="${cls}">${image()}${small('label')}${heading()}${body('description')}${renderChildren()}</article>`;
     case 'profile': return `<article class="pm-layout-card">${image()}${heading(t('name'))}${small('role')}${body('description')}${renderChildren()}${layoutLink(p('href')) ? `<a${attr('href', p('href'))}>Ver perfil</a>` : ''}</article>`;
-    case 'testimonial': return `<figure class="${cls}">${image()}<blockquote>${t('quote')}</blockquote><figcaption>${t('author')}</figcaption>${video(p('video'), p('author'))}${renderChildren()}</figure>`;
+    case 'testimonial': return `<figure class="${cls}">${image()}<blockquote>${rich('quote')}</blockquote><figcaption>${t('author')}</figcaption>${video(p('video'), p('author'))}${renderChildren()}</figure>`;
     case 'prices': {
       const shared = p('placement') !== 'individual' && p('source') !== 'reservas' ? (node.children ?? []).filter(item => item.type === 'offer').map(item => {
         const synthetic = { ...item, props: { ...item.props, title: '', currency: '', amount: '', unit: '', description: '' }, children: [] };
@@ -140,7 +144,7 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
   }
 }
 
-export async function pageLayoutPreview(layout: PageLayout, title: string, reservasOrigin?: string) {
+export async function pageLayoutPreview(layout: PageLayout, title: string, reservasOrigin?: string, publishedPath?: string) {
   const urls = new Set<string>();
   function visit(nodes: LayoutNode[]) {
     for (const node of nodes) {
@@ -153,12 +157,12 @@ export async function pageLayoutPreview(layout: PageLayout, title: string, reser
   const shell = layoutRecipes.find(recipe => recipe.theme === layout.theme)?.shell;
   const nav = layout.sections.filter(section => section.props.showInNav && section.props.anchor);
   return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="robots" content="noindex,nofollow"><title>${escape(title)} · Vista previa</title>
+    <meta name="robots" content="noindex,nofollow"><title>${escape(title)}${publishedPath ? '' : ' · Vista previa'}</title>${publishedPath ? `<link rel="canonical"${attr('href', publishedPath)}>` : ''}
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gilda+Display&family=Jost:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="/cms-layout-reference.v1.css"><link rel="stylesheet" href="/cms-layout.v1.css"><script defer src="/cms-layout-preview.v1.js"></script></head>
     <body class="pm-builder-preview"><div${attr('class', shell?.outer)}>
     <header class="pm-layout-site-header"><a href="/"><img src="/uploads/pueblo_magico_logo_marron.svg" alt="Pueblo Mágico"></a>
-      <nav aria-label="Sitio web"><a href="/">Inicio</a><a href="/agenda">Agenda</a><a href="/ubicacion">Ubicación</a></nav><a href="/payload-dev/admin/constructor">Volver al constructor</a></header>
+      <nav aria-label="Sitio web"><a href="/">Inicio</a><a href="/agenda">Agenda</a><a href="/ubicacion">Ubicación</a></nav>${publishedPath ? '' : '<a href="/payload-dev/admin/constructor">Volver al constructor</a>'}</header>
     ${nav.length ? `<nav class="pm-layout-site-header" aria-label="Secciones">${nav.map(section => `<a${attr('href', '#' + section.props.anchor)}>${escape(String(section.props.navLabel || section.props.title || section.props.anchor))}</a>`).join('')}</nav>` : ''}
     <main${attr('class', shell?.main)}>${layout.sections.map(node => renderNode(node, offers)).join('')}</main>
     <footer class="pm-layout-site-footer">Pueblo Mágico · Los Gigantes, Córdoba</footer></div></body></html>`, { headers: layoutHeaders });

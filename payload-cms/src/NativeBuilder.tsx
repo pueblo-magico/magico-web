@@ -170,6 +170,7 @@ export default function NativeBuilder({ page }: { page: string }) {
           <Button type="button" size="small" margin={false} disabled={working || !draft || formModified || formSaving || (!dirty && draft.entry.hasLayout)}
             onClick={() => void save()}>{working ? 'Procesando…' : 'Guardar diseño'}</Button>
           <Button type="button" size="small" buttonStyle="secondary" margin={false} disabled={working} onClick={() => void reload()}>Actualizar</Button>
+          {draft?.entry.publishedUrl && <Button el="anchor" newTab url={draft.entry.publishedUrl} size="small" buttonStyle="secondary" margin={false}>Abrir página publicada</Button>}
           {draft?.entry.hasLayout && <Button el="anchor" newTab url={draft.entry.previewUrl} size="small" buttonStyle="secondary" margin={false}>Vista previa guardada</Button>}
         </div>
         {formModified && <Banner type="info">Guardá primero los cambios del formulario para actualizar la versión del borrador.</Banner>}
