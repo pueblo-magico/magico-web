@@ -14,6 +14,7 @@ import { appendBuilderDraft, builderDraft, collectionsByKind, revisionOf, target
 import { canPublish } from './access.ts';
 import { agendaAmend, agendaDetails } from './builder-agenda.ts';
 import { builderPublication } from './builder-publication.ts';
+import { legacyEventReference, legacyEventReferenceCatalog, legacyReferenceLayout } from './builder-legacy-references.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { huellaPilotSlug, normalizeHuellaLayout, editHuellaLayout, huellaBlocks, huellaImages } from './huella.ts';
 import { renderHuellaPreview } from './huella-preview.ts';
@@ -134,9 +135,12 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
   input: Record<string, unknown>, browser = false) {
   if (!actions.has(action)) throw missing();
   if (action === 'access') return respond({ canEditDraft: true });
-  if (action === 'documentation') return respond({ components: layoutCatalog, recipes,
-    referenceDrafts: 'Para crear un borrador a partir de un evento existente, buscá su nombre en recipes y pasá su id como recipe al crear. Usá un título e identificador nuevos. Las fechas, tarifas y enlaces que figuran en el diseño son de la página original y necesitan revisión. El borrador nuevo queda fuera de la agenda.',
-    huella: { fields: huellaBlocks, images: huellaImages.map(photo => photo.src), operations: ['set', 'move'] } });
+  if (action === 'documentation') {
+    const legacy = await legacyEventReferenceCatalog(env, actor).catch(() => []);
+    return respond({ components: layoutCatalog, recipes: [...recipes, ...legacy],
+      referenceDrafts: 'Para crear un borrador a partir de un evento existente, buscá su nombre en recipes y pasá su id como recipe al crear. Usá un título e identificador nuevos. Las fechas, tarifas y enlaces que figuran en el diseño son de la página original y necesitan revisión. El borrador nuevo queda fuera de la agenda.',
+      huella: { fields: huellaBlocks, images: huellaImages.map(photo => photo.src), operations: ['set', 'move'] } });
+  }
   if (action === 'media') return media(payload, user, env, input);
   const { D1 } = await persistence();
   if (action === 'publish' || action === 'publication') {
@@ -163,15 +167,19 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
     }));
     return respond({ entries, total: matches.length });
   }
-  const recipe = input.recipe ? layoutRecipes.find(item => item.key === input.recipe) : undefined;
+  const staticRecipe = input.recipe ? layoutRecipes.find(item => item.key === input.recipe) : undefined;
+  const legacy = !staticRecipe && typeof input.recipe === 'string'
+    ? await legacyEventReference(env, actor, input.recipe) : undefined;
+  const recipe = staticRecipe ?? legacy?.catalog;
   if (input.recipe && !recipe) throw invalid();
-  if (action === 'open' && recipe) return respond({ template: { kind: recipe.kind, title: recipe.title, layout: referenceLayout(recipe.key) } });
+  const reference = () => legacy ? legacyReferenceLayout(legacy) : staticRecipe ? referenceLayout(staticRecipe.key)! : emptyLayout;
+  if (action === 'open' && recipe) return respond({ template: { kind: recipe.kind, title: recipe.title, layout: reference() } });
   if (action === 'compose' || action === 'create') {
     const pageKind = recipe?.kind ?? kind(input.kind);
     const slug = nativeSlug(input.slug);
     const title = typeof input.title === 'string' ? input.title.trim() : recipe?.title ?? '';
     if (!title || title.length > 110) throw invalid();
-    const initial = recipe ? referenceLayout(recipe.key)! : emptyLayout;
+    const initial = reference();
     const layout = action === 'compose' && input.operations !== undefined ? applyLayoutOperations(initial, input.operations)
       : action === 'create' && !browser ? checkedLayout(input.layout) : initial;
     const operation = action === 'create' && !browser ? staffOperation(input, owner, await hash([action, pageKind, slug, title, layout])) : null;

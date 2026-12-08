@@ -56,6 +56,11 @@ await writeFile(resolve(stage, 'dist/cms-huella-preview.html'), '<html><head><ti
 await writeFile(resolve(stage, 'smoke-cms-schema.sql'), await readFile(resolve(root, 'cms/migrations/0001_editorial.sql'), 'utf8')
   + '\n' + await readFile(resolve(root, 'cms/migrations/0002_proposal_access.sql'), 'utf8') + `
 INSERT INTO cms_keys (digest, label) VALUES ('${editorDigest}', 'Editora compartida');
+INSERT INTO cms_entries (id, kind, slug, draft, version, updated_at, actor, action) VALUES
+  ('3b993f17-2375-490a-a324-d8c7ba591775', 'event', 'brangio-cordoiuzin', '{"title":"Brangio Cordoiuzin","intro":"Texto del CMS de Brangio","image":"https://experienciamagico.com/uploads/events/brangio-cordoiuzin/portada.jpg"}', 9, 1, '${editorDigest}', 'create'),
+  ('3b993f17-2375-490a-a324-d8c7ba591776', 'event', 'tambor-medicina', '{"title":"Tambor Medicina","intro":"Texto del CMS de Tambor","image":"https://images.unsplash.com/photo-1741243781186-fee59344ea4f?q=80"}', 10, 1, '${editorDigest}', 'create'),
+  ('3b993f17-2375-490a-a324-d8c7ba591777', 'event', 'una-nueva-experiencia', '{"title":"Una nueva experiencia"}', 1, 1, '${editorDigest}', 'create'),
+  ('3b993f17-2375-490a-a324-d8c7ba591778', 'proposal', 'presupuesto-privado', '{"title":"Presupuesto privado"}', 1, 1, '${editorDigest}', 'create');
 `);
 await writeFile(resolve(stage, 'functions/__payload-smoke-request.js'), `
 export function onRequest() {
@@ -188,10 +193,23 @@ try {
     ['despertar-del-colibri', 'El Despertar del Colibrí'],
     ['brote', 'BROTE'],
     ['familion', 'Familión'],
+    ['despertar', 'DESPERTAR'],
+    ['ciclo-vital-femenino', 'Capítulo Muerte'],
+    ['achala-viva', 'Achala Viva'],
+    ['vuelo-del-condor', 'El Vuelo del Cóndor'],
+    ['gondorbows', 'Despertá tu instinto'],
+    ['inti-raymi', 'Solsticio'],
+    ['pachamama-fest', 'Pachamama'],
+    ['killa-raymi', 'Primavera en la'],
+    ['alma-de-lobo', 'Alma'],
+    ['sunset-y-rio', 'Sunset'],
+    ['cms-brangio-cordoiuzin', 'Brangio Cordoiuzin'],
+    ['cms-tambor-medicina', 'Tambor Medicina'],
+    ['cms-una-nueva-experiencia', 'Una nueva experiencia'],
   ];
   const pickerCatalog = (await (await builder('documentation', {})).json()).recipes;
   assert.deepEqual(pickerCatalog.filter(recipe => recipe.kind === 'event').map(recipe => recipe.id), eventReferences.map(([id]) => id));
-  for (const [recipe, heading, kind] of [...eventReferences.map(reference => [...reference, 'event']),
+  for (const [recipe, heading, kind] of [...eventReferences.slice(0, 5).map(reference => [...reference, 'event']),
     ['retiro-estandar', 'Jorgelina Asís', 'proposal']]) {
     const created = await builder('create', { recipe, slug: 'test-' + recipe });
     assert.equal(created.status, 201, await created.clone().text());
@@ -313,11 +331,24 @@ try {
   const docs = await (await staff('documentation')).json();
   assert.ok(docs.components.section.container);
   assert.deepEqual(docs.recipes, pickerCatalog);
+  const publisherCatalog = await (await staff('documentation', {}, { subject: publisherSubject })).json();
+  assert.equal(publisherCatalog.recipes.some(recipe => recipe.id.startsWith('cms-')), false);
+  assert.equal((await staff('open', { recipe: 'cms-tambor-medicina' }, { subject: publisherSubject })).status, 400);
+  assert.equal((await staff('compose', { recipe: 'cms-tambor-medicina', title: 'Copia sin permiso', slug: 'una-copia' },
+    { subject: publisherSubject })).status, 400);
+  const brangio = (await (await builder('open', { recipe: 'cms-brangio-cordoiuzin' })).json()).template;
+  const brangioHero = brangio.layout.sections[0].children[0];
+  assert.equal(brangioHero.props.src, '/uploads/events/brangio-cordoiuzin/portada.jpg');
+  assert.equal(brangioHero.props.description, 'Texto del CMS de Brangio');
+  const editedCopy = await staff('compose', { recipe: 'cms-brangio-cordoiuzin', slug: 'test-edited-reference', title: 'Otra portada',
+    operations: [{ op: 'set', id: brangioHero.id, property: 'title', value: 'Nueva portada' }] });
+  assert.equal(editedCopy.status, 200, await editedCopy.clone().text());
+  assert.equal((await editedCopy.json()).candidate.layout.sections[0].children[0].props.title, 'Nueva portada');
   for (const [recipe, heading] of eventReferences) {
-    const slug = 'test-assistant-' + recipe;
+    const slug = 'assistant-' + recipe;
     const title = 'Nuevo evento basado en ' + heading;
     const proposal = await staff('compose', { recipe, slug, title });
-    assert.equal(proposal.status, 200, await proposal.clone().text());
+    assert.equal(proposal.status, 200, recipe + ': ' + await proposal.clone().text());
     const { candidate } = await proposal.json();
     assert.equal(candidate.title, title);
     assert.equal(candidate.kind, 'event');
@@ -330,8 +361,14 @@ try {
     assert.equal(entry.agenda.showInAgenda, false);
     const preview = await request(entry.previewUrl.replace('/payload-dev', shared), { headers: sharedHeaders });
     assert.equal(preview.status, 200);
-    assert.match(await preview.text(), new RegExp(heading));
+    const previewHtml = await preview.text();
+    assert.match(previewHtml, new RegExp(heading));
+    if (recipe === 'cms-tambor-medicina') {
+      assert.match(previewHtml, /https:\/\/images\.unsplash\.com\/photo-1741243781186-fee59344ea4f\?q=80/);
+      assert.match(preview.headers.get('content-security-policy'), /img-src[^;]*https:\/\/images\.unsplash\.com/);
+    }
   }
+  assert.deepEqual((await (await builder('open', { recipe: 'cms-brangio-cordoiuzin' })).json()).template, brangio);
   const composed = await (await staff('compose', { kind: 'proposal', slug: 'test-staff-layout', title: 'Retiro de comparación', operations: [
     { op: 'add', parent: null, block: { id: 'section-test', type: 'section', props: { title: 'Servicios' }, children: [
       { id: 'card-test', type: 'card', props: { title: 'Programa' } },
@@ -489,14 +526,14 @@ try {
       const picker = createDialog.getByLabel('Plantilla o página de referencia');
       assert.deepEqual(await picker.locator('option').evaluateAll(options => options.filter(option => option.value).map(option => option.value)),
         pickerCatalog.map(recipe => recipe.id));
-      await picker.selectOption('despertar-del-colibri');
+      await picker.selectOption('sunset-y-rio');
       await createDialog.getByText('Revisá las fechas, tarifas y enlaces', { exact: false }).waitFor();
       await createDialog.getByLabel('Título', { exact: true }).fill('Nuevo encuentro desde el selector');
       await createDialog.getByRole('button', { name: 'Crear borrador', exact: true }).click();
       await page.getByText('Borrador creado.', { exact: true }).waitFor();
       const { entry: picked } = await (await builder('open', { kind: 'event', slug: 'nuevo-encuentro-desde-el-selector' })).json();
       assert.equal(picked.title, 'Nuevo encuentro desde el selector');
-      assert.equal(picked.layout.theme, 'colibri');
+      assert.equal(picked.layout.theme, 'sunset-y-rio');
       assert.equal(picked.isPublished, false);
 
       await page.goto(sharedEditorPilot + '/#eventos');

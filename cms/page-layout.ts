@@ -70,7 +70,10 @@ export const layoutCatalog = catalogue({
 
 export type LayoutType = keyof typeof layoutCatalog;
 export type LayoutNode = { id: string; type: LayoutType; appearance?: number; props: Record<string, Value>; children?: LayoutNode[] };
-const layoutThemes = ['magico', 'festival', 'huella', 'retreat', 'colibri', 'brote', 'familion'] as const;
+const layoutThemes = [
+  'magico', 'festival', 'huella', 'retreat', 'colibri', 'brote', 'familion', 'despertar', 'ciclo-vital-femenino',
+  'achala-viva', 'vuelo-del-condor', 'gondorbows', 'inti-raymi', 'pachamama-fest', 'killa-raymi', 'alma-de-lobo', 'sunset-y-rio',
+] as const;
 export type PageLayout = { version: 1; theme: (typeof layoutThemes)[number]; sections: LayoutNode[] };
 const themes = new Set<string>(layoutThemes);
 const own = (obj: object, key: string) => Object.hasOwn(obj, key);
@@ -84,9 +87,19 @@ export function layoutLink(value: string) {
   catch { return ''; }
 }
 
+const referenceMedia = new Map([
+  ['https://images.unsplash.com', /^\/photo-[\w-]+$/u],
+  ['https://soma-consciente.com', /^\/media\/team\/[\w-]+\.(?:avif|jpe?g|png|webp)$/iu],
+]);
+export const referenceImageOrigins = [...referenceMedia.keys()];
+
 export function layoutImage(value: string) {
-  return localMedia.test(value) && layoutLink(value) && !value.split('/').some(part => part === '.' || part === '..')
-    && !/%(?:00|2e|2f|5c|25)/i.test(value) ? value : '';
+  if (!layoutLink(value)) return '';
+  if (localMedia.test(value) && !value.split('/').some(part => part === '.' || part === '..')
+    && !/%(?:00|2e|2f|5c|25)/i.test(value)) return value;
+  if (!value.startsWith('https://')) return '';
+  const url = new URL(value);
+  return referenceMedia.get(url.origin)?.test(url.pathname) && !url.hash ? value : '';
 }
 
 export function layoutVideo(value: string): { url: string; file: boolean } | null {

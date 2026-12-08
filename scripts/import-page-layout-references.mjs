@@ -13,6 +13,16 @@ const recipes = [
   { key: 'despertar-del-colibri', theme: 'colibri', kind: 'event', title: 'El Despertar del Colibrí', path: '/el-despertar-del-colibri' },
   { key: 'brote', theme: 'brote', kind: 'event', title: 'Brote · Ronda de Mujeres', path: '/brote-ronda-de-mujeres' },
   { key: 'familion', theme: 'familion', kind: 'event', title: 'Familión', path: '/familion' },
+  { key: 'despertar', theme: 'despertar', kind: 'event', title: 'Despertar', path: '/despertar' },
+  { key: 'ciclo-vital-femenino', theme: 'ciclo-vital-femenino', kind: 'event', title: 'Ciclo Vital Femenino', path: '/ciclo-vital-femenino' },
+  { key: 'achala-viva', theme: 'achala-viva', kind: 'event', title: 'Achala Viva', path: '/achala-viva' },
+  { key: 'vuelo-del-condor', theme: 'vuelo-del-condor', kind: 'event', title: 'El Vuelo del Cóndor', path: '/el-vuelo-del-condor' },
+  { key: 'gondorbows', theme: 'gondorbows', kind: 'event', title: 'Gondorbows', path: '/gondorbows' },
+  { key: 'inti-raymi', theme: 'inti-raymi', kind: 'event', title: 'Inti Raymi · Festival de Solsticio de Invierno', path: '/inti-raymi' },
+  { key: 'pachamama-fest', theme: 'pachamama-fest', kind: 'event', title: 'Pachamama Fest', path: '/pachamama-fest' },
+  { key: 'killa-raymi', theme: 'killa-raymi', kind: 'event', title: 'Killa Raymi · Primavera en la Montaña', path: '/killa-raymi' },
+  { key: 'alma-de-lobo', theme: 'alma-de-lobo', kind: 'event', title: 'Alma de Lobo', path: '/alma-de-lobo' },
+  { key: 'sunset-y-rio', theme: 'sunset-y-rio', kind: 'event', title: 'Sunset y Río', path: '/sunset-y-rio' },
   { key: 'retiro-estandar', theme: 'retreat', kind: 'proposal', title: 'Retiro Estándar · Jorgelina Asís', path: '/presupuestos/jorgelina-asis' },
 ];
 // Saved drafts store numeric appearance IDs. Keep the existing recipes and append new appearances.
@@ -31,8 +41,13 @@ const server = createServer(async (request, response) => {
   const file = resolve(source, '.' + (extname(path) ? path : `${path}.html`));
   try {
     if (!file.startsWith(source + sep)) throw new Error('Outside reference build');
-    response.writeHead(200, { 'Content-Type': contentType[extname(file)] || 'application/octet-stream' }).end(await readFile(file));
-  } catch { response.end(); }
+    const data = await readFile(file);
+    response.writeHead(200, { 'Content-Type': contentType[extname(file)] || 'application/octet-stream' }).end(data);
+  } catch {
+    if (recipes.some(recipe => recipe.path === path)) {
+      response.writeHead(200, { 'Content-Type': contentType['.html'] }).end(await readFile(resolve(source, 'index.html')));
+    } else response.writeHead(404).end();
+  }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -52,9 +67,13 @@ try {
     await page.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     await page.goto(origin + recipe.path);
     const familion = recipe.key === 'familion';
-    const content = page.locator(familion ? '#root > div' : '#root main');
-    await content.locator('h1').waitFor();
-    const captured = await content.evaluate((main, familion) => {
+    const heading = page.locator('#root h1').first();
+    await heading.waitFor();
+    const captured = await heading.evaluate((heading, familion) => {
+      const semanticMain = heading.closest('main');
+      const main = semanticMain ?? heading.closest('section')?.parentElement;
+      if (!main) throw new Error('No se encontró el contenido principal.');
+
       function svg(node) {
         const tags = new Set(['svg','path','circle','ellipse','line','polyline','polygon','rect','g']);
         if (!tags.has(node.localName)) return '';
@@ -84,8 +103,10 @@ try {
         if (node.id.startsWith('festival-faq-')) return null;
         return data;
       }
-      const sections = familion ? main.querySelectorAll(':scope > section') : main.children;
-      return { outer: familion ? main.className : main.parentElement.className, classes: familion ? '' : main.className, sections: Array.from(sections).map(take).filter(Boolean) };
+      const sections = Array.from(main.children).filter(child => semanticMain
+        || child.matches('section') || child.contains(heading) || (child.matches('div') && child.querySelector('section')));
+      return { outer: semanticMain ? main.parentElement.className : main.className, classes: semanticMain ? main.className : '',
+        sections: sections.map(take).filter(Boolean) };
     }, familion);
     let count = 0;
     const assets = new Set();
