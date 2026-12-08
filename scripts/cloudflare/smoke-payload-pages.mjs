@@ -345,10 +345,10 @@ try {
   assert.equal(editedCopy.status, 200, await editedCopy.clone().text());
   assert.equal((await editedCopy.json()).candidate.layout.sections[0].children[0].props.title, 'Nueva portada');
   for (const [recipe, heading] of eventReferences) {
-    const slug = 'test-assistant-' + recipe;
+    const slug = 'assistant-' + recipe;
     const title = 'Nuevo evento basado en ' + heading;
     const proposal = await staff('compose', { recipe, slug, title });
-    assert.equal(proposal.status, 200, await proposal.clone().text());
+    assert.equal(proposal.status, 200, recipe + ': ' + await proposal.clone().text());
     const { candidate } = await proposal.json();
     assert.equal(candidate.title, title);
     assert.equal(candidate.kind, 'event');
