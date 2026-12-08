@@ -1,5 +1,7 @@
 'use client';
 
+import { focusedLayoutPath } from '../../cms/payload-shared-paths.ts';
+
 import { Banner, Button, Collapsible, useDocumentInfo, useFormModified, useFormProcessing } from '@payloadcms/ui';
 import { useEffect, useId, useState } from 'react';
 import { DesignSelect, PropertyInput } from './NativeBuilderInputs';
@@ -164,6 +166,9 @@ export default function NativeBuilder({ page }: { page: string }) {
   ];
 
   return <div className="native-builder" data-native-builder={page}>
+    <div className="native-builder-actions">
+      <Button el="anchor" newTab url={focusedLayoutPath(page)} size="small" margin={false}>Abrir editor en pantalla completa</Button>
+    </div>
     <Collapsible header="Constructor de página" isCollapsed={collapsed} onToggle={setCollapsed}>
       {!collapsed && <>
         <div className="native-builder-actions">

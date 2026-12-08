@@ -1,13 +1,11 @@
 import { APIError, ValidationError, type CollectionBeforeChangeHook, type CollectionBeforeOperationHook, type CollectionConfig, type Field } from 'payload';
 import { CmsError } from '../../cms/content.ts';
-import { bookingFor, verifyBookingOnPublish } from '../../cms/reservas-editorial.ts';
 import { canPublish, canUseBuilder, editContent, readContent } from './access.ts';
-import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
+import { rehearsalSlug } from './content.ts';
+import { validateEditorialSnapshot } from './editorial-snapshot.ts';
 import { payloadPath } from './paths.ts';
 import { canPublishBuilderPages, rehearsalPrefix } from './runtime.ts';
-import { huellaPilotSlug, isHuellaLayout, normalizeHuellaLayout } from '../../src/huella-sonora/layout.ts';
-import { normalizeLayout } from '../../cms/page-layout.ts';
-import { layoutAppearances } from '../../cms/page-layout-references.ts';
+import { huellaPilotSlug } from '../../src/huella-sonora/layout.ts';
 
 const dateField = (name: string, label: string): Field => ({ name, label, type: 'date', admin: { date: { pickerAppearance: 'dayOnly' } } });
 
@@ -53,7 +51,7 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
     const persisted = originalDoc?.id == null ? null : await req.payload.findByID({
       collection, id: originalDoc.id, draft: false, depth: 0, overrideAccess: true, disableErrors: true, req,
     });
-    const published = persisted?._status === 'published' ? persisted : null;
+    const published = persisted?._status === 'published' ? { ...persisted } : null;
     if (published && candidate.slug !== published.slug) {
       throw new APIError('Retirá la publicación antes de cambiar la ruta.', 409);
     }
@@ -62,33 +60,13 @@ function validateContent(collection: 'experiences' | 'proposals', kind: 'event' 
     }
     const publishing = data._status === 'published';
     try {
-      const layout = candidate.pageLayout == null ? null : normalizeLayout(candidate.pageLayout, layoutAppearances.length);
-      const huella = kind === 'event' && candidate.slug === huellaPilotSlug;
-      if (publishing && (layout || huella) && (!canPublish(req.user) || !canPublishBuilderPages())) {
+      const customDesign = candidate.pageLayout != null || (kind === 'event' && candidate.slug === huellaPilotSlug);
+      if (publishing && customDesign && (!canPublish(req.user) || !canPublishBuilderPages())) {
         throw new APIError('Se necesita permiso de publicación en el piloto DEV.', 403);
       }
-      if (layout) {
-        if (candidate.slug === huellaPilotSlug) throw new APIError('Huella Sonora usa su propio diseño en Payload.', 400);
-        if (publishing && !layout.sections.some(section => section.children?.length || section.props.title)) {
-          throw new APIError('Agregá contenido al diseño antes de publicar.', 400);
-        }
-        if (Object.hasOwn(data, 'pageLayout') || publishing) data.pageLayout = layout;
-      }
-      if (kind === 'event') {
-        if (huella) {
-          const native = normalizeHuellaLayout(candidate.layoutSections);
-          if (publishing && !native.sections.find(section => section.id === 'hero')?.props.title?.trim()) {
-            throw new APIError('Escribí el título de la portada antes de publicar.', 400);
-          }
-          data.layoutSections = native;
-        } else if (isHuellaLayout(candidate.layoutSections)) throw new APIError('Este diseño corresponde al borrador de prueba de Huella Sonora.', 400);
-        // Huella supplies its own calls to action. Calendar metadata applies to the standard event renderer.
-        const content = eventContent(huella ? { ...candidate, category: 'landing' } : candidate,
-          { publishing: publishing && (!layout || (candidate.category !== 'landing' && candidate.showInAgenda !== false)) });
-        const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
-        if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent({ ...published }) : undefined);
-        else bookingFor(content, env);
-      } else proposalContent(candidate, publishing && !layout);
+      const { layout, native } = await validateEditorialSnapshot(kind, candidate, published, publishing);
+      if (layout && (Object.hasOwn(data, 'pageLayout') || publishing)) data.pageLayout = layout;
+      if (native) data.layoutSections = native;
     } catch (error) {
       if (error instanceof APIError) throw error;
       if (error instanceof CmsError && error.fields) {

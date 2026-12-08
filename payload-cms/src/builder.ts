@@ -12,6 +12,7 @@ import { layoutMediaPath } from '../../cms/payload-shared-paths.ts';
 import type { Env } from '../../cms/store.ts';
 import { appendBuilderDraft, builderDraft, collectionsByKind, revisionOf, targetForId, type BuilderEditor, type Kind } from './builder-drafts.ts';
 import { canPublish } from './access.ts';
+import { builderPublication } from './builder-publication.ts';
 import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { huellaPilotSlug, normalizeHuellaLayout, editHuellaLayout, huellaBlocks, huellaImages } from './huella.ts';
 import { renderHuellaPreview } from './huella-preview.ts';
@@ -22,7 +23,7 @@ import { denied, invalid, isRecord, missing, positive, StaffEditorialError, stal
 import type { Experience } from './payload-types.ts';
 
 type Actor = { actor: string; issuer: string; subject: string; conversation: string };
-const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview']);
+const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication']);
 const operationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const searchable = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const respond = (data: object, status = 200) => Response.json({ version: 1, installation, ...data }, { status, headers: privateHeaders });
@@ -136,6 +137,13 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
     huella: { fields: huellaBlocks, images: huellaImages.map(photo => photo.src), operations: ['set', 'move'] } });
   if (action === 'media') return media(payload, user, env, input);
   const { D1 } = await persistence();
+  if (action === 'publish' || action === 'publication') {
+    if (browser || typeof input.id !== 'string') throw missing();
+    const target = targetForId(input.id);
+    if (!target?.id) throw missing();
+    const publication = await builderPublication(payload, D1, user, actor, action, { kind: target.kind, id: target.id }, input, input.id);
+    return respond({ publication });
+  }
   const owner = await hash([actor.issuer, actor.subject, actor.actor, actor.conversation]);
   if (action === 'list') {
     const query = input.query ?? '';

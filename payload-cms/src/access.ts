@@ -16,7 +16,8 @@ export const canUseBuilder = (user: PayloadRequest['user']) =>
   process.env.CMS_PAYLOAD_BUILDER_ENABLED === 'true' && hasRole(user, editorRoles);
 export const editContent: Access = ({ req }) => hasRole(req.user, editorRoles);
 export const manageUsers: Access = ({ req }) => hasRole(req.user, ['admin']);
-export const canPublish = (user: PayloadRequest['user']) => hasRole(user, ['publisher', 'admin']);
+export const publisherRoles = ['publisher', 'admin'] as const;
+export const canPublish = (user: PayloadRequest['user']) => hasRole(user, publisherRoles);
 
 export async function findGrant(payload: Payload, identity: Pick<WebsiteSession, 'issuer' | 'subject'>): Promise<User | undefined> {
   const result = await payload.find({
