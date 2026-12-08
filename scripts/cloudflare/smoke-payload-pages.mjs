@@ -58,7 +58,7 @@ await writeFile(resolve(stage, 'smoke-cms-schema.sql'), await readFile(resolve(r
 INSERT INTO cms_keys (digest, label) VALUES ('${editorDigest}', 'Editora compartida');
 INSERT INTO cms_entries (id, kind, slug, draft, version, updated_at, actor, action) VALUES
   ('3b993f17-2375-490a-a324-d8c7ba591775', 'event', 'brangio-cordoiuzin', '{"title":"Brangio Cordoiuzin","intro":"Texto del CMS de Brangio","image":"https://experienciamagico.com/uploads/events/brangio-cordoiuzin/portada.jpg"}', 9, 1, '${editorDigest}', 'create'),
-  ('3b993f17-2375-490a-a324-d8c7ba591776', 'event', 'tambor-medicina', '{"title":"Tambor Medicina","intro":"Texto del CMS de Tambor"}', 10, 1, '${editorDigest}', 'create');
+  ('3b993f17-2375-490a-a324-d8c7ba591776', 'event', 'tambor-medicina', '{"title":"Tambor Medicina","intro":"Texto del CMS de Tambor","image":"https://images.unsplash.com/photo-1741243781186-fee59344ea4f?q=80"}', 10, 1, '${editorDigest}', 'create');
 `);
 await writeFile(resolve(stage, 'functions/__payload-smoke-request.js'), `
 export function onRequest() {
@@ -358,7 +358,12 @@ try {
     assert.equal(entry.agenda.showInAgenda, false);
     const preview = await request(entry.previewUrl.replace('/payload-dev', shared), { headers: sharedHeaders });
     assert.equal(preview.status, 200);
-    assert.match(await preview.text(), new RegExp(heading));
+    const previewHtml = await preview.text();
+    assert.match(previewHtml, new RegExp(heading));
+    if (recipe === 'cms-tambor-medicina') {
+      assert.match(previewHtml, /https:\/\/images\.unsplash\.com\/photo-1741243781186-fee59344ea4f\?q=80/);
+      assert.match(preview.headers.get('content-security-policy'), /img-src[^;]*https:\/\/images\.unsplash\.com/);
+    }
   }
   assert.deepEqual((await (await builder('open', { recipe: 'cms-brangio-cordoiuzin' })).json()).template, brangio);
   const composed = await (await staff('compose', { kind: 'proposal', slug: 'test-staff-layout', title: 'Retiro de comparación', operations: [

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { payloadDevEnabled } from '../../cms/payload-published.ts';
 import { sharedEditor, sharedEditorAvailable } from '../../cms/payload-shared-editor.ts';
-import { layoutBrowserApi, layoutEditorPath, layoutMediaPath, sharedEditorApi, sharedEditorGrant, sharedEditorPath, sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
+import { layoutBrowserApi, layoutEditorPath, layoutMediaPath, layoutStaffApi, sharedEditorApi, sharedEditorGrant, sharedEditorPath, sharedEditorPilot } from '../../cms/payload-shared-paths.ts';
 import { isLegacyBuilderPreview } from '../../cms/page-layout-editor.ts';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
 import { matchesWebsiteCallbackTransaction, readWebsiteSession } from '../../functions/_lib/websiteOidc.ts';
@@ -63,12 +63,19 @@ export async function onRequest(context) {
   if (isSharedCallback && (!env.PAYLOAD_AUTH_SESSION_SECRET ||
     !await matchesWebsiteCallbackTransaction(request, env.PAYLOAD_AUTH_SESSION_SECRET, payloadCookieNamespace))) return next();
   if (path.startsWith('/payload-dev/_next/static/')) return env.ASSETS.fetch(request);
+  const sharedEnabled = sharedEditorAvailable(request, env);
+  const readsLegacyReference = [layoutBrowserApi, layoutStaffApi].some(prefix =>
+    path.startsWith(prefix) && ['documentation', 'open', 'compose', 'create'].includes(path.slice(prefix.length)));
   const payloadEnv = {
+    ...(builderEnabled && sharedEnabled && readsLegacyReference && {
+      CMS_DB: env.CMS_DB,
+      CMS_AUTH_ORIGIN: env.CMS_AUTH_ORIGIN,
+    }),
     ASSETS: env.ASSETS,
     D1: env.PAYLOAD_D1,
     R2: env.PAYLOAD_R2,
     PAYLOAD_WORKER_RUNTIME: '1',
-    CMS_PAYLOAD_SHARED_EDITOR_ENABLED: sharedEditorAvailable(request, env) ? 'true' : 'false',
+    CMS_PAYLOAD_SHARED_EDITOR_ENABLED: sharedEnabled ? 'true' : 'false',
     CMS_PAYLOAD_BUILDER_ENABLED: builderEnabled ? 'true' : 'false',
     PAYLOAD_ORIGIN: env.PAYLOAD_ORIGIN,
     PAYLOAD_MAGICO_AUTH_ISSUER: env.MAGICO_AUTH_ISSUER,

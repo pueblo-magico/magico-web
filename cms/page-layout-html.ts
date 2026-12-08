@@ -1,6 +1,6 @@
 import { escape } from './escape.ts';
 import { isRichText, richTextMarkup } from '../public/cms-rich-text.v1.js';
-import { layoutCatalog, layoutImage, layoutLink, layoutVideo, type LayoutNode, type PageLayout } from './page-layout.ts';
+import { layoutCatalog, layoutImage, layoutLink, layoutVideo, referenceImageOrigins, type LayoutNode, type PageLayout } from './page-layout.ts';
 import { layoutAppearances, layoutRecipes } from './page-layout-references.ts';
 import { fetchReservasEventOffer, type ReservasEventOffer } from './reservas-event-pricing.ts';
 
@@ -9,7 +9,7 @@ const labels = { deposit: 'Seña', balance: 'Saldo', installments: 'Cuotas', exp
 const amount = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 const fmt = (value: number) => escape(amount.format(value / 100));
 const attr = (key: string, value?: string) => value ? ` ${key}="${escape(value)}"` : '';
-const csp = "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const csp = "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: " + referenceImageOrigins.join(' ') + "; media-src https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 export const layoutHeaders = {
   'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store',
   'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet', 'Referrer-Policy': 'no-referrer',
