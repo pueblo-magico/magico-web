@@ -140,6 +140,16 @@ export interface Experience {
   cover?: (number | null) | Media;
   image?: string | null;
   alt?: string | null;
+  pageLayout?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  builderOperation?: string | null;
   sections?:
     | {
         title?: string | null;
@@ -169,7 +179,7 @@ export interface Experience {
     | boolean
     | null;
   /**
-   * Opcional. Al completarlo reemplaza las secciones simples y conserva los componentes importados.
+   * Diseño editorial de la página.
    */
   layoutSections?:
     | {
@@ -243,6 +253,16 @@ export interface Proposal {
   cover?: (number | null) | Media;
   image?: string | null;
   alt?: string | null;
+  pageLayout?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  builderOperation?: string | null;
   sections?:
     | {
         title?: string | null;
@@ -378,6 +398,8 @@ export interface ExperiencesSelect<T extends boolean = true> {
   cover?: T;
   image?: T;
   alt?: T;
+  pageLayout?: T;
+  builderOperation?: T;
   sections?:
     | T
     | {
@@ -413,6 +435,8 @@ export interface ProposalsSelect<T extends boolean = true> {
   cover?: T;
   image?: T;
   alt?: T;
+  pageLayout?: T;
+  builderOperation?: T;
   sections?:
     | T
     | {

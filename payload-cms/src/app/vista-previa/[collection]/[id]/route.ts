@@ -6,12 +6,15 @@ import { draftRevision, openStaffDraft } from '@/staff-drafts';
 import { staffRouteContext } from '@/staff-proof';
 import { renderHuellaPreview } from '@/huella-preview';
 import { huellaPilotSlug } from '@/huella';
+import { builderContext, renderBuilderDraft } from '@/builder';
+import { builderDraft, revisionOf } from '@/builder-drafts';
 
 export async function GET(request: Request, context: { params: Promise<{ collection: string; id: string }> }) {
   const { collection, id } = await context.params;
   const notFound = () => new Response('Vista previa no disponible.', { status: 404, headers: privateHeaders });
   const expected = authConfig().appBaseUrl;
-  const url = staffRouteContext(request)?.url ?? new URL(request.url);
+  const builder = (() => { try { return builderContext(); } catch { return null; } })();
+  const url = builder?.url ?? staffRouteContext(request)?.url ?? new URL(request.url);
   if ((!matchesOrigin(request, expected) && url.origin !== expected.origin)
     || !/^[1-9]\d{0,15}$/.test(id) || (collection !== 'experiences' && collection !== 'proposals')) return notFound();
   const payload = await getPayload({ config });
@@ -27,6 +30,18 @@ export async function GET(request: Request, context: { params: Promise<{ collect
         return new Response('El borrador cambió. Pedí una vista previa nueva.', { status: 409, headers: privateHeaders });
       }
       return await renderHuellaPreview(draft.doc.layoutSections);
+    } catch { return notFound(); }
+  }
+  if (builder && (doc.pageLayout != null || url.searchParams.has('revision'))) {
+    try {
+      const draft = await builderDraft(payload, (await persistence()).D1, user, {
+        kind: collection === 'experiences' ? 'event' : 'proposal', id: Number(id),
+      });
+      const revision = url.searchParams.get('revision');
+      if (revision !== null && revision !== String(revisionOf(draft.row))) {
+        return new Response('El borrador cambió. Pedí una vista previa nueva.', { status: 409, headers: privateHeaders });
+      }
+      return await renderBuilderDraft(draft, builder.env.RESERVAS_PUBLIC_ORIGIN);
     } catch { return notFound(); }
   }
   if (url.searchParams.has('revision')) return notFound();

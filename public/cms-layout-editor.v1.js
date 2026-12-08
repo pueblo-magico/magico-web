@@ -27,7 +27,7 @@ async function action(name, data = {}, file) {
   const response = await fetch(document.body.dataset.api + name, { method: 'POST', credentials: 'same-origin',
     headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }, body: file || JSON.stringify(data) });
   const result = await response.json();
-  if (!response.ok) throw Error(result.error || 'No pudimos completar la operación.');
+  if (!response.ok) throw Error(result.message || 'No pudimos completar la operación.');
   return result;
 }
 
@@ -49,9 +49,11 @@ function visible(node) {
   return node.type !== 'decoration' && !(node.type === 'fragment' && !String(node.props.text || '').trim());
 }
 
+const fixedTemplate = () => state.entry?.template === 'huella-sonora';
+
 function label(node) {
   const title = node.props.title || node.props.label || node.props.name || node.props.text || node.props.anchor || node.props.alt;
-  const block = state.schema.components[node.type]?.label ?? node.type;
+  const block = (fixedTemplate() ? state.schema.huella.fields[node.id]?.title : state.schema.components[node.type]?.label) ?? node.type;
   if (title) return `${block} · ${String(title).trim().slice(0, 70)}`;
   const heading = node.children?.find(child => child.type === 'heading' || child.type === 'hero');
   return heading ? `${block} · ${label(heading)}` : block;
@@ -62,15 +64,22 @@ function choose(item) {
   draw();
 }
 
-function loadEntry(entry) {
+function openEntry(entry) {
+  state.entry = entry;
+  state.layout = entry.layout;
+  state.selected = state.layout.sections[0]?.id ?? '';
+  state.dirty = false;
+  const url = new URL(window.location.href);
+  url.searchParams.set('pagina', entry.id);
+  window.history.replaceState(null, '', url);
+}
+
+function loadEntry(entry, reload = false) {
   if (!entry || (state.dirty && !confirm('¿Descartar los cambios sin guardar?'))) return;
   change(async () => {
-    const result = await action('layout-open', { id: entry });
-    state.entry = result;
-    state.layout = result.draft.pageLayout ?? result.initialLayout;
-    state.selected = state.layout.sections[0]?.id ?? '';
-    state.dirty = false;
-    message(result.draft.pageLayout ? '' : 'Guardá para crear un diseño editable para esta página.');
+    const { entry: current } = await action('open', { id: entry });
+    openEntry(current);
+    message(reload ? 'Borrador actualizado.' : current.hasLayout ? '' : 'Guardá para crear un diseño editable para esta página.');
   });
 }
 
@@ -81,18 +90,20 @@ function drawToolbar() {
     if (!state.dirty || confirm('¿Descartar los cambios sin guardar?')) createDialog();
   }, { disabled: state.pending }));
   if (!state.entry) return;
-  if (state.entry.draft.pageLayout || state.dirty) {
-    const preview = element('a', { href: document.body.dataset.preview + state.entry.id, target: '_blank', rel: 'noopener', class: 'pm-builder-action' }, 'Vista previa');
-    if (state.entry.draft.pageLayout) toolbar.append(preview);
-  }
+  toolbar.append(element('a', { href: state.entry.editorUrl, class: 'pm-builder-action' }, 'Abrir en Payload'));
+  toolbar.append(button('Actualizar', () => loadEntry(state.entry.id, true), { disabled: state.pending }));
+  if (state.entry.hasLayout) toolbar.append(element('a', {
+    href: state.entry.previewUrl, target: '_blank', rel: 'noopener', class: 'pm-builder-action',
+  }, 'Vista previa'));
   toolbar.append(button(state.pending ? 'Guardando…' : 'Guardar borrador', () => change(async () => {
-    state.entry = await action('layout-save', { id: state.entry.id, version: state.entry.version, layout: state.layout });
-    state.layout = state.entry.draft.pageLayout;
+    const { entry } = await action('save', { id: state.entry.id, revision: state.entry.revision, layout: state.layout });
+    state.entry = entry;
+    state.layout = entry.layout;
     state.dirty = false;
     const old = state.entries.find(entry => entry.id === state.entry.id);
     if (old) old.hasLayout = true;
-    message(`Borrador guardado · versión ${state.entry.version}`);
-  }), { disabled: state.pending || (!state.dirty && !!state.entry.draft.pageLayout), class: 'pm-builder-primary' }));
+    message('Borrador guardado en Payload.');
+  }), { disabled: state.pending || (!state.dirty && state.entry.hasLayout), class: 'pm-builder-primary' }));
 }
 
 function drawTree(nodes, depth = 0) {
@@ -116,10 +127,10 @@ function createDialog() {
     ...state.schema.recipes.map(item => element('option', { value: item.id }, item.title)));
   const kind = element('select', { name: 'kind' }, element('option', { value: 'event' }, 'Evento / retiro'), element('option', { value: 'proposal' }, 'Presupuesto'));
   const title = element('input', { name: 'title', maxlength: 110, required: '' });
-  const slug = element('input', { name: 'slug', maxlength: 64, required: '', pattern: '[a-z0-9]+(-[a-z0-9]+)*' });
+  const slug = element('input', { name: 'slug', maxlength: 39, required: '', pattern: '[a-z0-9]+(-[a-z0-9]+)*' });
   title.addEventListener('input', () => {
     if (slug.dataset.edited) return;
-    slug.value = title.value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64).replace(/-$/, '');
+    slug.value = title.value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 39).replace(/-$/, '');
   });
   slug.addEventListener('input', () => { slug.dataset.edited = 'true'; });
   recipe.addEventListener('change', () => {
@@ -130,12 +141,9 @@ function createDialog() {
   const form = element('form', { onsubmit: event => {
     event.preventDefault();
     change(async () => {
-      const result = await action('layout-create', { recipe: recipe.value, kind: kind.value, title: title.value, slug: slug.value });
-      state.entry = result;
-      state.layout = result.draft.pageLayout;
-      state.entries.unshift({ id: result.id, kind: result.kind, title: result.draft.title, slug: result.slug, hasLayout: true });
-      state.selected = state.layout.sections[0]?.id ?? '';
-      state.dirty = false;
+      const { entry } = await action('create', { recipe: recipe.value, kind: kind.value, title: title.value, slug: slug.value });
+      openEntry(entry);
+      state.entries.unshift(entry);
       dialog.close();
       message('Borrador creado.');
     });
@@ -153,7 +161,7 @@ function mediaDialog(field, apply) {
     const file = event.target.files[0];
     if (!file) return;
     upload.disabled = true;
-    try { const imported = await action('layout-upload', {}, file); apply(imported.src); dialog.close(); }
+    try { const imported = await action('upload', {}, file); apply(imported.src); dialog.close(); }
     catch (error) { resultStatus.textContent = error.message; }
     finally { upload.disabled = false; }
   } });
@@ -169,7 +177,7 @@ function mediaDialog(field, apply) {
     next.disabled = true;
     if (!append) list.replaceChildren();
     try {
-      const response = await action('list-media', { query: search.value, offset, limit: 30 });
+      const response = await action('media', { query: search.value, offset, limit: 30 });
       for (const image of response.images) add(image.src, image.name);
       offset = response.nextOffset;
       next.hidden = offset === null;
@@ -226,7 +234,8 @@ function fieldEditor(node, key, field) {
   const initial = node.props[key] ?? field.initial;
   const props = { id: 'layout-field-' + key };
   let input;
-  if (field.kind === 'select') input = element('select', props, ...field.options.map(value => element('option', { value, selected: value === initial }, value)));
+  if (field.kind === 'select') input = element('select', props, ...field.options.map(value =>
+    element('option', { value, selected: value === initial }, fixedTemplate() ? value.split('/').at(-1) : value)));
   else if (field.kind === 'rich') input = element('textarea', { ...props, value: initial, rows: 4, maxlength: 6000 });
   else if (field.kind === 'flag') input = element('input', { ...props, type: 'checkbox', checked: initial });
   else input = element('input', { ...props, type: field.kind === 'number' ? 'number' : 'text', value: initial, maxlength: 1024 });
@@ -270,8 +279,8 @@ function manipulate(item) {
   node.type === 'section' && parent ? element('option', { value: 'root' }, 'Nivel principal') : null,
   ...targets.map(row => element('option', { value: row.node.id }, label(row.node))));
   return element('div', { class: 'pm-builder-actions' }, button('Subir', () => move(-1), { disabled: index === 0 }),
-    button('Bajar', () => move(1), { disabled: index >= nodes.length - 1 }), select,
-    button('Eliminar', () => {
+    button('Bajar', () => move(1), { disabled: index >= nodes.length - 1 }), fixedTemplate() ? null : select,
+    fixedTemplate() ? null : button('Eliminar', () => {
       if (!confirm(`¿Eliminar «${label(node)}» y lo que contiene?`)) return;
       nodes.splice(index, 1); state.selected = parent?.id ?? state.layout.sections[0]?.id ?? ''; update();
     }));
@@ -286,23 +295,30 @@ function draw() {
   const editor = element('section', { class: 'pm-builder-fields' });
   root.replaceChildren(sidebar, editor);
   if (!state.layout) { editor.append(element('p', {}, 'Elegí un borrador o creá una página para empezar.')); return; }
-  sidebar.append(element('h2', {}, 'Estructura'), button('+ Agregar sección', () => insertDialog(null)), drawTree(state.layout.sections));
+  sidebar.append(element('h2', {}, 'Estructura'), ...(fixedTemplate() ? [] : [button('+ Agregar sección', () => insertDialog(null))]), drawTree(state.layout.sections));
   const selected = walk(state.layout.sections).find(item => item.node.id === state.selected);
-  editor.append(element('h2', {}, state.entry.draft.title));
+  editor.append(element('h2', {}, state.entry.title));
   if (!selected) { editor.append(element('p', {}, 'Seleccioná un componente para editarlo.')); return; }
   const { node } = selected;
-  const config = state.schema.components[node.type];
+  const config = fixedTemplate() ? state.schema.huella.fields[node.id] : state.schema.components[node.type];
   editor.append(element('h3', {}, label(node)), manipulate(selected));
   if (config.container) editor.append(button('+ Agregar componente dentro', () => insertDialog(node)));
   if (node.appearance !== undefined && node.children?.some(child => child.type === 'fragment' || child.type === 'reference') && ['heading','richText','button'].includes(node.type)) {
     editor.append(element('p', {}, 'Podés editar los detalles de texto que aparecen en su interior o reemplazarlos con este campo.'));
   }
-  for (const [key, field] of Object.entries(config.fields)) editor.append(fieldEditor(node, key, field));
+  for (const [key, field] of Object.entries(config.fields)) {
+    const definition = !fixedTemplate() ? field : field.kind === 'image' ? {
+      ...field, kind: 'select', options: state.schema.huella.images,
+    } : { ...field, kind: field.kind === 'lines' || field.initial.length > 110 ? 'rich' : field.kind };
+    editor.append(fieldEditor(node, key, definition));
+  }
 }
 
 window.addEventListener('beforeunload', event => { if (state.dirty) { event.preventDefault(); event.returnValue = ''; } });
 change(async () => {
-  const [schema, pages] = await Promise.all([action('layout-schema'), action('list')]);
+  const [schema, pages] = await Promise.all([action('documentation'), action('list')]);
   state.schema = schema;
   state.entries = pages.entries;
+  const selected = new URLSearchParams(window.location.search).get('pagina');
+  if (state.entries.some(entry => entry.id === selected)) openEntry((await action('open', { id: selected })).entry);
 });

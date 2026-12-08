@@ -123,11 +123,11 @@ export async function saveStaffDraft(payload: Payload, db: D1Database, user: Edi
     db.prepare(`INSERT INTO _experiences_v (
       parent_id, version_title, version_slug, version_legacy_id, version_intro, version_cover_id, version_image, version_alt,
       version_category, version_start, version_end, version_location, version_show_in_agenda, version_cta_label, version_cta_url,
-      version_hero, version_layout_sections, version_last_edited_by_id, version_updated_at, version_created_at,
+      version_hero, version_layout_sections, version_page_layout, version_last_edited_by_id, version_updated_at, version_created_at,
       version__status, created_at, updated_at, latest
     ) SELECT v.parent_id, COALESCE(?, v.version_title), v.version_slug, v.version_legacy_id, COALESCE(?, v.version_intro),
       v.version_cover_id, v.version_image, v.version_alt, v.version_category, v.version_start, v.version_end, v.version_location,
-      v.version_show_in_agenda, v.version_cta_label, v.version_cta_url, v.version_hero, COALESCE(?, v.version_layout_sections),
+      v.version_show_in_agenda, v.version_cta_label, v.version_cta_url, v.version_hero, COALESCE(?, v.version_layout_sections), v.version_page_layout,
       ?, op.saved_at, v.version_created_at, 'draft', op.saved_at, op.saved_at, 1
       FROM _experiences_v v JOIN payload_staff_operations op ON op.base_version_id = v.id
       WHERE op.operation_id = ? AND op.attempt_id = ?`).bind(

@@ -31,7 +31,7 @@ export function eventContent(doc: Record<string, unknown>, options: { publishing
 }
 
 export function proposalContent(doc: Record<string, unknown>, publishing = false) {
-  return normalize('proposal', { ...doc, validThrough: date(doc.validThrough) }, publishing) as ProposalContent;
+  return normalize('proposal', { ...doc, pageLayout: undefined, validThrough: date(doc.validThrough) }, publishing) as ProposalContent;
 }
 
 export function publishedEvent(doc: EditorialDoc, origin: string) {

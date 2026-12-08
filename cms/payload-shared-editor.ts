@@ -1,8 +1,8 @@
 import { CmsError } from './content.ts';
 import { editorialAction } from './editorial-api.ts';
 import { editorShell, notFound } from './html.ts';
-import { isLayoutPath, sharedEditorApi, sharedEditorGrant, sharedEditorPath, sharedEditorPilot } from './payload-shared-paths.ts';
-import { pageLayoutAction } from './page-layout-editor.ts';
+import { sharedEditorApi, sharedEditorGrant, sharedEditorPath, sharedEditorPilot } from './payload-shared-paths.ts';
+import { readLegacyBuilderPreview } from './page-layout-editor.ts';
 import { body, json, privateHeaders, ready, sameOrigin, type Env } from './store.ts';
 import { cmsWebsiteAuth, editorForIdentity } from './website-access.ts';
 
@@ -37,17 +37,15 @@ async function readGrant(request: Request, dispatch: DispatchGrant) {
   return { issuer: grant.issuer, subject: grant.subject, canPublish: grant.role !== 'editor' };
 }
 
-export async function sharedEditor(request: Request, env: Env, dispatchGrant: DispatchGrant) {
+export async function sharedEditor(request: Request, env: Env, dispatchGrant: DispatchGrant, legacyPreview = false) {
   const path = new URL(request.url).pathname;
-  const builder = isLayoutPath(path);
-  const isScreen = path === sharedEditorPath || (builder && !path.startsWith(sharedEditorApi));
+  const isScreen = path === sharedEditorPath || legacyPreview;
   if (!sharedEditorAvailable(request, env)) return new Response(null, { status: 404, headers: privateHeaders });
-  if (builder && env.CMS_PAYLOAD_BUILDER_ENABLED !== 'true') return new Response(null, { status: 404, headers: privateHeaders });
   if (request.method !== (isScreen ? 'GET' : 'POST')) {
     return json({ error: 'Método no permitido.' }, 405, { Allow: isScreen ? 'GET' : 'POST' });
   }
   const action = path.startsWith(sharedEditorApi) ? path.slice(sharedEditorApi.length) : '';
-  if (!isScreen && !builder && !drafts.has(action) && !publishing.has(action)) return json({ error: 'No encontramos esa acción.' }, 404);
+  if (!isScreen && !drafts.has(action) && !publishing.has(action)) return json({ error: 'No encontramos esa acción.' }, 404);
   try {
     if (!isScreen) sameOrigin(request);
     const config = cmsWebsiteAuth(env, request);
@@ -56,7 +54,7 @@ export async function sharedEditor(request: Request, env: Env, dispatchGrant: Di
     if (grant.issuer !== config.issuer) throw new CmsError(403, 'La cuenta no corresponde a este ambiente.', 'cms_access_denied');
     if (publishing.has(action) && !grant.canPublish) throw new CmsError(403, 'Tu cuenta solo puede guardar borradores.');
     const actor = await editorForIdentity(db, grant);
-    if (builder) return await pageLayoutAction(request, env, db, actor, action);
+    if (legacyPreview) return await readLegacyBuilderPreview(request, env, db);
     if (isScreen) return editorShell(false, { canPublish: grant.canPublish });
     const input = await body(request);
     if (action === 'create' && input.publish === true && !grant.canPublish) {

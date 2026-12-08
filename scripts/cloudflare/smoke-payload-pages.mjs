@@ -40,7 +40,10 @@ assert.equal(statements.length, [...up.matchAll(/await db\.run/g)].length);
 const staffMigration = (await readFile(resolve(root, 'payload-cms/src/migrations/20261207_140000_staff_editorial.ts'), 'utf8')).split('export async function down(')[0];
 const staffStatements = [...staffMigration.matchAll(/await db\.run\(sql`((?:\\`|[^`])*)`\)/g)].map(item => item[1].replaceAll('\\`', '`'));
 assert.ok(staffStatements.length > 0);
-await writeFile(resolve(stage, 'smoke-payload-schema.sql'), [...statements, ...staffStatements].join(';\n') + `;
+const builderMigration = (await readFile(resolve(root, 'payload-cms/src/migrations/20261208_100000_native_builder.ts'), 'utf8')).split('export async function down(')[0];
+const builderStatements = [...builderMigration.matchAll(/await db\.run\(sql`([^`]*)`\)/g)].map(item => item[1]);
+assert.equal(builderStatements.length, 8);
+await writeFile(resolve(stage, 'smoke-payload-schema.sql'), [...statements, ...staffStatements, ...builderStatements].map(statement => statement.trim().replace(/;$/, '') + ';').join('\n') + `
 INSERT INTO users (name, email, role, active, oidc_issuer, oidc_subject)
   VALUES ('Editora compartida', 'editora@example.test', 'editor', 1, '${issuer}', '${editorSubject}');
 ` + huellaPilotSeed({ issuer, subject: editorSubject, timestamp: '2026-12-07T10:00:00.000Z' }));
@@ -159,24 +162,27 @@ try {
   assert.match(await layoutShell.text(), /Constructor de páginas/);
   assert.equal((await request(shared + '/admin/constructor', { redirect: 'manual' })).status, 303);
   assert.equal((await request('/payload-dev/admin/constructor', { redirect: 'manual' })).status, 404);
-  const builder = (action, input) => request(shared + '/api/v1/shared-cms/' + action, {
+  const builder = (action, input) => request(shared + '/api/v1/layout/browser/' + action, {
     method: 'POST', headers: sharedHeaders, body: JSON.stringify(input),
   });
+  assert.equal((await request(shared + '/api/v1/shared-cms/layout-create', {
+    method: 'POST', headers: sharedHeaders, body: '{"recipe":"raiz-sonora"}',
+  })).status, 404);
   for (const [recipe, heading, kind] of [['raiz-sonora', 'RAÍZ', 'event'], ['huella-sonora', 'HUELLA SONORA', 'event'],
     ['retiro-estandar', 'Jorgelina Asís', 'proposal']]) {
-    const created = await builder('layout-create', { recipe, slug: 'test-' + recipe });
+    const created = await builder('create', { recipe, slug: 'test-' + recipe });
     assert.equal(created.status, 201, await created.clone().text());
-    const entry = await created.json();
+    const { entry } = await created.json();
     assert.equal(entry.kind, kind);
     assert.equal(entry.isPublished, false);
-    assert.ok(entry.draft.pageLayout.sections.every(section => section.type === 'section'));
-    const previewPath = shared + '/admin/constructor-preview/' + entry.id;
+    assert.ok(entry.layout.sections.every(section => section.type === 'section'));
+    const previewPath = entry.previewUrl.replace('/payload-dev', shared);
     const preview = await request(previewPath, { headers: sharedHeaders });
     assert.equal(preview.status, 200);
     assert.match(preview.headers.get('x-robots-tag'), /noindex/);
     assert.match(await preview.text(), new RegExp(heading));
-    assert.equal((await request(previewPath, { redirect: 'manual' })).status, 303);
-    const layout = structuredClone(entry.draft.pageLayout);
+    assert.equal((await request(previewPath, { redirect: 'manual' })).status, 404);
+    const layout = structuredClone(entry.layout);
     layout.sections.push({ id: 'new-section', type: 'section', props: {}, children: [
       { id: 'new-grid', type: 'grid', props: { columns: '2' }, children: [
         { id: 'new-card', type: 'card', props: { title: 'Una tarjeta' }, children: [
@@ -185,29 +191,37 @@ try {
         ] },
       ] },
     ] });
-    const saved = await builder('layout-save', { id: entry.id, version: entry.version, layout });
+    const saved = await builder('save', { id: entry.id, revision: entry.revision, layout });
     assert.equal(saved.status, 200, await saved.clone().text());
-    const edited = await saved.json();
-    assert.equal(edited.version, entry.version + 1);
-    assert.deepEqual((await (await builder('open', { id: entry.id })).json()).draft, edited.draft);
-    assert.equal((await builder('layout-save', { id: entry.id, version: entry.version, layout })).status, 409);
-    const html = await (await request(previewPath, { headers: sharedHeaders })).text();
+    const { entry: edited } = await saved.json();
+    assert.ok(edited.revision > entry.revision);
+    assert.deepEqual((await (await builder('open', { id: entry.id })).json()).entry.layout, edited.layout);
+    assert.equal((await builder('save', { id: entry.id, revision: entry.revision, layout })).status, 409);
+    assert.equal((await request(previewPath, { headers: sharedHeaders })).status, 409);
+    const html = await (await request(edited.previewUrl.replace('/payload-dev', shared), { headers: sharedHeaders })).text();
     assert.match(html, /Cambio local en el árbol/);
     assert.match(html, /www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
-    const { pageLayout, ...legacyDraft } = edited.draft;
-    const sharedSaved = await builder('save', { id: entry.id, version: edited.version, draft: { ...legacyDraft, intro: 'Texto del editor compartido' } });
-    assert.equal(sharedSaved.status, 200, await sharedSaved.clone().text());
-    assert.deepEqual((await sharedSaved.json()).draft.pageLayout, pageLayout);
+    const collection = kind === 'event' ? 'experiences' : 'proposals';
+    const changed = await request(shared + '/api/' + collection + '/' + entry.id.split('-')[1] + '?draft=true', {
+      method: 'PATCH', headers: sharedHeaders, body: JSON.stringify({ title: 'Título desde Payload', intro: 'Texto del formulario nativo' }),
+    });
+    assert.equal(changed.status, 200, await changed.clone().text());
+    const reopened = (await (await builder('open', { id: entry.id })).json()).entry;
+    assert.equal(reopened.title, 'Título desde Payload');
+    assert.deepEqual(reopened.layout, edited.layout);
+    assert.equal((await builder('save', { id: entry.id, revision: edited.revision, layout })).status, 409);
     assert.equal((await request('/eventos/test-' + recipe)).status, 404);
   }
   const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3W0AAAAASUVORK5CYII=', 'base64');
-  const uploaded = await request(shared + '/api/v1/shared-cms/layout-upload', { method: 'POST', headers: sharedHeaders, body: tinyPng });
+  const uploaded = await request(shared + '/api/v1/layout/browser/upload', {
+    method: 'POST', headers: { ...sharedHeaders, 'Content-Type': 'application/octet-stream' }, body: tinyPng,
+  });
   assert.equal(uploaded.status, 201, await uploaded.clone().text());
   const mediaPath = (await uploaded.json()).src.replace('/payload-dev', shared);
   const mediaResponse = await request(mediaPath, { headers: sharedHeaders });
   assert.equal(mediaResponse.headers.get('content-type'), 'image/png');
   assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()), tinyPng);
-  assert.equal((await request(mediaPath, { redirect: 'manual' })).status, 303);
+  assert.ok([401, 403, 404].includes((await request(mediaPath, { redirect: 'manual' })).status));
   const layoutApi = layoutStaffApi.replace('/payload-dev', shared);
   const staff = (action, input = {}, options = {}) => {
     const tag = options.nativeHuella ? '8c77' : '8c76';
@@ -235,7 +249,7 @@ try {
     ] } },
   ] })).json();
   assert.equal((await staff('open', { kind: 'proposal', slug: 'test-staff-layout' })).status, 404);
-  const created = await staff('create', composed.candidate);
+  const created = await staff('create', { ...composed.candidate, operationId: crypto.randomUUID() });
   assert.equal(created.status, 201, await created.clone().text());
   const createdEntry = (await created.json()).entry;
   assert.equal(createdEntry.isPublished, false);
@@ -245,21 +259,26 @@ try {
   ] })).json();
   assert.equal(plan.changes[0].after, 'Programa confirmado');
   assert.equal((await (await staff('open', { id: createdEntry.id })).json()).entry.layout.sections[0].children[0].props.title, 'Programa');
-  const edit = { id: createdEntry.id, revision: read.entry.revision, layout: plan.candidate.layout };
+  const edit = { id: createdEntry.id, revision: read.entry.revision, layout: plan.candidate.layout, operationId: crypto.randomUUID() };
   assert.equal((await staff('save', edit)).status, 200);
-  assert.equal((await staff('save', edit)).status, 409);
+  assert.equal((await staff('save', edit)).status, 200);
+  assert.equal((await staff('save', { ...edit, operationId: crypto.randomUUID() })).status, 409);
   const draft = (await (await staff('open', { id: createdEntry.id })).json()).entry;
+  assert.equal(draft.lastOperationId, edit.operationId);
+  assert.deepEqual((await (await builder('open', { id: createdEntry.id })).json()).entry.layout, draft.layout);
   const privateLink = (await (await staff('preview', { id: draft.id, revision: draft.revision })).json()).preview.url;
   const path = privateLink.replace(sharedEditorPilot + '/payload-dev', shared);
-  assert.equal((await request(path, { redirect: 'manual' })).status, 303);
+  assert.equal((await request(path, { redirect: 'manual' })).status, 404);
   assert.match(await (await request(path, { headers: sharedHeaders })).text(), /Programa confirmado/);
-  assert.equal((await request(path.replace('revision=2', 'revision=1'), { headers: sharedHeaders })).status, 409);
+  assert.equal((await request(path.replace(String(draft.revision), String(edit.revision)), { headers: sharedHeaders })).status, 409);
   const huella = (action, input) => staff(action, input, { nativeHuella: true });
   const nativeOpened = await huella('open');
   assert.equal(nativeOpened.status, 200, await nativeOpened.clone().text());
   const nativeDraft = (await nativeOpened.json()).entry;
   assert.equal(nativeDraft.title, 'Huella Sonora');
   assert.equal(nativeDraft.layout.sections.length, 13);
+  const fromBuilder = (await (await builder('open', { id: 'event-' + nativeDraft.id })).json()).entry;
+  assert.deepEqual(fromBuilder.layout, nativeDraft.layout);
   const amendment = await huella('amend', { id: nativeDraft.id, revision: nativeDraft.revision, operations: [
     { op: 'set', id: 'explore-items-1', property: 'title', value: 'Huella interconectada' },
   ] });

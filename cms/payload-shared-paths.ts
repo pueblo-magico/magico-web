@@ -6,8 +6,4 @@ export const layoutEditorPath = '/payload-dev/admin/constructor';
 export const layoutPreviewPath = '/payload-dev/admin/constructor-preview/';
 export const layoutMediaPath = '/payload-dev/admin/constructor-medios/';
 export const layoutStaffApi = '/payload-dev/api/v1/layout/editorial/';
-
-export function isLayoutPath(path: string) {
-  return path === layoutEditorPath || path.startsWith(layoutPreviewPath) || path.startsWith(layoutMediaPath)
-    || path.startsWith(sharedEditorApi + 'layout-');
-}
+export const layoutBrowserApi = '/payload-dev/api/v1/layout/browser/';
