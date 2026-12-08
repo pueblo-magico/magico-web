@@ -27,7 +27,7 @@ export async function validateEditorialSnapshot(kind: 'event' | 'proposal', cand
       }
     } else if (isHuellaLayout(candidate.layoutSections)) throw new CmsError(400, 'Este diseño corresponde al borrador de prueba de Huella Sonora.');
     // Huella supplies its own calls to action. Calendar metadata applies to the standard event renderer.
-    const content = eventContent(huella ? { ...candidate, category: 'landing' } : candidate,
+    const content = eventContent(huella && candidate.showInAgenda !== true ? { ...candidate, category: 'landing' } : candidate,
       { publishing: publishing && (!layout || (candidate.category !== 'landing' && candidate.showInAgenda !== false)) });
     const env = { RESERVAS_PUBLIC_ORIGIN: process.env.RESERVAS_PUBLIC_ORIGIN };
     if (publishing) await verifyBookingOnPublish(content, env, published ? eventContent(published) : undefined);

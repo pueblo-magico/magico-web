@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import type { Payload } from 'payload';
 import type { PageLayout } from '../../cms/page-layout.ts';
+import { agendaColumns, type AgendaPatch } from './builder-agenda.ts';
 import { editorRoles } from './access.ts';
 import { rehearsalSlug } from './content.ts';
 import { missing, stale } from './staff-proof.ts';
@@ -52,11 +53,16 @@ export async function builderDraft(payload: Payload, db: D1Database, user: Build
 // Payload D1 adapter's normal createVersion sequence cannot condition the
 // version insert on the base revision observed by the builder.
 export async function appendBuilderDraft(db: D1Database, user: BuilderEditor, current: Awaited<ReturnType<typeof builderDraft>>,
-  layout: PageLayout, operation: string) {
+  layout: PageLayout | undefined, operation: string, agenda?: AgendaPatch) {
   const { row, kind, doc } = current;
   const collection = collectionsByKind[kind];
   const versions = `_${collection}_v`;
-  const columns = snapshotColumns(kind).map(column => 'version_' + column);
+  const columns = snapshotColumns(kind);
+  const updates = new Map<string, string | number | null>(Object.entries(agenda ?? {}).map(([key, value]) => {
+    const column = agendaColumns[key as keyof AgendaPatch];
+    const stored = key === 'start' || key === 'end' ? value ? String(value) + 'T12:00:00.000Z' : null : typeof value === 'boolean' ? Number(value) : value;
+    return [column, stored];
+  }));
   const timestamp = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
   const roles = editorRoles.map(() => '?').join(', ');
   const inserted = `(SELECT id FROM ${versions} WHERE parent_id=? AND updated_at=? AND version_builder_operation=?)`;
@@ -66,15 +72,17 @@ export async function appendBuilderDraft(db: D1Database, user: BuilderEditor, cu
     .bind(...insertKey, row.id, ...insertKey);
 
   const result = await db.batch([
-    db.prepare(`INSERT INTO ${versions} (parent_id, ${columns.join(', ')},
+    db.prepare(`INSERT INTO ${versions} (parent_id, ${columns.map(column => 'version_' + column).join(', ')},
       version_page_layout, version_builder_operation, version_last_edited_by_id,
       version_updated_at, version__status, created_at, updated_at, latest)
-    SELECT v.parent_id, ${columns.map(column => 'v.' + column).join(', ')}, ?, ?, ?, ?, 'draft', ?, ?, 1
+    SELECT v.parent_id, ${columns.map(column => updates.has(column) ? '?' : 'v.version_' + column).join(', ')},
+      ${layout ? '?' : 'v.version_page_layout'}, ?, ?, ?, 'draft', ?, ?, 1
     FROM ${versions} v JOIN ${collection} document ON document.id=v.parent_id
     WHERE v.id=? AND v.parent_id=? AND v.version_slug=? AND v.latest=1 AND v.updated_at=?
       AND (${publishedAt}) IS ? AND ${laterVersion(versions)}
       AND EXISTS (SELECT 1 FROM users WHERE id=? AND oidc_issuer=? AND oidc_subject=? AND active=1 AND role IN (${roles}))`)
-      .bind(JSON.stringify(layout), operation, user.id, timestamp, timestamp, timestamp,
+      .bind(...columns.flatMap(column => updates.has(column) ? [updates.get(column)!] : []), ...(layout ? [JSON.stringify(layout)] : []),
+        operation, user.id, timestamp, timestamp, timestamp,
         row.id, row.parent_id, doc.slug, row.updated_at, row.published_at, user.id, user.oidcIssuer, user.oidcSubject, ...editorRoles),
     copyRows(versions + '_version_sections', 'title, text, image, alt, _uuid'),
     ...(tables[kind].lines ? [copyRows(versions + '_version_lines', 'label, quantity, amount_minor, _uuid')] : []),
