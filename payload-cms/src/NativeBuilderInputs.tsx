@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, CheckboxInput, SelectInput, TextInput, TextareaInput } from '@payloadcms/ui';
+import { Button, CheckboxInput, FieldLabel, ReactSelect, TextInput, TextareaInput } from '@payloadcms/ui';
 import { useState, type ChangeEvent } from 'react';
 import { builderRequest, type FieldSpec, type Media, type Value } from './native-builder-client';
 
@@ -8,8 +8,11 @@ export function DesignSelect({ name, label, options, value, onChange }: {
   name: string; label: string; options: { label: string; value: string }[]; value?: string;
   onChange(value: string): void;
 }) {
-  return <SelectInput name={name} path={name} label={label} options={options} value={value}
-    onChange={option => { if (option && 'value' in option && typeof option.value === 'string') onChange(option.value); }} />;
+  return <div className="field-type select">
+    <FieldLabel htmlFor={name} label={label} />
+    <ReactSelect inputId={name} isClearable={false} options={options} value={options.find(option => option.value === value) ?? []}
+      onChange={option => { if (option && 'value' in option && typeof option.value === 'string') onChange(option.value); }} />
+  </div>;
 }
 
 export function PropertyInput({ name, field, value, onChange, images }: {
