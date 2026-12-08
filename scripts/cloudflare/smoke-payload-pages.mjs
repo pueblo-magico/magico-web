@@ -335,7 +335,7 @@ try {
       const id = 'event-' + nativeDraft.id;
       await page.goto(sharedEditorPilot + '/payload-dev/admin/collections/experiences/' + nativeDraft.id);
       const editor = page.locator(`[data-native-builder="${id}"]`);
-      await editor.getByText('Constructor de página', { exact: true }).click();
+      await editor.locator('button.collapsible__toggle').click();
       await editor.getByLabel('Título', { exact: true }).fill('Portada desde el editor nativo');
       await editor.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
       await editor.getByText('Diseño guardado como borrador.', { exact: true }).waitFor();
@@ -346,7 +346,19 @@ try {
       const html = await request(previewLink.replace('/payload-dev', shared), { headers: sharedHeaders });
       assert.match(await html.text(), /Portada desde el editor nativo/);
       assert.equal((await (await huella('open')).json()).entry.revision, sharedEntry.revision);
-      console.log('Verified saving the inline Payload editor in Chromium and reopening the same draft and preview.');
+
+      await page.goto(sharedEditorPilot + createdEntry.editorUrl);
+      const inlineProposal = page.locator(`[data-native-builder="${createdEntry.id}"]`);
+      await inlineProposal.locator('button.collapsible__toggle').click();
+      await inlineProposal.getByRole('combobox', { name: 'Componente nuevo' }).fill('Tarjeta');
+      await page.getByRole('option', { name: 'Tarjeta', exact: true }).click();
+      await inlineProposal.getByRole('button', { name: 'Agregar dentro', exact: true }).click();
+      await inlineProposal.getByLabel('Título', { exact: true }).fill('Tarjeta desde Payload');
+      await inlineProposal.getByRole('button', { name: 'Guardar diseño', exact: true }).click();
+      await inlineProposal.getByText('Diseño guardado como borrador.', { exact: true }).waitFor();
+      const browserProposal = (await (await builder('open', { id: createdEntry.id })).json()).entry;
+      assert.ok(browserProposal.layout.sections[0].children.some(child => child.props.title === 'Tarjeta desde Payload'));
+      console.log('Verified Chromium saves the inline event and nested proposal edits and reopens the same drafts through the shared API.');
     } finally { await browser.close(); }
   }
   assert.equal((await request(shared + '/api/v1/shared-editor-grant', { headers: sharedHeaders })).status, 404);
