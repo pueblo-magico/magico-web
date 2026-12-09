@@ -5,6 +5,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { onRequestPost as logout } from '../functions/api/v1/auth/logout.ts';
 import { onRequestGet as readWebsiteSessionResponse } from '../functions/api/v1/session.ts';
 import { readWebsiteAuthConfig } from '../functions/_lib/websiteAuthConfig.ts';
+import { previewReturnTo } from '../payload-cms/src/preview-auth.ts';
 import { serializeWebsiteCookie, websiteCookieName } from '../functions/_lib/websiteAuthCookies.ts';
 import { sealWebsiteValue, unsealWebsiteValue } from '../functions/_lib/websiteAuthCrypto.ts';
 import {
@@ -149,20 +150,29 @@ test('OIDC returns the editor to its original CMS page and rejects outside desti
   }
   const payloadConfig = { ...config, sessionSecret: 'a-separate-payload-session-secret-fixture', scope: {
     accountPath: '/payload-dev/cuenta', cookieNamespace: 'magico_payload',
-  } };
-  const start = await beginWebsiteLogin(payloadConfig);
-  const parameters = new URL(start.headers.get('Location')).searchParams;
-  idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })
-    .setIssuer(config.issuer).setSubject('editor-1').setAudience(config.clientId).setExpirationTime('5m').sign(privateKey);
-  const callback = new Request(expectedCallback + '?' + new URLSearchParams({
-    state: parameters.get('state'), code: 'local-code',
-  }), { headers: { Cookie: start.headers.get('Set-Cookie').split(';')[0] } });
-  const completed = await completeWebsiteCallback(callback, payloadConfig);
-  assert.equal(completed.headers.get('Location'), appOrigin + '/payload-dev/cuenta');
-  const payloadCookie = completed.headers.getSetCookie().find(value => value.startsWith('__Host-magico_payload_session=')).split(';')[0];
-  const request = new Request(appOrigin + '/payload-dev/cuenta', { headers: { Cookie: payloadCookie } });
-  assert.equal((await readWebsiteSession(request, payloadConfig)).subject, 'editor-1');
-  assert.equal(await readWebsiteSession(request, config), null);
+  }, validateReturnTo: previewReturnTo };
+  const preview = '/vista-previa/experiences/9?revision=3680000000000000';
+  for (const target of ['//foreign.example/vista-previa', '/vista-previa/experiences/9?revision=2&next=/cuenta',
+    '/vista-previa/../cuenta', '/vista-previa#private-fragment', '/vista-previa/experiences/9?revision=9999999999999999']) {
+    assert.equal(previewReturnTo(target), undefined);
+  }
+  for (const [target, end] of [[undefined, '/payload-dev/cuenta'], [preview, preview], ['/vista-previa', '/vista-previa'],
+    ['https://foreign.example/vista-previa', '/payload-dev/cuenta']]) {
+    const start = await beginWebsiteLogin(payloadConfig, undefined, target);
+    const parameters = new URL(start.headers.get('Location')).searchParams;
+    assert.equal(parameters.has('returnTo'), false);
+    idToken = await new SignJWT({ nonce: parameters.get('nonce') }).setProtectedHeader({ alg: 'ES256', kid: 'local-key' })
+      .setIssuer(config.issuer).setSubject('editor-1').setAudience(config.clientId).setExpirationTime('5m').sign(privateKey);
+    const callback = new Request(expectedCallback + '?' + new URLSearchParams({
+      state: parameters.get('state'), code: 'local-code',
+    }), { headers: { Cookie: start.headers.get('Set-Cookie').split(';')[0] } });
+    const completed = await completeWebsiteCallback(callback, payloadConfig);
+    assert.equal(completed.headers.get('Location'), appOrigin + end);
+    const payloadCookie = completed.headers.getSetCookie().find(value => value.startsWith('__Host-magico_payload_session=')).split(';')[0];
+    const request = new Request(appOrigin + end, { headers: { Cookie: payloadCookie } });
+    assert.equal((await readWebsiteSession(request, payloadConfig)).subject, 'editor-1');
+    assert.equal(await readWebsiteSession(request, config), null);
+  }
 });
 
 test('the Website account only exposes Staff Portal after a positive membership response', async t => {

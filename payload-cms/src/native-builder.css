@@ -1,5 +1,11 @@
 .native-builder { margin-block: var(--base); }
-.native-builder .native-builder-actions { display: flex; flex-wrap: wrap; gap: calc(var(--base) * .35); margin-block: calc(var(--base) * .5); }
+.native-builder .native-builder-navigation {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  padding: .75rem;
+}
+.native-builder-actions { display: flex; flex-wrap: wrap; gap: calc(var(--base) * .35); margin-block: calc(var(--base) * .5); }
 .native-builder .native-builder-body { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr); gap: var(--base); margin: 0; padding: 0; border: 0; }
 .native-builder .native-builder-body > div { min-width: 0; }
 .native-builder h4 { margin-top: 0; }

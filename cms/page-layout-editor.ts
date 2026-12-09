@@ -1,7 +1,7 @@
 import { CmsError } from './content.ts';
 import { escape } from './escape.ts';
 import { checkedLayout } from './page-layout-operations.ts';
-import { layoutHeaders, pageLayoutPreview } from './page-layout-html.ts';
+import { layoutHeaders, pageLayoutPreview, readPageLayoutShell } from './page-layout-html.ts';
 import { layoutBrowserApi, layoutMediaPath, layoutPreviewPath } from './payload-shared-paths.ts';
 import { loadEntry, privateHeaders, type Db, type Env } from './store.ts';
 
@@ -41,8 +41,9 @@ export async function readLegacyBuilderPreview(request: Request, env: Env, db: D
   const revision = url.searchParams.get('revision');
   if (revision !== null && revision !== String(entry?.version)) throw new CmsError(409, 'El borrador cambió. Pedí una vista previa nueva.');
   const draft = entry && JSON.parse(entry.draft);
-  if (!draft?.pageLayout) throw new CmsError(404, 'No encontramos ese borrador del constructor.');
-  return pageLayoutPreview(checkedLayout(draft.pageLayout), String(draft.title), env.RESERVAS_PUBLIC_ORIGIN);
+  if (!entry || !draft?.pageLayout) throw new CmsError(404, 'No encontramos ese borrador del constructor.');
+  const shell = await readPageLayoutShell(env.ASSETS, url);
+  return pageLayoutPreview(checkedLayout(draft.pageLayout), String(draft.title), env.RESERVAS_PUBLIC_ORIGIN, undefined, { kind: entry.kind, shell });
 }
 
 export async function readLegacyBuilderMedia(path: string, env: Env) {

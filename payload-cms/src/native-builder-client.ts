@@ -1,10 +1,11 @@
+import type { PageNavigationSettings } from '../../cms/page-layout-navigation';
 import { layoutBrowserApi } from '../../cms/payload-shared-paths.ts';
 
 export type Value = string | number | boolean;
 export type FieldSpec = { label: string; kind: string; initial: Value; options?: readonly string[] };
 export type BlockSpec = { label: string; container?: boolean; internal?: boolean; fields: Record<string, FieldSpec> };
 export type Node = { id: string; type: string; props: Record<string, Value>; children?: Node[]; appearance?: number };
-export type Layout = { version: 1; sections: Node[]; theme?: string; template?: string };
+export type Layout = { version: 1; sections: Node[]; theme?: string; template?: string; navigation?: PageNavigationSettings };
 export type Entry = { id: string; revision: number; hasLayout: boolean; previewUrl: string; publishedUrl?: string | null; layout: Layout };
 export type Catalog = {
   components: Record<string, BlockSpec>;

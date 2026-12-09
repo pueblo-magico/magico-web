@@ -4,7 +4,7 @@ import { CmsError } from '../../cms/content.ts';
 import { listMedia } from '../../cms/media-library.ts';
 import { imageFormat, mediaTypes, readLegacyBuilderMedia } from '../../cms/page-layout-editor.ts';
 import { pageLayoutFromDraft } from '../../cms/page-layout-from-draft.ts';
-import { pageLayoutPreview } from '../../cms/page-layout-html.ts';
+import { renderPayloadLayout } from './layout-preview.ts';
 import { applyLayoutOperations, checkedLayout, summarizeChanges } from '../../cms/page-layout-operations.ts';
 import { layoutRecipes, referenceLayout } from '../../cms/page-layout-references.ts';
 import { layoutCatalog } from '../../cms/page-layout.ts';
@@ -279,7 +279,7 @@ function details(current: Awaited<ReturnType<typeof builderDraft>>, owner: strin
 export async function renderBuilderDraft(current: Awaited<ReturnType<typeof builderDraft>>, reservasOrigin?: string) {
   const entry = describe(current);
   if (entry.template === 'huella-sonora') return renderHuellaPreview((current.doc as Experience).layoutSections);
-  return pageLayoutPreview(checkedLayout(entry.hasLayout ? current.doc.pageLayout : getLayout(current)), entry.title, reservasOrigin);
+  return renderPayloadLayout(checkedLayout(entry.hasLayout ? current.doc.pageLayout : getLayout(current)), entry.title, entry.kind, reservasOrigin);
 }
 
 export function legacyImage(requestPath: string, env: Env) {

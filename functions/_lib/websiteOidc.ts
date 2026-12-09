@@ -208,7 +208,7 @@ export async function beginWebsiteLogin(config: WebsiteAuthConfig, prompt?: 'sel
     createdAt: Math.floor(Date.now() / 1_000),
     nonce,
     state,
-    returnTo: cmsReturnTo(returnTo, config.appBaseUrl),
+    returnTo: config.validateReturnTo ? config.validateReturnTo(returnTo) : cmsReturnTo(returnTo, config.appBaseUrl),
     ...(popup ? { popup } : {}),
   };
   const callbackUrl = new URL('/api/v1/auth/callback', config.appBaseUrl).toString();
@@ -326,8 +326,10 @@ export async function completeWebsiteCallback(request: Request, config: WebsiteA
     }),
   ];
   if (transaction.popup) return websiteAuthPopupCompletion(cookies);
-  return redirect(new URL(config.scope?.accountPath ?? cmsReturnTo(transaction.returnTo, config.appBaseUrl) ?? '/cuenta',
-    config.appBaseUrl).toString(), cookies);
+  const destination = config.validateReturnTo
+    ? config.validateReturnTo(transaction.returnTo) ?? config.scope?.accountPath
+    : config.scope?.accountPath ?? cmsReturnTo(transaction.returnTo, config.appBaseUrl);
+  return redirect(new URL(destination ?? '/cuenta', config.appBaseUrl).toString(), cookies);
 }
 
 export async function readWebsiteSession(request: Request, config: WebsiteAuthConfig): Promise<WebsiteSession | null> {

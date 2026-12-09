@@ -353,6 +353,22 @@ export function mountLayoutBuilder(container) {
       editor.append(element('p', {}, lockedId ? 'No pudimos abrir el diseño de este borrador.' : 'Elegí un borrador o creá una página para empezar.'));
       return;
     }
+    const navigationDefault = state.entry.kind === 'proposal' ? 'custom' : 'public';
+    const navigationOptions = { default: `Por defecto (${navigationDefault === 'public' ? 'Pública' : 'Personalizada'})`,
+      public: 'Pública', custom: 'Personalizada' };
+    const navigation = element('fieldset', { class: 'pm-builder-navigation' }, element('legend', {}, 'Navegación de la página'));
+    for (const [key, label] of [['header', 'Encabezado'], ['footer', 'Pie de página']]) {
+      const select = element('select', { onchange: event => {
+        const choices = { ...state.layout.navigation };
+        if (event.target.value === 'default') delete choices[key];
+        else choices[key] = event.target.value;
+        state.layout.navigation = Object.keys(choices).length ? choices : undefined;
+        markDirty();
+      } }, ...Object.entries(navigationOptions).map(([value, title]) =>
+        element('option', { value, selected: value === (state.layout.navigation?.[key] ?? 'default') }, title)));
+      navigation.append(element('label', {}, label, select));
+    }
+    sidebar.append(navigation);
     sidebar.append(element('h2', {}, 'Estructura'), ...(fixedTemplate() ? [] : [button('+ Agregar sección', () => insertDialog(null))]), drawTree(state.layout.sections));
     const selected = walk(state.layout.sections).find(item => item.node.id === state.selected);
     if (!lockedId) editor.append(element('h2', {}, state.entry.title));

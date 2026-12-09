@@ -1,4 +1,5 @@
 import translations from './copy.json' with { type: 'json' };
+import { normalizePageNavigation, type PageNavigationSettings } from '../../cms/page-layout-navigation';
 
 export const huellaPublicPath = '/retiros/huella-sonora';
 export const huellaPilotSlug = 'payload-dev-rehearsal-01-huella-sonora';
@@ -35,7 +36,7 @@ const titleFor = (field: string) => ({ title: 'Título', subtitle: 'Subtítulo',
 
 type Field = { kind: 'text' | 'lines' | 'image' | 'link'; initial: string; label: string };
 export type HuellaNode = { id: string; type: 'section' | 'card' | 'item'; props: Record<string,string>; children?: HuellaNode[] };
-export type HuellaLayout = { version: 1; template: 'huella-sonora'; sections: HuellaNode[] };
+export type HuellaLayout = { version: 1; template: 'huella-sonora'; sections: HuellaNode[]; navigation?: PageNavigationSettings };
 type Block = { id: string; type: HuellaNode['type']; group: string; title: string; fields: Record<string, Field>; children: Block[] };
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -102,7 +103,8 @@ export function normalizeHuellaLayout(input: unknown): HuellaLayout {
       return { id: schema.id, type: schema.type, props, ...(children.length ? { children } : {}) };
     });
   }
-  return { version: 1, template: 'huella-sonora', sections: read(input.sections, roots) };
+  const navigation = normalizePageNavigation(input.navigation);
+  return { version: 1, template: 'huella-sonora', sections: read(input.sections, roots), ...(navigation ? { navigation } : {}) };
 }
 
 export function huellaView(layout?: HuellaLayout, language: 'es' | 'en' = 'es') {

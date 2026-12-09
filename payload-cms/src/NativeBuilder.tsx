@@ -1,5 +1,6 @@
 'use client';
 
+import { defaultPageNavigation, navigationChoices, type NavigationStyle } from '../../cms/page-layout-navigation';
 import { focusedLayoutPath } from '../../cms/payload-shared-paths.ts';
 
 import { Banner, Button, Collapsible, useDocumentInfo, useFormModified, useFormProcessing } from '@payloadcms/ui';
@@ -73,6 +74,9 @@ export default function NativeBuilder({ page }: { page: string }) {
     .filter(([type, spec]) => !spec.internal && (container || type === 'section'))
     .map(([value, spec]) => ({ value, label: spec.label }));
   const recipes = (catalog?.recipes ?? []).filter(recipe => page.startsWith(recipe.kind + '-'));
+  const navigationDefault = defaultPageNavigation(page.startsWith('proposal-') ? 'proposal' : 'event');
+  const navigationOptions = [{ value: 'default', label: `Por defecto (${navigationChoices.find(choice => choice.value === navigationDefault)!.label})` },
+    ...navigationChoices];
 
   function change(update: (layout: Layout, selection: ReturnType<typeof layoutRows>[number] | undefined) => void) {
     if (!draft || working) return;
@@ -148,7 +152,7 @@ export default function NativeBuilder({ page }: { page: string }) {
     setWorking(true);
     try {
       const { template } = await builderRequest<{ template: { layout: Layout } }>('open', { recipe: recipe.id });
-      setDraft({ ...draft, layout: template.layout });
+      setDraft({ ...draft, layout: { ...template.layout, navigation: draft.layout.navigation } });
       setSelected('');
       setInsertType('');
       setRecipeId('');
@@ -182,6 +186,17 @@ export default function NativeBuilder({ page }: { page: string }) {
         {dirty && !notice && <p role="status">Hay cambios del diseño sin guardar.</p>}
         {notice && <div role={notice.error ? 'alert' : 'status'}><Banner type={notice.error ? 'error' : 'success'}>{notice.text}</Banner></div>}
         {!draft && !notice && <p role="status">Cargando diseño…</p>}
+        {draft && <fieldset className="native-builder-navigation" disabled={working}>
+          <legend>Navegación de la página</legend>
+          {(['header', 'footer'] as const).map((key) => <DesignSelect key={key} name={prefix + '-' + key}
+            label={key === 'header' ? 'Encabezado' : 'Pie de página'} value={layout?.navigation?.[key] ?? 'default'}
+            options={navigationOptions} onChange={value => change(copy => {
+              const navigation = { ...copy.navigation };
+              if (value === 'default') delete navigation[key];
+              else navigation[key] = value as NavigationStyle;
+              copy.navigation = Object.keys(navigation).length ? navigation : undefined;
+            })} />)}
+        </fieldset>}
         {draft && catalog && <fieldset className="native-builder-body" disabled={working} aria-label="Componentes de la página">
           <div>
             {rows.some(row => editable(row.node)) && <DesignSelect name={prefix + '-section'} label="Sección o componente"

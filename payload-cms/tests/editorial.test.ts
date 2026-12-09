@@ -143,10 +143,19 @@ test('Payload administers events, retreats and private proposals with current M�
     assert.equal(body.items[1].content.showInAgenda, false);
     assert.equal((await feed(new Request(feedURL.href.replace('pueblo-magico&', 'otra-instalacion&')))).status, 400);
 
-    const endpoint = (collection: string, id: string | number, headers?: Headers) => preview(new Request(
-      new URL(`/vista-previa/${collection}/${id}`, auth.appBaseUrl), { headers }), { params: Promise.resolve({ collection, id: String(id) }) });
-    assert.equal((await endpoint('proposals', proposal.id)).status, 404);
-    assert.equal((await endpoint('proposals', composed.id)).status, 404);
+    const endpoint = (collection: string, id: string | number, headers?: Headers, search = '') => preview(new Request(
+      new URL(`/vista-previa/${collection}/${id}${search}`, auth.appBaseUrl), { headers }), { params: Promise.resolve({ collection, id: String(id) }) });
+    const signedOut = await endpoint('proposals', proposal.id);
+    assert.equal(signedOut.status, 401);
+    assert.equal(signedOut.headers.get('Cache-Control'), 'private, no-store');
+    const signInPage = await signedOut.text();
+    assert.match(signInPage, /Continuar con Mágico Auth/);
+    assert.ok(signInPage.includes('returnTo=' + encodeURIComponent('/vista-previa/proposals/' + proposal.id)));
+    assert.doesNotMatch(signInPage, /Pensión completa/);
+    assert.equal((await endpoint('proposals', composed.id)).status, 401);
+    const versioned = await endpoint('experiences', event.id, undefined, '?revision=3680000000000000');
+    assert.equal(versioned.status, 401);
+    assert.ok((await versioned.text()).includes('returnTo=' + encodeURIComponent('/vista-previa/experiences/' + event.id + '?revision=3680000000000000')));
     const editorHeaders = await cookie('editor');
     assert.match(await (await endpoint('proposals', proposal.id, editorHeaders)).text(), /Pensión completa/);
     const composedResponse = await endpoint('proposals', composed.id, editorHeaders);
@@ -172,7 +181,7 @@ test('Payload administers events, retreats and private proposals with current M�
       user: publisher, overrideAccess: false }), /Retirá la publicación/);
     await payload.update({ collection: 'users', overrideAccess: false, user: admin, id: editor.id, data: { active: false } });
     assert.equal((await payload.auth({ headers: editorHeaders })).user, null);
-    assert.equal((await endpoint('experiences', event.id, editorHeaders)).status, 404);
+    assert.equal((await endpoint('experiences', event.id, editorHeaders)).status, 403);
   } finally {
     await closeLocalPersistence();
   }

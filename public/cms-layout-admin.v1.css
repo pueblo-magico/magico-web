@@ -17,6 +17,9 @@
 .pm-layout-admin .pm-builder-primary { background: var(--pm-green); color: white; }
 .pm-builder-workspace { display: grid; grid-template-columns: minmax(250px, 23rem) minmax(0,1fr); gap: 1px; background: var(--pm-border); min-height: calc(100vh - 7rem); border-top: 1px solid var(--pm-border); }
 .pm-builder-sidebar, .pm-builder-fields { background: white; padding: 1rem; min-width: 0; }
+.pm-builder-navigation { display: grid; gap: .65rem; margin: 0 0 1rem; }
+.pm-builder-navigation legend { font-weight: 600; }
+.pm-builder-navigation label { display: grid; gap: .3rem; }
 .pm-builder-sidebar { overflow: auto; max-height: calc(100vh - 6rem); }
 .pm-builder-fields { padding-inline: clamp(1rem,3vw,2rem); }
 .pm-builder-fields > label { max-width: 42rem; }
