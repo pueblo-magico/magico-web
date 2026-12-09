@@ -227,7 +227,9 @@ try {
       assert.match(referenceHtml, /<img[^>]+src="\/uploads\/portada%20familion.webp"/);
       assert.match(referenceHtml, /<iframe[^>]+src="https:\/\/www\.youtube-nocookie\.com\/embed\//);
     }
-    assert.equal((await request(previewPath, { redirect: 'manual' })).status, 404);
+    const signIn = await request(previewPath, { redirect: 'manual' });
+    assert.equal(signIn.status, 401);
+    assert.match(await signIn.text(), /Continuar con Mágico Auth/);
     const layout = structuredClone(entry.layout);
     layout.sections.push({ id: 'new-section', type: 'section', props: {}, children: [
       { id: 'new-grid', type: 'grid', props: { columns: '2' }, children: [
@@ -414,7 +416,9 @@ try {
   assert.deepEqual((await (await builder('open', { id: createdEntry.id })).json()).entry.layout, draft.layout);
   const privateLink = (await (await staff('preview', { id: draft.id, revision: draft.revision })).json()).preview.url;
   const path = privateLink.replace(sharedEditorPilot + '/payload-dev', shared);
-  assert.equal((await request(path, { redirect: 'manual' })).status, 404);
+  const staffSignIn = await request(path, { redirect: 'manual' });
+  assert.equal(staffSignIn.status, 401);
+  assert.match(await staffSignIn.text(), /Continuar con Mágico Auth/);
   assert.match(await (await request(path, { headers: sharedHeaders })).text(), /Programa confirmado/);
   assert.equal((await request(path.replace(String(draft.revision), String(edit.revision)), { headers: sharedHeaders })).status, 409);
   const proposalId = draft.id.split('-')[1];
@@ -509,7 +513,7 @@ try {
   const previewResult = await huella('preview', { id: nativeDraft.id, revision: nativeVersion });
   assert.equal(previewResult.status, 200, await previewResult.clone().text());
   const nativePreview = (await previewResult.json()).preview.url.replace(sharedEditorPilot + '/payload-dev', shared);
-  assert.equal((await request(nativePreview)).status, 404);
+  assert.equal((await request(nativePreview)).status, 401);
   const nativeRendered = await request(nativePreview, { headers: sharedHeaders });
   assert.equal(nativeRendered.status, 200, await nativeRendered.clone().text());
   assert.match(await nativeRendered.text(), /huella-draft-data[\s\S]*Huella interconectada/);
@@ -524,7 +528,7 @@ try {
         const url = new URL(outgoing.url());
         if (url.origin !== sharedEditorPilot) return intercepted.abort();
         const path = url.pathname.replace(/^\/payload-dev(?=\/)/, shared) + url.search;
-        const headers = { ...outgoing.headers(), Cookie: editorCookie };
+        const headers = { ...await outgoing.allHeaders(), Cookie: editorCookie };
         if (outgoing.method() !== 'GET') headers.Origin = sharedEditorPilot;
         const response = await intercepted.fetch({ url: origin + path, headers, maxRedirects: 0 });
         await intercepted.fulfill({ response });
@@ -556,7 +560,11 @@ try {
       await editor.getByText('Diseño guardado como borrador.', { exact: true }).waitFor();
       const sharedEntry = (await (await builder('open', { id })).json()).entry;
       assert.equal(sharedEntry.layout.sections[0].props.title, 'Portada desde el editor nativo');
-      const previewLink = await editor.getByRole('link', { name: 'Vista previa guardada' }).getAttribute('href');
+      await editor.getByRole('button', { name: 'Mostrar vista previa', exact: true }).click();
+      const previewFrame = editor.locator('iframe[title="Vista previa del borrador"]');
+      await previewFrame.waitFor({ state: 'visible' });
+      assert.equal(await previewFrame.getAttribute('src'), sharedEntry.previewUrl + '&panel=1');
+      const previewLink = await editor.getByRole('link', { name: 'Abrir en otra pestaña', exact: true }).getAttribute('href');
       assert.equal(previewLink, sharedEntry.previewUrl);
       const html = await request(previewLink.replace('/payload-dev', shared), { headers: sharedHeaders });
       assert.match(await html.text(), /Portada desde el editor nativo/);
