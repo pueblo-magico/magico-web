@@ -479,6 +479,29 @@ try {
   assert.equal(publishAgenda.status, 200, await publishAgenda.clone().text());
   assert.deepEqual((await agendaCards()).map(({ title, startDate, link }) => ({ title, startDate, link })),
     [{ title: newAgenda.title, startDate: '2099-05-12', link: '/payload-dev/eventos/' + newAgenda.slug }]);
+  const publishedDraft = (await (await staff('open', { id: newAgenda.id })).json()).entry;
+  const combinedInput = { id: publishedDraft.id, revision: publishedDraft.revision,
+    changes: { category: 'retreat', start: '2099-06-22', end: '2099-06-25' },
+    operations: [{ op: 'add', parent: null, block: { id: 'combined-section', type: 'section', props: { title: 'Tu ritmo, tu encuentro, tu huella' } } }],
+  };
+  const plannedCombined = await staff('amend_page', combinedInput);
+  assert.equal(plannedCombined.status, 200, await plannedCombined.clone().text());
+  const { candidate: combined } = await plannedCombined.json();
+  assert.equal(combined.agenda.category, 'retreat');
+  assert.equal(combined.layout.sections.at(-1).id, 'combined-section');
+  const readUnchanged = (await (await staff('open', { id: newAgenda.id })).json()).entry;
+  assert.equal(readUnchanged.revision, publishedDraft.revision);
+  const saveCombined = { id: publishedDraft.id, revision: publishedDraft.revision, layout: combined.layout,
+    changes: combined.agenda, operationId: crypto.randomUUID() };
+  const savedCombined = await staff('save_page', saveCombined);
+  assert.equal(savedCombined.status, 200, await savedCombined.clone().text());
+  const { entry: combinedEntry } = await savedCombined.json();
+  assert.equal(combinedEntry.agenda.start, '2099-06-22');
+  assert.equal(combinedEntry.layout.sections.at(-1).props.title, 'Tu ritmo, tu encuentro, tu huella');
+  assert.equal(combinedEntry.lastOperationId, saveCombined.operationId);
+  assert.equal((await staff('save_page', saveCombined)).status, 200);
+  assert.equal((await staff('save_page', { ...saveCombined, operationId: crypto.randomUUID() })).status, 409);
+  assert.deepEqual((await agendaCards()).map(({ startDate }) => startDate), ['2099-05-12']);
   const huella = (action, input) => staff(action, input, { nativeHuella: true });
   const nativeOpened = await huella('open');
   assert.equal(nativeOpened.status, 200, await nativeOpened.clone().text());

@@ -25,7 +25,7 @@ import { denied, invalid, isRecord, missing, positive, StaffEditorialError, stal
 import type { Experience } from './payload-types.ts';
 
 type Actor = { actor: string; issuer: string; subject: string; conversation: string };
-const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication', 'amend_agenda', 'save_agenda']);
+const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication', 'amend_agenda', 'save_agenda', 'amend_page', 'save_page']);
 const operationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const searchable = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const respond = (data: object, status = 200) => Response.json({ version: 1, installation, ...data }, { status, headers: privateHeaders });
@@ -216,16 +216,24 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
   const openHuella = () => openStaffDraft(payload, D1, user, { id: String(current.row.parent_id), slug: current.doc.slug });
   if (action === 'open') return respond({ entry: fixed ? { ...entry, lastOperationId: (await openHuella()).row.operation_id } : entry });
   if (!positive(input.revision)) throw invalid();
-  if (action === 'amend_agenda' || action === 'save_agenda') {
-    if (browser || current.kind !== 'event') throw missing();
-    const operation = action === 'save_agenda'
-      ? staffOperation(input, owner, await hash([action, entry.id, input.revision, input.changes])) : null;
+  const combined = action === 'amend_page' || action === 'save_page';
+  if (combined || action === 'amend_agenda' || action === 'save_agenda') {
+    if (browser || current.kind !== 'event' || (combined && fixed)) throw missing();
+    const writing = action === 'save_agenda' || action === 'save_page';
+    const layout = action === 'save_page' ? checkedLayout(input.layout) : undefined;
+    const operation = writing
+      ? staffOperation(input, owner, await hash([action, entry.id, input.revision, input.changes, ...(layout ? [layout] : [])])) : null;
     if (operation && operation === current.row.operation) return respond({ entry });
     if (entry.revision !== input.revision) throw stale();
     const result = agendaAmend(current.doc as Experience, input.changes);
-    if (action === 'amend_agenda') return respond({ entry, ...result });
+    if (!writing) {
+      if (!combined || !result.patch) return respond({ entry, ...result });
+      const before = checkedLayout(entry.layout);
+      const layout = applyLayoutOperations(before, input.operations);
+      return respond({ entry, candidate: { layout, agenda: result.patch }, changes: summarizeChanges(before, layout, input.operations) });
+    }
     if (!operation || !result.patch || !Object.keys(result.patch).length) throw invalid();
-    await appendBuilderDraft(D1, user, current, undefined, operation, result.patch);
+    await appendBuilderDraft(D1, user, current, layout, operation, result.patch);
     const saved = await builderDraft(payload, D1, user, target);
     if (saved.row.operation !== operation) throw stale();
     return respond({ entry: { ...details(saved, owner), canPublish: canPublish(user) } });
