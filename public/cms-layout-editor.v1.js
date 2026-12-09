@@ -386,7 +386,7 @@ export function mountLayoutBuilder(container) {
       public: 'Pública', custom: 'Personalizada' };
     const navigation = element('fieldset', { class: 'pm-builder-navigation' }, element('legend', {}, 'Navegación de la página'));
     for (const [key, label] of [['header', 'Encabezado'], ['footer', 'Pie de página']]) {
-      const select = element('select', { onchange: event => {
+      const select = element('select', { 'aria-label': label, onchange: event => {
         const choices = { ...state.layout.navigation };
         if (event.target.value === 'default') delete choices[key];
         else choices[key] = event.target.value;
