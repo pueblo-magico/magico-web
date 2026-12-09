@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { DesignSelect, PropertyInput } from './NativeBuilderInputs';
 import { builderRequest, layoutRows, type Catalog, type Entry, type Layout, type Node } from './native-builder-client';
 import './native-builder.css';
+import { payloadPath } from './paths.ts';
 
 type DraftState = { entry: Entry; layout: Layout };
 const editable = (node: Node) => node.type !== 'decoration' && (node.type !== 'fragment' || String(node.props.text ?? '').trim());
@@ -176,6 +177,8 @@ export default function NativeBuilder({ page }: { page: string }) {
 
   return <div className="native-builder" data-native-builder={page}>
     <div className="native-builder-actions">
+      <Button el="anchor" url={payloadPath('/admin/collections/' + (page.startsWith('event-') ? 'experiences/' : 'proposals/') + page.split('-').at(-1) + '/diseno')}
+        size="small" buttonStyle="secondary" margin={false}>Editar página completa</Button>
       <Button el="anchor" newTab url={focusedLayoutPath(page)} size="small" margin={false}>Abrir editor en pantalla completa</Button>
       <Button type="button" size="small" buttonStyle="secondary" margin={false}
         aria-controls={prefix + '-preview'} aria-expanded={previewOpen}
