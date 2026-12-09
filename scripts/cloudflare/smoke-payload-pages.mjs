@@ -378,6 +378,15 @@ try {
   const created = await staff('create', { ...composed.candidate, operationId: crypto.randomUUID() });
   assert.equal(created.status, 201, await created.clone().text());
   const createdEntry = (await created.json()).entry;
+  const panePath = createdEntry.previewUrl.replace('/payload-dev', shared) + '&panel=1';
+  const pane = await request(panePath, { headers: { ...sharedHeaders, 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Dest': 'iframe' } });
+  assert.equal(pane.status, 200, await pane.clone().text());
+  assert.equal(pane.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.match(pane.headers.get('content-security-policy') ?? '', /frame-ancestors 'self'/);
+  assert.match(await pane.text(), /Retiro de comparación/);
+  const blockedPane = await request(panePath, { headers: { ...sharedHeaders, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Dest': 'iframe' } });
+  assert.equal(blockedPane.status, 404);
+  assert.equal(blockedPane.headers.get('x-frame-options'), 'DENY');
   assert.equal(createdEntry.isPublished, false);
   const proposalDesign = await request(createdEntry.editorUrl.replace('/payload-dev', shared) + '/diseno', { headers: sharedHeaders });
   assert.equal(proposalDesign.status, 200);

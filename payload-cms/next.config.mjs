@@ -15,6 +15,14 @@ export default withPayload({
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'no-referrer' },
       { key: 'X-Frame-Options', value: 'DENY' },
-    ] }];
+    ] }, {
+      source: '/vista-previa/:collection(experiences|proposals)/:id',
+      has: [
+        { type: 'query', key: 'panel', value: '1' },
+        { type: 'header', key: 'sec-fetch-site', value: 'same-origin' },
+        { type: 'header', key: 'sec-fetch-dest', value: 'iframe' },
+      ],
+      headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
+    }];
   },
 }, { devBundleServerPackages: false });

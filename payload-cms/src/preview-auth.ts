@@ -17,12 +17,12 @@ export function previewLoginUrl(destination: string) {
   return payloadPath('/api/v1/auth/login') + '?' + new URLSearchParams({ returnTo: destination });
 }
 
-export function previewSignIn(destination: string, headers: HeadersInit) {
+export function previewSignIn(destination: string, headers: HeadersInit, panel = false) {
   const responseHeaders = new Headers(headers);
   responseHeaders.set('Content-Type', 'text/html; charset=utf-8');
   responseHeaders.set('Content-Security-Policy', "default-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Ingresá para ver el borrador</title></head><body><main><h1>Ingresá para ver el borrador</h1>
-    <p>Usá tu cuenta de Mágico Auth con acceso a Payload.</p><p><a href="${escape(previewLoginUrl(destination))}">Continuar con Mágico Auth</a></p>
+    <p>Usá tu cuenta de Mágico Auth con acceso a Payload.</p><p><a href="${escape(previewLoginUrl(destination))}"${panel ? ' target="_blank" rel="noopener noreferrer"' : ''}>Continuar con Mágico Auth</a></p>
     </main></body></html>`, { status: 401, headers: responseHeaders });
 }

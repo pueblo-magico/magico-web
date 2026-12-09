@@ -2,9 +2,11 @@
 
 import { defaultPageNavigation, navigationChoices, type NavigationStyle } from '../../cms/page-layout-navigation';
 import { focusedLayoutPath } from '../../cms/payload-shared-paths.ts';
+import { previewPaneUrl } from '../../public/cms-layout-editor.v1.js';
+import '../../public/cms-layout-admin.v1.css';
 
 import { Banner, Button, Collapsible, useDocumentInfo, useFormModified, useFormProcessing } from '@payloadcms/ui';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { DesignSelect, PropertyInput } from './NativeBuilderInputs';
 import { builderRequest, layoutRows, type Catalog, type Entry, type Layout, type Node } from './native-builder-client';
 import './native-builder.css';
@@ -20,15 +22,18 @@ export default function NativeBuilder({ page }: { page: string }) {
   const [draft, setDraft] = useState<DraftState>();
   const [catalog, setCatalog] = useState<Catalog>();
   const [collapsed, setCollapsed] = useState(true);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewFrame = useRef<HTMLIFrameElement>(null);
   const [selected, setSelected] = useState('');
   const [insertType, setInsertType] = useState('');
   const [recipeId, setRecipeId] = useState('');
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const dirty = !!draft && draft.layout !== draft.entry.layout;
+  const shouldLoad = !collapsed || previewOpen;
 
   useEffect(() => {
-    if (collapsed) return;
+    if (!shouldLoad) return;
     const request = new AbortController();
     Promise.all([
       builderRequest<Catalog>('documentation', {}, { signal: request.signal }),
@@ -43,7 +48,7 @@ export default function NativeBuilder({ page }: { page: string }) {
       });
     }).catch(error => { if (!request.signal.aborted) setNotice({ text: (error as Error).message, error: true }); });
     return () => request.abort();
-  }, [collapsed, lastUpdateTime, page]);
+  }, [shouldLoad, lastUpdateTime, page]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -172,7 +177,13 @@ export default function NativeBuilder({ page }: { page: string }) {
   return <div className="native-builder" data-native-builder={page}>
     <div className="native-builder-actions">
       <Button el="anchor" newTab url={focusedLayoutPath(page)} size="small" margin={false}>Abrir editor en pantalla completa</Button>
+      <Button type="button" size="small" buttonStyle="secondary" margin={false}
+        aria-controls={prefix + '-preview'} aria-expanded={previewOpen}
+        onClick={() => { if (!previewOpen) setCollapsed(false); setPreviewOpen(!previewOpen); }}>
+        {previewOpen ? 'Ocultar vista previa' : 'Mostrar vista previa'}
+      </Button>
     </div>
+    <div className="pm-preview-split">
     <Collapsible header="Constructor de página" isCollapsed={collapsed} onToggle={setCollapsed}>
       {!collapsed && <>
         <div className="native-builder-actions">
@@ -180,7 +191,6 @@ export default function NativeBuilder({ page }: { page: string }) {
             onClick={() => void save()}>{working ? 'Procesando…' : 'Guardar diseño'}</Button>
           <Button type="button" size="small" buttonStyle="secondary" margin={false} disabled={working} onClick={() => void reload()}>Actualizar</Button>
           {draft?.entry.publishedUrl && <Button el="anchor" newTab url={draft.entry.publishedUrl} size="small" buttonStyle="secondary" margin={false}>Abrir página publicada</Button>}
-          {draft?.entry.hasLayout && <Button el="anchor" newTab url={draft.entry.previewUrl} size="small" buttonStyle="secondary" margin={false}>Vista previa guardada</Button>}
         </div>
         {formModified && <Banner type="info">Guardá primero los cambios del formulario para actualizar la versión del borrador.</Banner>}
         {dirty && !notice && <p role="status">Hay cambios del diseño sin guardar.</p>}
@@ -236,5 +246,17 @@ export default function NativeBuilder({ page }: { page: string }) {
         </fieldset>}
       </>}
     </Collapsible>
+    <aside id={prefix + '-preview'} className="pm-preview-pane" aria-label="Vista previa guardada" hidden={!previewOpen}>
+      {previewOpen && <div className="pm-preview-controls">
+        <strong>Vista previa guardada</strong>
+        {draft && <>
+          <a href={draft.entry.previewUrl} target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a>
+          <Button type="button" size="small" buttonStyle="secondary" margin={false}
+            onClick={() => { if (previewFrame.current) previewFrame.current.src = previewFrame.current.src; }}>Recargar vista previa</Button>
+        </>}
+      </div>}
+      {previewOpen && draft && <iframe ref={previewFrame} title="Vista previa del borrador" src={previewPaneUrl(draft.entry.previewUrl)} />}
+    </aside>
+    </div>
   </div>;
 }

@@ -30,8 +30,13 @@ export function layoutEditorShell(focused?: { id: string; back: string }) {
     <header class="pm-builder-toolbar"><div><a href="${focused ? escape(focused.back) : '/payload-dev/admin'}">${focused ? 'Volver a Payload' : 'Payload'}</a></div>
       <h1${focused ? ' data-page-title' : ''}>${title}</h1><div id="layout-toolbar"></div></header>
     <p id="layout-status" role="status" aria-live="polite"></p>
-    <main class="pm-builder-workspace" id="layout-editor" aria-label="Editor de diseño"><p>Cargando páginas…</p></main>
-    <dialog id="layout-dialog" class="pm-builder-dialog"></dialog></body></html>`, { headers: layoutHeaders });
+    <div class="pm-preview-split">
+      <main class="pm-builder-workspace" id="layout-editor" aria-label="Editor de diseño"><p>Cargando páginas…</p></main>
+      <aside id="layout-preview-pane" class="pm-preview-pane" aria-label="Vista previa guardada" hidden></aside>
+    </div>
+    <dialog id="layout-dialog" class="pm-builder-dialog"></dialog></body></html>`, { headers: { ...layoutHeaders,
+      'Content-Security-Policy': layoutHeaders['Content-Security-Policy'].replace('frame-src ', "frame-src 'self' "),
+    } });
 }
 
 // Historical preview URLs and image references are read-only.

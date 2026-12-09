@@ -39,9 +39,24 @@
 .pm-builder-media span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-layout-admin .pm-builder-check { display: flex; align-items: center; }
 .pm-builder-check input { width: auto; }
-.pm-layout-admin--embedded { margin: 0 clamp(.75rem, 3vw, 2.5rem) 1.5rem; border: 1px solid var(--pm-border); border-radius: .65rem; overflow: hidden; }
+.pm-layout-admin--embedded { margin: 0 clamp(.75rem, 3vw, 2.5rem) 1.5rem; border: 1px solid var(--pm-border); border-radius: .65rem; overflow: clip; }
 .pm-layout-admin--embedded .pm-builder-toolbar { padding-inline: .85rem; }
 .pm-layout-admin--embedded .pm-builder-workspace { min-height: min(55vh, 36rem); }
+.pm-preview-split { container-type: inline-size; }
+.pm-preview-split > * { min-width: 0; }
+.pm-preview-split:has(> .pm-preview-pane:not([hidden])) { display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.pm-preview-pane { position: sticky; top: 1rem; align-self: start; border: 1px solid var(--pm-border, var(--theme-elevation-150)); background: var(--theme-elevation-0, white); }
+.pm-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .8rem; padding: .5rem .75rem; font-size: .875rem; }
+.pm-preview-controls button { font-size: inherit; }
+.pm-preview-pane iframe { display: block; width: 100%; min-height: 22rem; height: min(74dvh, 58rem); border: 0; background: white; }
+.pm-preview-split:has(> .pm-preview-pane:not([hidden])) .pm-builder-workspace { grid-template-columns: minmax(10rem, 32%) minmax(0, 1fr); }
+@container (max-width: 70rem) {
+  .pm-preview-split:has(> .pm-preview-pane:not([hidden])) > .pm-builder-workspace { grid-template-columns: minmax(0, 1fr); }
+  .pm-preview-split:has(> .pm-preview-pane:not([hidden])) .pm-builder-sidebar { max-height: 33vh; }
+}
+@container (max-width: 52rem) {
+  .pm-preview-pane { position: static; }
+}
 .pm-layout-admin:fullscreen, .pm-layout-admin[data-expanded] { margin: 0; border: 0; border-radius: 0; overflow: auto; }
 .pm-layout-admin[data-expanded] { position: fixed; inset: 0; z-index: 10000; }
 body:has(.pm-layout-admin[data-expanded]) { overflow: hidden; }
