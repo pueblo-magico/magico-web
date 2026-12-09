@@ -1,6 +1,6 @@
 import config from '@payload-config';
 import { getPayload } from 'payload';
-import { pageLayoutPreview } from '../../cms/page-layout-html.ts';
+import { renderPayloadLayout } from './layout-preview.ts';
 import { checkedLayout } from '../../cms/page-layout-operations.ts';
 import { rehearsalSlug } from './content.ts';
 import { renderEditorialPreview } from './editorial-preview.ts';
@@ -27,7 +27,7 @@ export async function renderPublishedLayout(request: Request, slug: string, kind
   if (kind === 'event' && slug === huellaPilotSlug && 'layoutSections' in doc) return renderHuellaPreview(doc.layoutSections, true);
   if (doc.pageLayout) {
     const layout = checkedLayout(doc.pageLayout);
-    return pageLayoutPreview(kind === 'event' ? publicLayoutMedia(layout, slug) : layout, doc.title, process.env.RESERVAS_PUBLIC_ORIGIN, canonical);
+    return renderPayloadLayout(kind === 'event' ? publicLayoutMedia(layout, slug) : layout, doc.title, kind, process.env.RESERVAS_PUBLIC_ORIGIN, canonical);
   }
   return kind === 'proposal' ? renderEditorialPreview('proposals', doc) : missing();
 }

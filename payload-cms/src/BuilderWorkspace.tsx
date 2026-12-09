@@ -18,7 +18,10 @@ export default function BuilderWorkspace({ page }: { page: string }) {
       <div id="layout-toolbar" />
     </header>
     <p id="layout-status" role="status" aria-live="polite" />
-    <div className="pm-builder-workspace" id="layout-editor" aria-label="Editor de diseño"><p>Cargando diseño…</p></div>
+    <div className="pm-preview-split">
+      <div className="pm-builder-workspace" id="layout-editor" aria-label="Editor de diseño"><p>Cargando diseño…</p></div>
+      <aside id="layout-preview-pane" className="pm-preview-pane" aria-label="Vista previa guardada" hidden />
+    </div>
     <dialog id="layout-dialog" className="pm-builder-dialog" />
   </section>;
 }

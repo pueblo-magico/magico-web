@@ -1,11 +1,19 @@
 import { createRichTextEditor } from './cms-rich-text.v1.js';
 
+/** @param {string} href */
+export function previewPaneUrl(href) {
+  const url = new URL(href, window.location.origin);
+  url.searchParams.set('panel', '1');
+  return url.pathname + url.search;
+}
+
 /** @param {HTMLElement} container */
 export function mountLayoutBuilder(container) {
   const root = container.querySelector('#layout-editor');
   const toolbar = container.querySelector('#layout-toolbar');
   const status = container.querySelector('#layout-status');
   const dialog = container.querySelector('#layout-dialog');
+  const preview = container.querySelector('#layout-preview-pane');
   const lockedId = container.dataset.page;
   const lifetime = new AbortController();
   let expanded = false;
@@ -117,6 +125,27 @@ export function mountLayoutBuilder(container) {
     updateFullscreen();
   }
 
+  const previewButton = button('Mostrar vista previa', () => {
+    preview.hidden = !preview.hidden;
+    syncPreview();
+  }, { 'aria-controls': preview.id, 'aria-expanded': 'false' });
+  const previewFrame = element('iframe', { title: 'Vista previa del borrador' });
+  const previewLink = element('a', { target: '_blank', rel: 'noopener noreferrer' }, 'Abrir en otra pestaña');
+  preview.replaceChildren(element('div', { class: 'pm-preview-controls' }, element('strong', {}, 'Vista previa guardada'),
+    previewLink, button('Recargar vista previa', () => { previewFrame.src = previewFrame.src; })), previewFrame);
+
+  function syncPreview() {
+    previewButton.textContent = preview.hidden ? 'Mostrar vista previa' : 'Ocultar vista previa';
+    previewButton.setAttribute('aria-expanded', String(!preview.hidden));
+    if (preview.hidden || !state.entry?.previewUrl) {
+      previewFrame.removeAttribute('src');
+      return;
+    }
+    const url = previewPaneUrl(state.entry.previewUrl);
+    previewLink.href = state.entry.previewUrl;
+    if (previewFrame.getAttribute('src') !== url) previewFrame.src = url;
+  }
+
   function drawToolbar() {
     toolbar.replaceChildren();
     if (!state.schema) return;
@@ -135,9 +164,7 @@ export function mountLayoutBuilder(container) {
     }, 'Abrir página publicada'));
     toolbar.append(fullscreenButton);
     toolbar.append(button('Actualizar', () => loadEntry(state.entry.id, true), { disabled: state.pending }));
-    if (state.entry.hasLayout) toolbar.append(element('a', {
-      href: state.entry.previewUrl, target: '_blank', rel: 'noopener', class: 'pm-builder-action',
-    }, 'Vista previa'));
+    if (state.entry.previewUrl) toolbar.append(previewButton);
     toolbar.append(button(state.pending ? 'Guardando…' : 'Guardar borrador', () => change(async () => {
       const { entry } = await action('save', { id: state.entry.id, revision: state.entry.revision, layout: state.layout });
       state.entry = entry;
@@ -339,6 +366,7 @@ export function mountLayoutBuilder(container) {
   }
 
   function draw() {
+    syncPreview();
     drawToolbar();
     if (!state.schema) return;
     const sidebar = element('aside', { class: 'pm-builder-sidebar' });
@@ -353,6 +381,22 @@ export function mountLayoutBuilder(container) {
       editor.append(element('p', {}, lockedId ? 'No pudimos abrir el diseño de este borrador.' : 'Elegí un borrador o creá una página para empezar.'));
       return;
     }
+    const navigationDefault = state.entry.kind === 'proposal' ? 'custom' : 'public';
+    const navigationOptions = { default: `Por defecto (${navigationDefault === 'public' ? 'Pública' : 'Personalizada'})`,
+      public: 'Pública', custom: 'Personalizada' };
+    const navigation = element('fieldset', { class: 'pm-builder-navigation' }, element('legend', {}, 'Navegación de la página'));
+    for (const [key, label] of [['header', 'Encabezado'], ['footer', 'Pie de página']]) {
+      const select = element('select', { 'aria-label': label, onchange: event => {
+        const choices = { ...state.layout.navigation };
+        if (event.target.value === 'default') delete choices[key];
+        else choices[key] = event.target.value;
+        state.layout.navigation = Object.keys(choices).length ? choices : undefined;
+        markDirty();
+      } }, ...Object.entries(navigationOptions).map(([value, title]) =>
+        element('option', { value, selected: value === (state.layout.navigation?.[key] ?? 'default') }, title)));
+      navigation.append(element('label', {}, label, select));
+    }
+    sidebar.append(navigation);
     sidebar.append(element('h2', {}, 'Estructura'), ...(fixedTemplate() ? [] : [button('+ Agregar sección', () => insertDialog(null))]), drawTree(state.layout.sections));
     const selected = walk(state.layout.sections).find(item => item.node.id === state.selected);
     if (!lockedId) editor.append(element('h2', {}, state.entry.title));

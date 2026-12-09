@@ -5,6 +5,8 @@ html { scroll-behavior: smooth; }
 .pm-builder-preview { font-family: Jost, system-ui, sans-serif; }
 .pm-layout-site-header, .pm-layout-site-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem clamp(1rem,5vw,4rem); background: #fffdf7; color: #174139; }
 .pm-layout-site-header nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+.pm-layout-site-footer img { width: 82px; height: 40px; object-fit: contain; }
+.pm-layout-preview-toolbar { padding: .35rem clamp(1rem, 5vw, 4rem); background: #fffdf7; text-align: end; }
 .pm-layout-site-header img { width: 106px; height: 48px; object-fit: contain; }
 .pm-layout-site-header a { text-decoration: none; }
 .pm-layout-site-header a:hover { text-decoration: underline; }

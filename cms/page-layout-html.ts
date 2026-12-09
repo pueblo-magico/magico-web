@@ -2,6 +2,7 @@ import { escape } from './escape.ts';
 import { isRichText, richTextMarkup } from '../public/cms-rich-text.v1.js';
 import { layoutCatalog, layoutImage, layoutLink, layoutVideo, referenceImageOrigins, type LayoutNode, type PageLayout } from './page-layout.ts';
 import { layoutAppearances, layoutRecipes } from './page-layout-references.ts';
+import { defaultPageNavigation } from './page-layout-navigation.ts';
 import { fetchReservasEventOffer, type ReservasEventOffer } from './reservas-event-pricing.ts';
 
 const tags = new Set('section div article aside header footer main nav p span h1 h2 h3 h4 h5 h6 ol ul li a img figure figcaption details summary strong em small br hr blockquote cite time sup sub dl dt dd'.split(' '));
@@ -145,7 +146,13 @@ function renderNode(node: LayoutNode, offers: Offers, parent?: LayoutNode): stri
   }
 }
 
-export async function pageLayoutPreview(layout: PageLayout, title: string, reservasOrigin?: string, publishedPath?: string) {
+export async function readPageLayoutShell(assets: { fetch(input: URL): Promise<Response> } | undefined, origin: URL) {
+  const response = await assets?.fetch(new URL('/cms-layout-shell', origin)).catch(() => undefined);
+  return response?.ok ? response.text() : undefined;
+}
+
+export async function pageLayoutPreview(layout: PageLayout, title: string, reservasOrigin?: string, publishedPath?: string,
+  chrome?: { kind: 'event' | 'proposal'; shell?: string }) {
   const urls = new Set<string>();
   function visit(nodes: LayoutNode[]) {
     for (const node of nodes) {
@@ -157,14 +164,28 @@ export async function pageLayoutPreview(layout: PageLayout, title: string, reser
   const offers = new Map(await Promise.all([...urls].map(async url => [url, await fetchReservasEventOffer(url, reservasOrigin)] as const)));
   const shell = layoutRecipes.find(recipe => recipe.theme === layout.theme)?.shell;
   const nav = layout.sections.filter(section => section.props.showInNav && section.props.anchor);
-  return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="robots" content="noindex,nofollow"><title>${escape(title)}${publishedPath ? '' : ' · Vista previa'}</title>${publishedPath ? `<link rel="canonical"${attr('href', publishedPath)}>` : ''}
+  const fallback = defaultPageNavigation(chrome?.kind ?? 'proposal');
+  const publicHeader = (layout.navigation?.header ?? fallback) === 'public';
+  const publicFooter = (layout.navigation?.footer ?? fallback) === 'public';
+  const logo = '<a href="/"><img src="/uploads/pueblo_magico_logo_marron.svg" alt="Pueblo Mágico"></a>';
+  const sections = nav.length ? `<nav class="pm-layout-site-header" aria-label="Secciones">${nav.map(section =>
+    `<a data-layout-section-link${attr('href', '#' + section.props.anchor)}>${escape(String(section.props.navLabel || section.props.title || section.props.anchor))}</a>`).join('')}</nav>` : '';
+  const header = publicHeader
+    ? `<div data-layout-public-header="${escape(title)}"><header class="pm-layout-site-header">${logo}
+        <nav aria-label="Sitio web"><a href="/">Inicio</a><a href="/agenda">Agenda</a><a href="/ubicacion">Ubicación</a></nav></header>${sections}</div>`
+    : `<header class="pm-layout-site-header" data-navigation="custom">${logo}<span>Pueblo Mágico · Los Gigantes</span></header>${sections}`;
+  const compactFooter = `<footer class="pm-layout-site-footer">${logo}<span>Pueblo Mágico · Los Gigantes, Córdoba</span></footer>`;
+  const footer = publicFooter ? `<div data-layout-public-footer>${compactFooter}</div>` : compactFooter;
+  const meta = `<meta name="robots" content="noindex,nofollow"><title>${escape(title)}${publishedPath ? '' : ' · Vista previa'}</title>
+    ${publishedPath ? `<link rel="canonical"${attr('href', publishedPath)}>` : ''}
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gilda+Display&family=Jost:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="/cms-layout-reference.v1.css"><link rel="stylesheet" href="/cms-layout.v1.css"><script defer src="/cms-layout-preview.v1.js"></script></head>
-    <body class="pm-builder-preview"><div${attr('class', shell?.outer)}>
-    <header class="pm-layout-site-header"><a href="/"><img src="/uploads/pueblo_magico_logo_marron.svg" alt="Pueblo Mágico"></a>
-      <nav aria-label="Sitio web"><a href="/">Inicio</a><a href="/agenda">Agenda</a><a href="/ubicacion">Ubicación</a></nav>${publishedPath ? '' : '<a href="/payload-dev/admin/constructor">Volver al constructor</a>'}</header>
-    ${nav.length ? `<nav class="pm-layout-site-header" aria-label="Secciones">${nav.map(section => `<a${attr('href', '#' + section.props.anchor)}>${escape(String(section.props.navLabel || section.props.title || section.props.anchor))}</a>`).join('')}</nav>` : ''}
-    <main${attr('class', shell?.main)}>${layout.sections.map(node => renderNode(node, offers)).join('')}</main>
-    <footer class="pm-layout-site-footer">Pueblo Mágico · Los Gigantes, Córdoba</footer></div></body></html>`, { headers: layoutHeaders });
+    <link rel="stylesheet" href="/cms-layout-reference.v1.css"><link rel="stylesheet" href="/cms-layout.v1.css"><script defer src="/cms-layout-preview.v1.js"></script>`;
+  const markup = `${header}${publishedPath ? '' : '<div class="pm-layout-preview-toolbar"><a href="/payload-dev/admin/constructor">Volver al constructor</a></div>'}
+    <div${attr('class', shell?.outer)}><main${attr('class', shell?.main)}>${layout.sections.map(node => renderNode(node, offers)).join('')}</main></div>${footer}`;
+  const template = chrome?.shell;
+  const html = (publicHeader || publicFooter) && template?.includes('<!-- CMS_LAYOUT_BODY -->') && template.includes('</head>')
+    ? template.replace('</head>', () => meta + '</head>').replace('<!-- CMS_LAYOUT_BODY -->', () => markup)
+    : `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      ${meta}</head><body class="pm-builder-preview">${markup}</body></html>`;
+  return new Response(html, { headers: layoutHeaders });
 }

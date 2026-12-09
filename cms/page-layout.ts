@@ -1,3 +1,5 @@
+import { normalizePageNavigation, type PageNavigationSettings } from './page-layout-navigation.ts';
+
 type Value = string | number | boolean;
 type Field = { label: string; kind: 'text' | 'rich' | 'image' | 'link' | 'video' | 'select' | 'number' | 'flag';
   initial: Value; options?: readonly string[] };
@@ -74,7 +76,7 @@ const layoutThemes = [
   'magico', 'festival', 'huella', 'retreat', 'colibri', 'brote', 'familion', 'despertar', 'ciclo-vital-femenino',
   'achala-viva', 'vuelo-del-condor', 'gondorbows', 'inti-raymi', 'pachamama-fest', 'killa-raymi', 'alma-de-lobo', 'sunset-y-rio',
 ] as const;
-export type PageLayout = { version: 1; theme: (typeof layoutThemes)[number]; sections: LayoutNode[] };
+export type PageLayout = { version: 1; theme: (typeof layoutThemes)[number]; sections: LayoutNode[]; navigation?: PageNavigationSettings };
 const themes = new Set<string>(layoutThemes);
 const own = (obj: object, key: string) => Object.hasOwn(obj, key);
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -165,5 +167,7 @@ export function normalizeLayout(value: unknown, appearanceCount: number): PageLa
     return { id, type, props, ...(appearance !== undefined ? { appearance } : {}),
       ...(children.length ? { children: children.map(child => parse(child, level + 1)) } : {}) };
   }
-  return { version: 1, theme: value.theme as PageLayout['theme'], sections: value.sections.map(node => parse(node, 0, true)) };
+  const navigation = normalizePageNavigation(value.navigation);
+  return { version: 1, theme: value.theme as PageLayout['theme'], sections: value.sections.map(node => parse(node, 0, true)),
+    ...(navigation ? { navigation } : {}) };
 }

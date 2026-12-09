@@ -474,11 +474,21 @@ const Umbral: React.FC<{ draft?: HuellaLayout }> = ({ draft }) => {
       <a href="#contenido-umbral" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[1200] focus:bg-white focus:px-4 focus:py-3">
         {copy.skip}
       </a>
-      <Header subNavigation={<PageSectionNav navigation={navigation} />} />
+      {draft?.navigation?.header === 'custom' ? (
+        <header className="flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-3 text-brand">
+          <a href="/"><img src="/uploads/pueblo_magico_logo_marron.svg" alt="Pueblo Mágico" className="h-12 w-auto" /></a>
+          <span>Pueblo Mágico · Los Gigantes</span>
+        </header>
+      ) : <Header subNavigation={<PageSectionNav navigation={navigation} />} />}
       <main id="contenido-umbral">
         {order.map(section => <React.Fragment key={section}>{sections[section]}</React.Fragment>)}
       </main>
-      <Footer />
+      {draft?.navigation?.footer === 'custom' ? (
+        <footer className="flex flex-wrap items-center justify-between gap-3 bg-white px-6 py-5 text-brand">
+          <a href="/"><img src="/uploads/pueblo_magico_logo_marron.svg" alt="Pueblo Mágico" className="h-10 w-auto" /></a>
+          <span>Pueblo Mágico · Los Gigantes, Córdoba</span>
+        </footer>
+      ) : <Footer />}
       {!draft && <CookieBanner />}
       {showSticky && (
         <div className="fixed inset-x-0 bottom-0 z-[80] border-t border-white/10 bg-[#14211B]/95 px-4 py-3 backdrop-blur-sm md:hidden">

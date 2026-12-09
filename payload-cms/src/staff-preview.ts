@@ -1,5 +1,6 @@
 import { randomBase64Url, sealWebsiteValue, unsealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
 import { escape } from '../../cms/escape.ts';
+import { previewLoginUrl } from './preview-auth.ts';
 import { rehearsalSlug } from './content.ts';
 import { payloadPath } from './paths.ts';
 import { authConfig, pilotOrigin, privateHeaders } from './runtime.ts';
@@ -32,18 +33,24 @@ export async function readStaffPreview(value: unknown) {
 
 export function previewShell() {
   const nonce = randomBase64Url();
-  const login = escape(payloadPath('/admin/login'));
+  const login = escape(previewLoginUrl(payloadPath('/vista-previa')));
   // The fragment stays in the browser until redemption in a same-origin body.
   // Only the escaped, server-rendered preview HTML is used to replace the shell.
   return new Response(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Vista previa · Payload DEV</title></head><body><main>
     <h1>Vista previa de Payload</h1><p id="status" role="status">Abriendo el borrador…</p>
-    <p id="login" hidden><a href="${login}" target="_blank" rel="noopener">Ingresar a Payload</a> y volver a abrir este enlace.</p>
+    <p id="login" hidden><a href="${login}">Continuar con Mágico Auth</a></p>
     </main><script nonce="${nonce}">
     (async () => {
       const status = document.getElementById('status');
-      const token = location.hash.slice(1);
-      if (token) {
+      const key = 'magico.payload.preview';
+      let token = location.hash.slice(1);
+      try {
+        token ||= sessionStorage.getItem(key) || '';
+        sessionStorage.removeItem(key);
+        if (token && token.length <= 2017) history.replaceState(null, '', location.pathname + '#' + token);
+      } catch {}
+      if (token && token.length <= 2017) {
         try {
           const response = await fetch(location.pathname, {
             method: 'POST', credentials: 'same-origin', redirect: 'error',
@@ -58,7 +65,11 @@ export function previewShell() {
           }
           if (response.status === 401) {
             status.textContent = 'Ingresá con la misma cuenta que generó el enlace en Staff Portal.';
-            document.getElementById('login').hidden = false;
+            const login = document.getElementById('login');
+            login.hidden = false;
+            login.querySelector('a').addEventListener('click', () => {
+              try { sessionStorage.setItem(key, token); } catch {}
+            });
             return;
           }
         } catch {}

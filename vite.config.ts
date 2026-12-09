@@ -22,6 +22,7 @@ export default defineConfig({
       main: fileURLToPath(new URL('./index.html', import.meta.url)),
       event: fileURLToPath(new URL('./cms-event.html', import.meta.url)),
       huellaPreview: fileURLToPath(new URL('./cms-huella-preview.html', import.meta.url)),
+      layoutChrome: fileURLToPath(new URL('./cms-layout-shell.html', import.meta.url)),
     } },
   },
   plugins: [

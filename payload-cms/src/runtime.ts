@@ -2,6 +2,7 @@ import { getCloudflareContext } from '@opennextjs/cloudflare';
 import type { D1Database } from '@cloudflare/workers-types';
 import type { R2StorageOptions } from '@payloadcms/storage-r2';
 import { readWebsiteAuthConfig } from '../../functions/_lib/websiteAuthConfig.ts';
+import { previewReturnTo } from './preview-auth.ts';
 import { payloadBasePath, payloadCookieNamespace, payloadPath } from './paths.ts';
 
 export const installation = 'pueblo-magico';
@@ -46,10 +47,10 @@ export function authConfig(env: NodeJS.ProcessEnv = process.env) {
     if (!allowed) throw new Error('invalid_payload_dev_origin');
   }
   if (config.sessionSecret === env.PAYLOAD_SECRET) throw new Error('payload_auth_secret_must_be_distinct');
-  return payloadBasePath ? { ...config, scope: {
+  return { ...config, validateReturnTo: previewReturnTo, ...(payloadBasePath ? { scope: {
     accountPath: payloadPath('/cuenta'),
     cookieNamespace: payloadCookieNamespace,
-  } } : config;
+  } } : {}) };
 }
 
 export function matchesOrigin(request: Request, expected: URL) {
