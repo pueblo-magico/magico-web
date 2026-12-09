@@ -1,4 +1,4 @@
-import type { PageNavigationSettings } from '../../cms/page-layout-navigation';
+import type { PageNavigationSettings } from '../../cms/page-layout-navigation.ts';
 import { layoutBrowserApi } from '../../cms/payload-shared-paths.ts';
 
 export type Value = string | number | boolean;

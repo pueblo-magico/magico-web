@@ -1,6 +1,6 @@
 'use client';
 
-import { defaultPageNavigation, navigationChoices, type NavigationStyle } from '../../cms/page-layout-navigation';
+import { defaultPageNavigation, navigationChoices, type NavigationStyle } from '../../cms/page-layout-navigation.ts';
 import { focusedLayoutPath } from '../../cms/payload-shared-paths.ts';
 import { previewPaneUrl } from '../../public/cms-layout-editor.v1.js';
 import '../../public/cms-layout-admin.v1.css';

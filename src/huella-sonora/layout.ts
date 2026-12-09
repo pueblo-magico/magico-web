@@ -1,5 +1,5 @@
 import translations from './copy.json' with { type: 'json' };
-import { normalizePageNavigation, type PageNavigationSettings } from '../../cms/page-layout-navigation';
+import { normalizePageNavigation, type PageNavigationSettings } from '../../cms/page-layout-navigation.ts';
 
 export const huellaPublicPath = '/retiros/huella-sonora';
 export const huellaPilotSlug = 'payload-dev-rehearsal-01-huella-sonora';
