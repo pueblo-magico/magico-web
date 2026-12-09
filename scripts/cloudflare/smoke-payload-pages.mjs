@@ -617,8 +617,9 @@ try {
     assert.deepEqual(cards.cards.map(({ title }) => title), basePath === '/payload-dev' ? [newAgenda.title] : []);
   }
   const preview = await request('/payload-dev/vista-previa/proposals/1');
-  assert.equal(preview.status, 404);
+  assert.equal(preview.status, 401);
   assert.match(preview.headers.get('X-Robots-Tag') ?? '', /noindex/);
+  assert.match(await preview.text(), /Continuar con Mágico Auth/);
   const staffApi = await request('/payload-dev/api/v1/payload/editorial/open', { method: 'POST' });
   assert.equal(staffApi.status, 404);
   assert.deepEqual(await staffApi.json(), { error: 'payload_entry_not_found' });
