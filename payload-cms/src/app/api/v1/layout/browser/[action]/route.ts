@@ -35,7 +35,7 @@ export async function POST(request: Request, { params }: Params) {
     const payload = await getPayload({ config });
     const user = await browserEditor(payload, request);
     if (action === 'upload') return await uploadBuilderImage(payload, user, request);
-    const input = parseJson(await readSmallBody(request, 192_000));
+    const input = parseJson(await readSmallBody(request, action === 'prepare_draft' || action === 'save_draft' ? 768_000 : 192_000));
     if (!isRecord(input)) throw invalid();
     return await builderAction(payload, user, env, {
       issuer: user.oidcIssuer, subject: user.oidcSubject, actor: String(user.id), conversation: 'browser',

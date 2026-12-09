@@ -502,6 +502,52 @@ try {
   assert.equal((await staff('save_page', saveCombined)).status, 200);
   assert.equal((await staff('save_page', { ...saveCombined, operationId: crypto.randomUUID() })).status, 409);
   assert.deepEqual((await agendaCards()).map(({ startDate }) => startDate), ['2099-05-12']);
+  const full = (await (await builder('open_draft', { id: combinedEntry.id })).json()).entry;
+  assert.equal(full.document.title, combinedEntry.title);
+  assert.ok(full.fields.sections);
+  const prepare = { id: full.id, revision: full.revision, fields: { title: 'Retiro · edición completa', location: 'Refugio',
+    start: '2099-07-22', end: '2099-07-25', sections: [{ title: 'Información adicional', text: 'Texto editorial' }] },
+    operations: [{ op: 'set', id: 'combined-section', property: 'title', value: 'Nuevo título visible' }] };
+  const review = await builder('prepare_draft', prepare);
+  assert.equal(review.status, 200, await review.clone().text());
+  const prepared = await review.json();
+  assert.ok(prepared.changes.some(change => change.field === 'title' && change.before === combinedEntry.title && change.after === prepare.fields.title));
+  assert.ok(prepared.changes.some(change => change.after === 'Nuevo título visible'));
+  assert.equal((await (await builder('open_draft', { id: full.id })).json()).entry.revision, full.revision);
+  const save = { id: full.id, revision: full.revision, ...prepared.candidate, confirmation: prepared.confirmation };
+  assert.equal((await staff('save_draft', save)).status, 403);
+  assert.equal((await builder('save_draft', { ...save, fields: { ...save.fields, title: 'Otro valor' } })).status, 403);
+  const competing = (await (await builder('prepare_draft', { id: full.id, revision: full.revision, fields: { title: 'Otra propuesta' } })).json());
+  const savedFull = await builder('save_draft', save);
+  assert.equal(savedFull.status, 200, await savedFull.clone().text());
+  const savedDocument = (await savedFull.json()).entry;
+  assert.equal(savedDocument.title, prepare.fields.title);
+  assert.equal(savedDocument.document.sections[0].text, 'Texto editorial');
+  assert.equal(savedDocument.document.category, 'retreat');
+  assert.equal(savedDocument.document.start, '2099-07-22');
+  assert.equal(savedDocument.layout.sections.at(-1).props.title, 'Nuevo título visible');
+  assert.equal(savedDocument.lastOperationId, prepared.operationId);
+  assert.equal((await builder('save_draft', save)).status, 200);
+  assert.equal((await builder('save_draft', { id: full.id, revision: full.revision, ...competing.candidate, confirmation: competing.confirmation })).status, 409);
+  assert.deepEqual((await agendaCards()).map(({ startDate }) => startDate), ['2099-05-12']);
+  const inlinePreview = await staff('render_draft', { id: full.id });
+  assert.equal(inlinePreview.status, 200, await inlinePreview.clone().text());
+  assert.match((await inlinePreview.json()).html, /Nuevo título visible/);
+  assert.equal((await builder('render_draft', { id: full.id })).status, 404);
+
+  const quote = (await (await staff('open_draft', { id: createdEntry.id })).json()).entry;
+  const quoteReview = await staff('prepare_draft', { id: quote.id, revision: quote.revision, fields: {
+    client: 'Cliente de revisión íntegra', guests: '15 personas', currency: 'USD', lines: [{ label: 'Estadía', quantity: 2, amountMinor: 44000 }],
+  } });
+  assert.equal(quoteReview.status, 200, await quoteReview.clone().text());
+  const quoteCandidate = await quoteReview.json();
+  const quoteSave = await staff('save_draft', { id: quote.id, revision: quote.revision, ...quoteCandidate.candidate, confirmation: quoteCandidate.confirmation });
+  assert.equal(quoteSave.status, 200, await quoteSave.clone().text());
+  const quoteSaved = (await quoteSave.json()).entry;
+  assert.equal(quoteSaved.document.client, 'Cliente de revisión íntegra');
+  assert.equal(quoteSaved.document.lines[0].amountMinor, 44000);
+  assert.deepEqual(quoteSaved.layout, quote.layout);
+
   const huella = (action, input) => staff(action, input, { nativeHuella: true });
   const nativeOpened = await huella('open');
   assert.equal(nativeOpened.status, 200, await nativeOpened.clone().text());

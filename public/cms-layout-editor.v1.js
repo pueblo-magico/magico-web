@@ -17,7 +17,7 @@ export function mountLayoutBuilder(container) {
   const lockedId = container.dataset.page;
   const lifetime = new AbortController();
   let expanded = false;
-  const state = { schema: null, entries: [], entry: null, layout: null, selected: '', dirty: false, pending: false };
+  const state = { schema: null, entries: [], entry: null, layout: null, document: null, view: 'layout', selected: '', dirty: false, pending: false };
 
   function element(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
@@ -84,7 +84,8 @@ export function mountLayoutBuilder(container) {
 
   function openEntry(entry) {
     state.entry = entry;
-    state.layout = entry.layout;
+    state.layout = structuredClone(entry.layout);
+    state.document = structuredClone(entry.document);
     state.selected = state.layout.sections[0]?.id ?? '';
     state.dirty = false;
     if (!lockedId) {
@@ -97,7 +98,7 @@ export function mountLayoutBuilder(container) {
   function loadEntry(entry, reload = false) {
     if (!entry || (state.dirty && !confirm('¿Descartar los cambios sin guardar?'))) return;
     change(async () => {
-      const { entry: current } = await action('open', { id: entry });
+      const { entry: current } = await action('open_draft', { id: entry });
       openEntry(current);
       message(reload ? 'Borrador actualizado.' : current.hasLayout ? '' : 'Guardá para crear un diseño editable para esta página.');
     });
@@ -165,15 +166,70 @@ export function mountLayoutBuilder(container) {
     toolbar.append(fullscreenButton);
     toolbar.append(button('Actualizar', () => loadEntry(state.entry.id, true), { disabled: state.pending }));
     if (state.entry.previewUrl) toolbar.append(previewButton);
-    toolbar.append(button(state.pending ? 'Guardando…' : 'Guardar borrador', () => change(async () => {
-      const { entry } = await action('save', { id: state.entry.id, revision: state.entry.revision, layout: state.layout });
-      state.entry = entry;
-      state.layout = entry.layout;
-      state.dirty = false;
-      const old = state.entries.find(entry => entry.id === state.entry.id);
-      if (old) old.hasLayout = true;
-      message('Borrador guardado en Payload.');
-    }), { disabled: state.pending || (!state.dirty && state.entry.hasLayout), class: 'pm-builder-primary' }));
+    toolbar.append(button(state.pending ? 'Procesando…' : 'Revisar cambios', reviewDraft,
+      { disabled: state.pending || (!state.dirty && state.entry.hasLayout), class: 'pm-builder-primary' }));
+  }
+
+  function reviewDraft() {
+    change(async () => {
+      const { id, revision } = state.entry;
+      const fields = Object.fromEntries(Object.entries(state.document ?? {}).filter(([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(state.entry.document?.[key])));
+      const changedLayout = JSON.stringify(state.layout) !== JSON.stringify(state.entry.layout);
+      const draft = await action('prepare_draft', { id, revision, fields,
+        ...(changedLayout || (!state.entry.hasLayout && !Object.keys(fields).length) ? { layout: state.layout } : {}) });
+      if (!draft.confirmation || !draft.changes?.length) { message('El borrador ya tiene esos valores.'); return; }
+      const display = value => value == null || value === '' ? 'Vacío' : typeof value === 'boolean' ? value ? 'Sí' : 'No'
+        : typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
+      const comparison = element('dl', { class: 'pm-builder-diff' }, ...draft.changes.map(item =>
+        element('div', {}, element('dt', {}, item.label),
+          element('dd', {}, element('div', {}, element('strong', {}, 'Actual'), element('pre', {}, display(item.before))),
+            element('div', {}, element('strong', {}, 'Propuesto'), element('pre', {}, display(item.after)))))));
+      dialog.replaceChildren(element('h2', {}, 'Revisá el borrador'), comparison,
+        element('div', { class: 'pm-builder-actions' }, button('Guardar cambios', () => change(async () => {
+          const { entry } = await action('save_draft', { id, revision, ...draft.candidate, confirmation: draft.confirmation });
+          openEntry(entry);
+          const previous = state.entries.find(entry => entry.id === id);
+          if (previous) Object.assign(previous, { title: entry.title, slug: entry.slug, hasLayout: entry.hasLayout });
+          dialog.close();
+          message('Borrador guardado en Payload.');
+        }), { class: 'pm-builder-primary' }), button('Seguir editando', () => dialog.close())));
+      dialog.showModal();
+    });
+  }
+
+  function drawDocumentField(spec, value, update) {
+    if (spec.kind === 'rows') {
+      const root = element('fieldset', {});
+      let items = Array.isArray(value) ? structuredClone(value) : [];
+      const save = (next, redraw = false) => { items = next; update(items); if (redraw) draw(); };
+      const draw = () => root.replaceChildren(element('legend', {}, spec.label), ...items.map((item, index) =>
+        element('fieldset', {}, element('legend', {}, 'Fila ' + (index + 1)),
+          ...Object.entries(spec.row).map(([key, field]) => drawDocumentField(field, item[key], value =>
+            save(items.map((row, position) => position === index ? { ...row, [key]: value } : row)))),
+          button('Quitar fila', () => save(items.filter((_, position) => position !== index), true)))),
+        button('Agregar fila', () => save([...items, { id: crypto.randomUUID() }], true), { disabled: items.length >= spec.max }));
+      draw();
+      return root;
+    }
+    if (spec.kind === 'boolean') return element('label', { class: 'pm-builder-check' },
+      element('input', { type: 'checkbox', checked: value === true, onchange: event => update(event.target.checked) }), spec.label);
+    if (spec.kind === 'select') return element('label', {}, spec.label, element('select', { onchange: event => update(event.target.value) },
+      ...spec.options.map(choice => element('option', { value: choice, selected: choice === value }, choice))));
+    const changed = event => {
+      const raw = event.target.value;
+      if (spec.kind === 'json' && raw.trim()) {
+        let parsed = raw;
+        try { parsed = JSON.parse(raw); } catch { /* The server reports which field needs fixing. */ }
+        update(parsed);
+      } else update(raw === '' ? null : spec.kind === 'number' ? Number(raw) : raw);
+    };
+    const input = spec.kind === 'multiline' || spec.kind === 'json'
+      ? element('textarea', { value: spec.kind === 'json' && typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : value ?? '',
+        rows: 4, maxlength: spec.max, oninput: changed })
+      : element('input', { type: spec.kind === 'date' || spec.kind === 'number' ? spec.kind : 'text',
+        value: value ?? '', maxlength: spec.max, min: spec.min, oninput: changed });
+    return element('label', {}, spec.label, input);
   }
 
   function drawTree(nodes, depth = 0) {
@@ -215,7 +271,7 @@ export function mountLayoutBuilder(container) {
       event.preventDefault();
       change(async () => {
         const { entry } = await action('create', { recipe: recipe.value, kind: kind.value, title: title.value, slug: slug.value });
-        openEntry(entry);
+        openEntry((await action('open_draft', { id: entry.id })).entry);
         state.entries.unshift(entry);
         dialog.close();
         message('Borrador creado.');
@@ -381,6 +437,17 @@ export function mountLayoutBuilder(container) {
       editor.append(element('p', {}, lockedId ? 'No pudimos abrir el diseño de este borrador.' : 'Elegí un borrador o creá una página para empezar.'));
       return;
     }
+    sidebar.append(element('div', { class: 'pm-builder-actions', 'aria-label': 'Editar página' },
+      button('Datos de la página', () => { state.view = 'document'; draw(); }, { 'aria-pressed': String(state.view === 'document') }),
+      button('Diseño', () => { state.view = 'layout'; draw(); }, { 'aria-pressed': String(state.view === 'layout') })));
+    if (state.view === 'document') {
+      editor.append(element('h2', {}, 'Datos de la página'),
+        ...Object.entries(state.entry.fields ?? {}).map(([key, spec]) => {
+          if (key === 'layoutSections' && fixedTemplate()) return null;
+          return drawDocumentField(spec, state.document?.[key], value => { state.document[key] = value; markDirty(); });
+        }).filter(Boolean));
+      return;
+    }
     const navigationDefault = state.entry.kind === 'proposal' ? 'custom' : 'public';
     const navigationOptions = { default: `Por defecto (${navigationDefault === 'public' ? 'Pública' : 'Personalizada'})`,
       public: 'Pública', custom: 'Personalizada' };
@@ -431,12 +498,12 @@ export function mountLayoutBuilder(container) {
   }, { capture: true, signal });
 
   change(async () => {
-    const [schema, pages] = await Promise.all([action('documentation'), action(lockedId ? 'open' : 'list', lockedId ? { id: lockedId } : {})]);
+    const [schema, pages] = await Promise.all([action('documentation'), action(lockedId ? 'open_draft' : 'list', lockedId ? { id: lockedId } : {})]);
     state.schema = schema;
     if (lockedId) { openEntry(pages.entry); return; }
     state.entries = pages.entries;
     const selected = new URLSearchParams(window.location.search).get('pagina');
-    if (state.entries.some(entry => entry.id === selected)) openEntry((await action('open', { id: selected })).entry);
+    if (state.entries.some(entry => entry.id === selected)) openEntry((await action('open_draft', { id: selected })).entry);
   });
   return () => {
     lifetime.abort();

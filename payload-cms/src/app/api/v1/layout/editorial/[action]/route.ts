@@ -10,7 +10,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   try {
     const { action } = await params;
     const { env } = builderContext();
-    const { body, identity } = await verifyStaffEnvelope(request, action, '/api/v1/layout/editorial/', 192_000, conversation);
+    const { body, identity } = await verifyStaffEnvelope(request, action, '/api/v1/layout/editorial/',
+      action === 'prepare_draft' || action === 'save_draft' ? 768_000 : 192_000, conversation);
     const payload = await getPayload({ config });
     const user = await requireStaffEditor(payload, identity);
     return await builderAction(payload, user, env, identity, action, body);

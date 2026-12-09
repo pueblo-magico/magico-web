@@ -1,13 +1,16 @@
 import type { Payload } from 'payload';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { CmsError } from '../../cms/content.ts';
+import { sealWebsiteValue, unsealWebsiteValue } from '../../functions/_lib/websiteAuthCrypto.ts';
+import { draftFields, documentWrite, editableDocument, prepareFullDraft } from './builder-document.ts';
 import { listMedia } from '../../cms/media-library.ts';
 import { imageFormat, mediaTypes, readLegacyBuilderMedia } from '../../cms/page-layout-editor.ts';
 import { pageLayoutFromDraft } from '../../cms/page-layout-from-draft.ts';
 import { renderPayloadLayout } from './layout-preview.ts';
+import { renderEditorialPreview } from './editorial-preview.ts';
 import { applyLayoutOperations, checkedLayout, summarizeChanges } from '../../cms/page-layout-operations.ts';
 import { layoutRecipes, referenceLayout } from '../../cms/page-layout-references.ts';
-import { layoutCatalog } from '../../cms/page-layout.ts';
+import { layoutCatalog, type PageLayout } from '../../cms/page-layout.ts';
 import { layoutMediaPath } from '../../cms/payload-shared-paths.ts';
 import type { Env } from '../../cms/store.ts';
 import { appendBuilderDraft, builderDraft, collectionsByKind, revisionOf, targetForId, type BuilderEditor, type Kind } from './builder-drafts.ts';
@@ -19,13 +22,13 @@ import { eventContent, proposalContent, rehearsalSlug } from './content.ts';
 import { huellaPilotSlug, normalizeHuellaLayout, editHuellaLayout, huellaBlocks, huellaImages } from './huella.ts';
 import { renderHuellaPreview } from './huella-preview.ts';
 import { payloadPath } from './paths.ts';
-import { installation, persistence, pilotOrigin, privateHeaders, rehearsalPrefix } from './runtime.ts';
+import { authConfig, installation, persistence, pilotOrigin, privateHeaders, rehearsalPrefix } from './runtime.ts';
 import { openStaffDraft, publishedRevision, requireStaffEditor, saveStaffDraft } from './staff-drafts.ts';
 import { denied, invalid, isRecord, missing, positive, StaffEditorialError, stale } from './staff-proof.ts';
 import type { Experience } from './payload-types.ts';
 
 type Actor = { actor: string; issuer: string; subject: string; conversation: string };
-const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication', 'amend_agenda', 'save_agenda', 'amend_page', 'save_page']);
+const actions = new Set(['access', 'documentation', 'list', 'open', 'media', 'compose', 'amend', 'save', 'create', 'preview', 'publish', 'publication', 'amend_agenda', 'save_agenda', 'amend_page', 'save_page', 'open_draft', 'prepare_draft', 'save_draft', 'render_draft']);
 const operationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const searchable = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const respond = (data: object, status = 200) => Response.json({ version: 1, installation, ...data }, { status, headers: privateHeaders });
@@ -215,7 +218,53 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
   const fixed = entry.template === 'huella-sonora';
   const openHuella = () => openStaffDraft(payload, D1, user, { id: String(current.row.parent_id), slug: current.doc.slug });
   if (action === 'open') return respond({ entry: fixed ? { ...entry, lastOperationId: (await openHuella()).row.operation_id } : entry });
+  const fullEntry = () => ({ ...entry, document: editableDocument(current.kind, current.doc as unknown as Record<string, unknown>),
+    fields: draftFields[current.kind] });
+  if (action === 'open_draft') return respond({ entry: fullEntry() });
+  if (action === 'render_draft') {
+    if (browser) throw missing();
+    const rendered = fixed ? renderEditorialPreview('experiences', current.doc) : await renderBuilderDraft(current, env.RESERVAS_PUBLIC_ORIGIN);
+    const html = await rendered.text();
+    if (html.length > 140_000) throw new CmsError(400, 'Abrí la vista previa completa para ver este borrador.', 'inline_preview_too_large');
+    return respond({ html, url: pilotOrigin + entry.previewUrl });
+  }
   if (!positive(input.revision)) throw invalid();
+  if (action === 'prepare_draft' || action === 'save_draft') {
+    const secret = authConfig().sessionSecret;
+    const binding = [owner, actor.conversation, entry.id, input.revision];
+    if (action === 'prepare_draft') {
+      if (entry.revision !== input.revision) throw stale();
+      const draft = await prepareFullDraft(payload, user, current.kind, current.doc as unknown as Record<string, unknown>,
+        entry.layout, entry.isPublished, input);
+      const { changes, ...candidate } = draft;
+      const design = candidate.layout ? fullLayoutDiff(checkedLayout(entry.layout), candidate.layout) : [];
+      if (candidate.layout && !design.length) design.push({ label: 'Diseño de la página', before: 'Diseño generado', after: 'Diseño guardado en el borrador' });
+      if (!changes.length && !design.length) return respond({ entry: fullEntry(), changes: [] });
+      const operationId = crypto.randomUUID();
+      const expiresAt = Date.now() + 600_000;
+      const digest = await hash(candidate);
+      const confirmation = await sealWebsiteValue({ binding, operationId, expiresAt, digest, type: 'payload-full-draft' }, secret);
+      return respond({ entry: fullEntry(), candidate, changes: [...changes, ...design], confirmation, operationId, expiresAt });
+    }
+    if (typeof input.confirmation !== 'string' || input.confirmation.length > 2048 || !isRecord(input.fields) || input.operations !== undefined) throw invalid();
+    const confirmation = await unsealWebsiteValue(input.confirmation, secret).catch(() => null);
+    const candidate = { fields: input.fields, ...(input.layout === undefined ? {} : { layout: input.layout }) };
+    const digest = await hash(candidate);
+    if (!isRecord(confirmation) || confirmation.type !== 'payload-full-draft' || confirmation.digest !== digest
+      || JSON.stringify(confirmation.binding) !== JSON.stringify(binding) || typeof confirmation.operationId !== 'string'
+      || !operationId.test(confirmation.operationId) || typeof confirmation.expiresAt !== 'number') throw denied();
+    const operation = staffOperation(confirmation, owner, digest);
+    if (operation === current.row.operation) return respond({ entry: fullEntry() });
+    if (Date.now() >= confirmation.expiresAt) throw new CmsError(409, 'Venció la revisión. Volvé a preparar el borrador.', 'draft_confirmation_expired');
+    if (entry.revision !== input.revision) throw stale();
+    const draft = await prepareFullDraft(payload, user, current.kind, current.doc as unknown as Record<string, unknown>,
+      entry.layout, entry.isPublished, candidate);
+    await appendBuilderDraft(D1, user, current, draft.layout, operation, undefined, documentWrite(current.kind, draft.fields));
+    const saved = await builderDraft(payload, D1, user, { kind: current.kind, id: current.row.parent_id });
+    if (saved.row.operation !== operation) throw stale();
+    return respond({ entry: { ...details(saved, owner), canPublish: canPublish(user),
+      document: editableDocument(saved.kind, saved.doc as unknown as Record<string, unknown>), fields: draftFields[saved.kind] } });
+  }
   const combined = action === 'amend_page' || action === 'save_page';
   if (combined || action === 'amend_agenda' || action === 'save_agenda') {
     if (browser || current.kind !== 'event' || (combined && fixed)) throw missing();
@@ -270,6 +319,40 @@ export async function builderAction(payload: Payload, user: BuilderEditor, env: 
     return respond({ entry, candidate: { layout }, changes: summarizeChanges(before, layout, input.operations) });
   }
   throw missing();
+}
+
+function fullLayoutDiff(before: PageLayout, after: PageLayout) {
+  const collect = (nodes: PageLayout['sections'], parent = ''): [string, { label: string; type: string; props: Record<string, unknown>; position: string }][] =>
+    nodes.flatMap((node, index) => {
+      const item: [string, { label: string; type: string; props: Record<string, unknown>; position: string }] = [node.id, {
+        label: typeof node.props.title === 'string' && node.props.title || node.type,
+        type: node.type,
+        props: { ...node.props, ...(node.appearance === undefined ? {} : { appearance: node.appearance }) },
+        position: parent + '/' + index,
+      }];
+      return [item, ...collect(node.children ?? [], node.id)];
+    });
+  const original = new Map(collect(before.sections)), edited = new Map(collect(after.sections));
+  const changes: { label: string; before: unknown; after: unknown }[] = [];
+  for (const key of ['theme', 'navigation'] as const) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      changes.push({ label: key === 'theme' ? 'Estilo de página' : 'Encabezado y pie de página', before: before[key], after: after[key] });
+    }
+  }
+  for (const id of new Set([...original.keys(), ...edited.keys()])) {
+    const old = original.get(id), next = edited.get(id);
+    if (!old || !next) {
+      changes.push({ label: old ? 'Quitar componente' : 'Agregar componente', before: old, after: next });
+      continue;
+    }
+    if (old.type !== next.type) changes.push({ label: 'Tipo de componente · ' + next.label, before: old.type, after: next.type });
+    if (old.position !== next.position) changes.push({ label: 'Posición · ' + next.label, before: old.position, after: next.position });
+    for (const key of new Set([...Object.keys(old.props), ...Object.keys(next.props)])) {
+      if (JSON.stringify(old.props[key]) !== JSON.stringify(next.props[key]))
+        changes.push({ label: next.label + ' · ' + key, before: old.props[key], after: next.props[key] });
+    }
+  }
+  return changes;
 }
 
 function staffOperation(input: Record<string, unknown>, owner: string, content: string) {

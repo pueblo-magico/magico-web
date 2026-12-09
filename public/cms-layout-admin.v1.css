@@ -31,6 +31,11 @@
 .pm-builder-tree button { padding: .2rem; text-align: left; border: 0; max-width: 88%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-builder-tree button[aria-current=true] { font-weight: 600; background: #e6eee4; }
 .pm-builder-dialog { width: min(44rem,95vw); max-height: 88vh; border: 1px solid var(--pm-border); border-radius: 1rem; color: var(--pm-text); padding: 1.25rem; }
+.pm-builder-diff > div { border-top: 1px solid var(--pm-border); padding: .6rem 0; }
+.pm-builder-diff dt { font-weight: 600; }
+.pm-builder-diff dd { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin: .3rem 0 0; }
+.pm-builder-diff pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: .25rem 0; }
+.pm-builder-actions button[aria-pressed=true] { color: var(--pm-green); font-weight: 600; background: #e6eee4; }
 .pm-builder-dialog::backdrop { background: #102c2280; }
 .pm-builder-dialog form[role=search], .pm-builder-dialog:has(.pm-builder-media) form { display: flex; gap: .5rem; margin: .8rem 0; }
 .pm-builder-picker, .pm-builder-media { display: grid; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); gap: .5rem; margin: .65rem 0; }
