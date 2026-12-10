@@ -180,7 +180,7 @@ export const RAIZ_SONORA_COPY = {
       featured: false,
     },
   ],
-  pricingNote: 'Valores por persona. Preventa del 50% en pase y camping hasta el 13 de diciembre a las 23:59, en efectivo o transferencia. Con tarjeta se abona el total informado en 3 cuotas. Comidas, bebidas y experiencias especiales se reservan por separado.',
+  pricingNote: 'Valores por persona. Preventa del 50% en pase y camping, y del 50% sobre la entrada al festival en habitación, hasta el 13 de diciembre a las 23:59, en efectivo o transferencia. Con tarjeta se abona el total informado en 3 cuotas. Comidas, bebidas y experiencias especiales se reservan por separado.',
   bookingDeadline: 'Reservas online hasta el 18/12/2026 a las 18:00. Promociones sujetas a disponibilidad y aseguradas únicamente con el pago confirmado.',
   team: [
     { name: 'Diego', fullName: 'Diego Epelman Hodara', role: 'Anfitrión · dirección de experiencia', description: 'Fundador de Pueblo Mágico. Crea el clima de confianza, presencia y encuentro que sostiene la experiencia.', image: '/uploads/Diego_perfil.png', instagram: 'https://www.instagram.com/diegoepel/' },
