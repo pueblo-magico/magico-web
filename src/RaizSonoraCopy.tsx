@@ -186,12 +186,12 @@ const faqs = [
   {
     Icon: Utensils,
     question: '¿La comida está incluida?',
-    answer: 'Los tickets con alojamiento incluyen desayuno. Durante todo el fin de semana habrá un buffet de comida artesanal para distintos momentos del día y gustos, además de barra de bebidas. El resto de las comidas y bebidas se abona por separado.',
+    answer: 'Solo las opciones en habitación incluyen desayuno; el camping no lo incluye. Durante todo el fin de semana habrá un buffet de comida artesanal para distintos momentos del día y gustos, además de barra de bebidas. El resto de las comidas y bebidas se abona por separado.',
   },
   {
     Icon: BedDouble,
     question: '¿Qué opciones de alojamiento hay?',
-    answer: 'Podés elegir camping con tu propia carpa o una cama en habitación compartida con ropa blanca. Hay opciones de una o dos noches y todas incluyen desayuno. Los cupos se confirman al reservar.',
+    answer: 'Podés elegir camping con tu propia carpa o una cama en habitación compartida con ropa blanca. Hay opciones de una o dos noches. El desayuno está incluido únicamente en habitación. Los cupos se confirman al reservar.',
   },
   {
     Icon: Waves,
@@ -392,8 +392,9 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
     )}
     <p className={`mt-4 text-center text-sm leading-relaxed md:min-h-[5rem] ${option.featured ? 'text-white/70' : 'text-[#16423D]/65'}`}>{option.description}</p>
     <div className={`my-6 border-y py-6 text-center ${option.featured ? 'border-white/10' : 'border-[#123B2D]/10'}`}>
+      {Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <p className="mb-2 inline-block rounded-full bg-[#FFB300] px-3 py-1 text-xs font-bold uppercase tracking-wide text-[#003630]">Preventa exclusiva · 50% OFF</p>}
       <p className="text-4xl serif-title">{Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? `AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}` : option.price}</p>
-      {Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <p className="text-sm font-bold">50% OFF · <del>{option.price}</del></p>}
+      {Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <div className="mt-2 text-sm"><p>Precio regular: <del>{option.price}</del></p><p className="mt-1 font-bold">Hasta el domingo 13/12 a las 23:59</p></div>}
       <p className={`mt-2 text-[10px] font-bold uppercase tracking-[0.12em] ${option.featured ? 'text-white/55' : 'text-[#16423D]/55'}`}>por persona · efectivo o transferencia</p>
       <div className={`mx-auto mt-4 rounded-2xl px-4 py-3 text-xs leading-relaxed ${option.featured ? 'bg-white/10 text-white/80' : 'bg-white/65 text-[#004B43]'}`}>
         <span className="block font-bold">Tarjeta: {option.cardTotal} total</span>
@@ -892,7 +893,7 @@ const RaizSonoraCopy: React.FC = () => {
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#004B43]">Se reserva por separado</p>
-                <p className="mt-2 text-sm leading-relaxed text-[#16423D]/70">Comidas, bebidas y Temazcal. Las modalidades con alojamiento sí incluyen desayuno.</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#16423D]/70">Comidas, bebidas y Temazcal. El desayuno está incluido únicamente en habitación, no en camping.</p>
               </div>
             </div>
             <div className="mx-auto mb-8 max-w-2xl" data-reveal data-delay="1">
@@ -928,7 +929,7 @@ const RaizSonoraCopy: React.FC = () => {
                 <h3 className="text-sm font-bold uppercase tracking-wider text-[#8B5A23]">Gastronomía &amp; comunidad</h3>
               </div>
               <ul className="mx-auto max-w-md space-y-3">
-                {['Buffet de comida artesanal disponible para comprar durante todo el fin de semana', 'Barra de bebidas con pago por separado', 'Desayuno incluido en todas las modalidades con alojamiento', 'Encuentro abierto a toda la familia'].map(item => (
+                {['Buffet de comida artesanal disponible para comprar durante todo el fin de semana', 'Barra de bebidas con pago por separado', 'Desayuno incluido únicamente en habitación', 'Encuentro abierto a toda la familia'].map(item => (
                   <li key={item} className="flex items-start gap-2.5 text-sm leading-relaxed text-[#16423D]/65"><span className="mt-1 shrink-0 text-[#8B5A23]">◆</span>{item}</li>
                 ))}
               </ul>
