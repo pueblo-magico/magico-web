@@ -639,14 +639,14 @@ const RaizSonoraCopy: React.FC = () => {
           <div className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-14 pt-16 text-center md:px-10 md:pb-16 md:pt-16">
             <div className="mx-auto max-w-4xl">
               <div className="mb-6 flex flex-wrap justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-white/80">
-                <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">19 y 20/12/2026</span>
+                <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-5 py-2 text-sm md:text-base backdrop-blur-sm">19 y 20 de diciembre · 2026</span>
                 <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">Los Gigantes · Córdoba</span>
               </div>
               <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#FFD166] md:text-xs">Festival Raíz Sonora · Segunda edición</p>
               <h1 className="text-[4.25rem] leading-[0.76] tracking-[-0.065em] text-[#FFF8EA] [text-shadow:0_8px_35px_rgba(0,30,27,.55)] serif-title sm:text-8xl md:text-9xl lg:text-[9.5rem]"><span className="block">RAÍZ</span><span className="block">SOLAR</span></h1>
               <p className="mx-auto mt-6 max-w-full text-xl leading-tight text-[#FFE28A] [text-shadow:0_3px_12px_rgba(0,0,0,0.95),0_1px_2px_rgba(0,0,0,0.95)] serif-title md:text-3xl">Celebración del Solsticio de Verano</p>
               <p className="mx-auto mt-6 max-w-3xl text-base leading-relaxed text-white/80 md:text-lg">
-                En vísperas del solsticio de verano, volvemos a encontrarnos para celebrar la luz, la música y la vida. Viernes 18 de llegada opcional; sábado 19 y domingo 20, dos jornadas centrales.
+                Vení a celebrar el cierre del año con la mejor energía. Dos días de música, danza, naturaleza y conexión para celebrar la vida, compartir en comunidad y darle la bienvenida al verano.
               </p>
               <div className="mx-auto mt-5 flex max-w-3xl flex-wrap justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em]">
                 {[
