@@ -145,6 +145,17 @@ export const ROUTES = [
     canonical: 'https://experienciamagico.com/festival-raiz-sonora',
   },
   {
+    path: '/festival-raiz-sonora-copia',
+    title: 'Raíz Sonora · 31 de octubre | Pueblo Mágico',
+    description: 'Cuatro artistas y ocho horas de música electrónica, house, trance y tambores, con Jam de AcroYoga, naturaleza y encuentro en Los Gigantes.',
+    image: 'https://experienciamagico.com/uploads/atardeser/raizsonoracard.png',
+    imageWidth: 1084,
+    imageHeight: 631,
+    imageAlt: 'Raíz Sonora · Progressive, house, trance, organic y tambores en Pueblo Mágico',
+    canonical: 'https://experienciamagico.com/festival-raiz-sonora',
+    robots: 'noindex,nofollow',
+  },
+  {
     path: '/el-despertar-del-colibri',
     title: 'El Despertar del Colibrí — Encuentro de Hombres · Los Gigantes | Pueblo Mágico',
     description: 'Encuentro de hombres en la montaña: palabra, cuerpo, ritual, fuego, Temazcal y naturaleza. 27 al 29 de noviembre de 2026 en Los Gigantes, Córdoba.',

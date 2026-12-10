@@ -37,6 +37,7 @@ export const ROUTES = {
   REFORESTACION: '/reforestacion',
   ADMIN_RESERVAS: '/admin/reservas',
   RAIZ_SONORA: '/festival-raiz-sonora',
+  RAIZ_SONORA_COPY: '/festival-raiz-sonora-copia',
   BROTE: '/brote-ronda-de-mujeres',
   UMBRAL: '/retiros/huella-sonora',
 };
