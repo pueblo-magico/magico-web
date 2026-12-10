@@ -68,6 +68,22 @@ type Consulta = {
 
 type Rol = 'super_admin' | 'editor' | 'viewer';
 
+let adminCsrfToken = '';
+
+const guardarCsrfToken = (token: unknown) => {
+  if (typeof token !== 'string' || !token) throw new Error('La sesión no entregó protección CSRF.');
+  adminCsrfToken = token;
+};
+
+const adminPost = (path: string, body: unknown = {}) => fetch(path, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-CSRF-Token': adminCsrfToken,
+  },
+  body: JSON.stringify(body),
+});
+
 type Usuario = {
   id: number;
   email: string;
@@ -293,23 +309,19 @@ const ModalReserva: React.FC<{
     setAviso('');
     try {
       if (modo === 'crear') {
-        const res = await fetch('/api/admin/crear', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            cliente_nombre: form.cliente_nombre.trim(),
-            cliente_telefono: form.cliente_telefono.trim() || null,
-            cliente_email: form.cliente_email.trim() || null,
-            alojamiento_id: Number(form.alojamiento_id),
-            fecha_checkin: form.fecha_checkin,
-            fecha_checkout: form.fecha_checkout,
-            cantidad_personas: Number(form.cantidad_personas),
-            monto_total: Number(form.monto_total),
-            monto_sena: form.monto_sena !== '' ? Number(form.monto_sena) : null,
-            estado: form.estado,
-            canal_origen: form.canal_origen.trim() || 'Manual',
-            tipo_estadia: form.tipo_estadia,
-          }),
+        const res = await adminPost('/api/admin/crear', {
+          cliente_nombre: form.cliente_nombre.trim(),
+          cliente_telefono: form.cliente_telefono.trim() || null,
+          cliente_email: form.cliente_email.trim() || null,
+          alojamiento_id: Number(form.alojamiento_id),
+          fecha_checkin: form.fecha_checkin,
+          fecha_checkout: form.fecha_checkout,
+          cantidad_personas: Number(form.cantidad_personas),
+          monto_total: Number(form.monto_total),
+          monto_sena: form.monto_sena !== '' ? Number(form.monto_sena) : null,
+          estado: form.estado,
+          canal_origen: form.canal_origen.trim() || 'Manual',
+          tipo_estadia: form.tipo_estadia,
         });
         const data: any = await res.json();
         if (!res.ok) throw new Error(data.error || 'No se pudo crear.');
@@ -317,24 +329,20 @@ const ModalReserva: React.FC<{
           setAviso('Se cargó igual, pero esas fechas se solapan con otra reserva en ese alojamiento — revisalo.');
         }
       } else if (reserva) {
-        const res = await fetch('/api/admin/editar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            reserva_id: reserva.id,
-            cliente_nombre: form.cliente_nombre.trim(),
-            cliente_telefono: form.cliente_telefono.trim() || null,
-            cliente_email: form.cliente_email.trim() || null,
-            alojamiento_id: Number(form.alojamiento_id),
-            fecha_checkin: form.fecha_checkin,
-            fecha_checkout: form.fecha_checkout,
-            cantidad_personas: Number(form.cantidad_personas),
-            monto_total: Number(form.monto_total),
-            monto_sena: form.monto_sena !== '' ? Number(form.monto_sena) : null,
-            estado: form.estado,
-            canal_origen: form.canal_origen.trim() || null,
-            unidad_asignada: form.unidad_asignada.trim() || null,
-          }),
+        const res = await adminPost('/api/admin/editar', {
+          reserva_id: reserva.id,
+          cliente_nombre: form.cliente_nombre.trim(),
+          cliente_telefono: form.cliente_telefono.trim() || null,
+          cliente_email: form.cliente_email.trim() || null,
+          alojamiento_id: Number(form.alojamiento_id),
+          fecha_checkin: form.fecha_checkin,
+          fecha_checkout: form.fecha_checkout,
+          cantidad_personas: Number(form.cantidad_personas),
+          monto_total: Number(form.monto_total),
+          monto_sena: form.monto_sena !== '' ? Number(form.monto_sena) : null,
+          estado: form.estado,
+          canal_origen: form.canal_origen.trim() || null,
+          unidad_asignada: form.unidad_asignada.trim() || null,
         });
         const data: any = await res.json();
         if (!res.ok) throw new Error(data.error || 'No se pudo guardar.');
@@ -353,11 +361,7 @@ const ModalReserva: React.FC<{
     if (!reserva) return;
     setCancelando(true);
     try {
-      const res = await fetch('/api/admin/editar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reserva_id: reserva.id, estado: 'cancelada' }),
-      });
+      const res = await adminPost('/api/admin/editar', { reserva_id: reserva.id, estado: 'cancelada' });
       if (!res.ok) throw new Error('failed');
       onGuardado();
       onClose();
@@ -777,7 +781,7 @@ const SeccionAirbnb: React.FC<{ alojamientos: Alojamiento[]; onSincronizado: () 
     setError('');
     setResumen(null);
     try {
-      const res = await fetch('/api/admin/sync-airbnb', { method: 'POST' });
+      const res = await adminPost('/api/admin/sync-airbnb');
       const data: any = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo sincronizar.');
       setResumen(data.resumen);
@@ -953,6 +957,7 @@ const PanelLogin: React.FC<{ onLogin: (email: string, rol: Rol) => void; avisoIn
       });
       const data: any = await res.json();
       if (!res.ok) throw new Error(data.error || 'No se pudo iniciar sesión.');
+      guardarCsrfToken(data.csrfToken);
       onLogin(data.email, data.rol);
     } catch (e: any) {
       setError(e.message || 'Ocurrió un error.');
@@ -1069,11 +1074,7 @@ const SeccionUsuarios: React.FC<{ emailActual: string }> = ({ emailActual }) => 
   useEffect(() => { cargar(); }, []);
 
   const cambiarEstado = async (u: Usuario) => {
-    const res = await fetch('/api/admin/usuarios', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: u.activo ? 'desactivar' : 'reactivar', id: u.id }),
-    });
+    const res = await adminPost('/api/admin/usuarios', { accion: u.activo ? 'desactivar' : 'reactivar', id: u.id });
     const data: any = await res.json();
     if (!res.ok) { setError(data.error || 'No se pudo actualizar.'); return; }
     setError('');
@@ -1081,11 +1082,7 @@ const SeccionUsuarios: React.FC<{ emailActual: string }> = ({ emailActual }) => 
   };
 
   const cambiarRol = async (u: Usuario, rol: Rol) => {
-    const res = await fetch('/api/admin/usuarios', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'cambiar_rol', id: u.id, rol }),
-    });
+    const res = await adminPost('/api/admin/usuarios', { accion: 'cambiar_rol', id: u.id, rol });
     const data: any = await res.json();
     if (!res.ok) { setError(data.error || 'No se pudo cambiar el rol.'); return; }
     setError('');
@@ -1155,11 +1152,7 @@ const SeccionUsuarios: React.FC<{ emailActual: string }> = ({ emailActual }) => 
           pedirEmail
           onClose={() => setModalNuevo(false)}
           onGuardar={async (email, password, rol) => {
-            const res = await fetch('/api/admin/usuarios', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ accion: 'crear', email, password, rol }),
-            });
+            const res = await adminPost('/api/admin/usuarios', { accion: 'crear', email, password, rol });
             const data: any = await res.json();
             if (!res.ok) throw new Error(data.error || 'No se pudo crear.');
             cargar();
@@ -1172,11 +1165,7 @@ const SeccionUsuarios: React.FC<{ emailActual: string }> = ({ emailActual }) => 
           titulo={`Resetear contraseña — ${modalReset.email}`}
           onClose={() => setModalReset(null)}
           onGuardar={async (_email, password) => {
-            const res = await fetch('/api/admin/usuarios', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ accion: 'resetear_password', id: modalReset.id, password }),
-            });
+            const res = await adminPost('/api/admin/usuarios', { accion: 'resetear_password', id: modalReset.id, password });
             const data: any = await res.json();
             if (!res.ok) throw new Error(data.error || 'No se pudo resetear.');
           }}
@@ -1467,6 +1456,7 @@ const PanelReservas: React.FC<{ siteOnly?: boolean }> = ({ siteOnly = false }) =
   // Si la sesión venció a mitad de uso, el servidor devuelve 401 — volvemos
   // a mostrar el login en vez de un error genérico de carga.
   const manejarNoAutenticado = () => {
+    adminCsrfToken = '';
     setSesionExpirada(true);
     setAuth(null);
   };
@@ -1520,8 +1510,14 @@ const PanelReservas: React.FC<{ siteOnly?: boolean }> = ({ siteOnly = false }) =
   useEffect(() => {
     fetch('/api/admin/me')
       .then(res => { if (!res.ok) throw new Error('401'); return res.json(); })
-      .then(data => setAuth({ email: data.email, rol: data.rol }))
-      .catch(() => setAuth(null));
+      .then(data => {
+        guardarCsrfToken(data.csrfToken);
+        setAuth({ email: data.email, rol: data.rol });
+      })
+      .catch(() => {
+        adminCsrfToken = '';
+        setAuth(null);
+      });
   }, []);
 
   useEffect(() => {
@@ -1536,7 +1532,8 @@ const PanelReservas: React.FC<{ siteOnly?: boolean }> = ({ siteOnly = false }) =
   }, [auth]);
 
   const cerrarSesion = async () => {
-    await fetch('/api/admin/logout', { method: 'POST' });
+    await adminPost('/api/admin/logout');
+    adminCsrfToken = '';
     setSesionExpirada(false);
     setAuth(null);
   };
