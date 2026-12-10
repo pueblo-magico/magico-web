@@ -222,7 +222,7 @@ const faqs = [
   {
     Icon: CreditCard,
     question: '¿Cómo consulto por las entradas?',
-    answer: 'Elegí una modalidad y escribinos por WhatsApp desde su botón. Allí confirmamos cupo, alojamiento cuando corresponda y los pasos para reservar. La preventa aplica a pase y camping en efectivo o transferencia hasta el 13/12. Con tarjeta se mantiene el total regular en 3 cuotas.',
+    answer: 'Elegí una modalidad y escribinos por WhatsApp desde su botón. Allí confirmamos cupo, alojamiento cuando corresponda y los pasos para reservar. La preventa aplica a pase y camping, y en habitación descuenta $17.500 del valor de la entrada al festival, en efectivo o transferencia hasta el 13/12. Con tarjeta se mantiene el total regular en 3 cuotas.',
   },
 ];
 
@@ -393,9 +393,9 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
     )}
     <p className={`mt-4 text-center text-sm leading-relaxed md:min-h-[5rem] ${option.featured ? 'text-white/70' : 'text-[#16423D]/65'}`}>{option.description}</p>
     <div className={`my-6 border-y py-6 text-center ${option.featured ? 'border-white/10' : 'border-[#123B2D]/10'}`}>
-      {Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <p className="mb-2 inline-block rounded-full bg-[#FFB300] px-3 py-1 text-xs font-bold uppercase tracking-wide text-[#003630]">Preventa exclusiva · 50% OFF</p>}
-      <p className="text-4xl serif-title">{Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? `AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}` : option.price}</p>
-      {Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <div className="mt-2 text-sm"><p>Precio regular: <del>{option.price}</del></p><p className="mt-1 font-bold">Hasta el domingo 13/12 a las 23:59</p></div>}
+      {Date.now() < PROMO_END && <p className="mb-2 inline-block rounded-full bg-[#FFB300] px-3 py-1 text-xs font-bold uppercase tracking-wide text-[#003630]">{option.id.startsWith("habitacion") ? "Preventa · 50% OFF en tu entrada" : "Preventa exclusiva · 50% OFF"}</p>}
+      <p className="text-4xl serif-title">{Date.now() < PROMO_END ? `AR$ ${(option.id.startsWith("habitacion") ? Number(option.price.replace(/[^0-9]/g, "")) - 17500 : Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}` : option.price}</p>
+      {Date.now() < PROMO_END && <div className="mt-2 text-sm"><p>Precio regular: <del>{option.price}</del></p><p className="mt-1 font-bold">Hasta el domingo 13/12 a las 23:59</p></div>}
       <p className={`mt-2 text-[10px] font-bold uppercase tracking-[0.12em] ${option.featured ? 'text-white/55' : 'text-[#16423D]/55'}`}>por persona · efectivo o transferencia</p>
       <div className={`mx-auto mt-4 rounded-2xl px-4 py-3 text-xs leading-relaxed ${option.featured ? 'bg-white/10 text-white/80' : 'bg-white/65 text-[#004B43]'}`}>
         <span className="block font-bold">Tarjeta: {option.cardTotal} total</span>
@@ -410,7 +410,7 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
       <p className={`mb-2 text-[10px] font-bold uppercase tracking-[0.18em] ${option.featured ? 'text-white/50' : 'text-[#16423D]/50'}`}>No incluye</p>
       <p className={`text-xs leading-relaxed ${option.featured ? 'text-white/65' : 'text-[#16423D]/65'}`}>{option.excludes.join(' · ')}</p>
     </div>
-    <div className="mt-auto"><FestivalButton href={Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? option.href.replace(encodeURIComponent(option.price), encodeURIComponent(`AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}`)) : option.href} fullWidth>{option.cta}</FestivalButton></div>
+    <div className="mt-auto"><FestivalButton href={Date.now() < PROMO_END ? option.href.replace(encodeURIComponent(option.price), encodeURIComponent(`AR$ ${(option.id.startsWith("habitacion") ? Number(option.price.replace(/[^0-9]/g, "")) - 17500 : Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}`)) : option.href} fullWidth>{option.cta}</FestivalButton></div>
   </article>
 );
 
@@ -658,7 +658,7 @@ const RaizSonoraCopy: React.FC = () => {
                 ].map(([label, color]) => <span key={label} className="rounded-full border bg-[#003A34]/65 px-3 py-1.5 text-white backdrop-blur-sm" style={{ borderColor: color }}>{label}</span>)}
               </div>
               <div className="mt-6 flex flex-col items-center gap-3"><p className="text-xs font-bold uppercase tracking-widest text-[#FFD166]">Falta para el festival</p><Countdown /></div>
-              {Date.now() < PROMO_END && <div className="mx-auto mt-7 max-w-xl rounded-3xl border-2 border-[#FFD166] bg-[#FFF0D5] p-6 text-[#003630] shadow-xl"><p className="text-xs font-bold uppercase tracking-widest text-[#C34F32]">Preventa especial · hasta el domingo 13/12 a las 23:59</p><p className="mt-2 text-5xl font-bold text-[#C34F32] md:text-7xl">50% OFF</p><p className="mt-2 font-semibold">En Pase Festival y opciones con camping</p><p className="mt-1 text-sm">En efectivo o transferencia</p><div className="mt-4"><FestivalButton href="#entradas">Ver entradas y promociones</FestivalButton></div></div>}
+              {Date.now() < PROMO_END && <div className="mx-auto mt-7 max-w-xl rounded-3xl border-2 border-[#FFD166] bg-[#FFF0D5] p-6 text-[#003630] shadow-xl"><p className="text-xs font-bold uppercase tracking-widest text-[#C34F32]">Preventa especial · hasta el domingo 13/12 a las 23:59</p><p className="mt-2 text-5xl font-bold text-[#C34F32] md:text-7xl">50% OFF</p><p className="mt-2 font-semibold">En Pase Festival y camping · En habitación, 50% OFF sobre la entrada al festival</p><p className="mt-1 text-sm">En efectivo o transferencia</p><div className="mt-4"><FestivalButton href="#entradas">Ver entradas y promociones</FestivalButton></div></div>}
               <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <FestivalButton href="#entradas">Elegir mi estadía</FestivalButton>
                 <FestivalButton href="#pase-por-el-dia" secondary>Ver pase festival</FestivalButton>
@@ -686,7 +686,7 @@ const RaizSonoraCopy: React.FC = () => {
             </video>
             <p className="mb-4 mt-9 text-center text-sm font-semibold">Deslizá o usá las flechas para recorrer nuestra primera edición.</p>
             <HorizontalCardRail previousLabel="Foto anterior" nextLabel="Foto siguiente" ariaLabel="Fotografías de la primera edición" keepScrollableOnDesktop showArrowsOnDesktop mobileItemClassName="w-[82vw] max-w-[420px] md:w-[380px]" gapClassName="gap-4">
-              {["/dsc03021.webp","/dsc02857.webp","/dsc02878.webp","/dsc02895.webp","/dsc02909.webp","/dsc02923.webp","/dsc02937.webp","/dsc02950.webp","/dsc02963.webp","/dsc02976.webp","/dsc02993.webp","/dsc03008.webp","/dsc03038.webp","/dsc03056.webp","/dsc03069.webp","/raiz-01.webp","/raiz-02.webp","/raiz-03.webp","/raiz-04.webp","/raiz-05.webp","/raiz-06.webp","/raiz-07.webp","/raiz-08.webp"].map((photo, index) => (
+              {["/dsc03021.webp","/dsc02895.webp","/dsc02950.webp","/dsc02923.webp","/dsc02937.webp","/dsc03056.webp","/dsc02976.webp","/raiz-01.webp","/raiz-03.webp","/dsc03069.webp","/dsc02909.webp","/dsc02993.webp","/dsc03008.webp","/raiz-05.webp","/raiz-06.webp","/raiz-07.webp","/raiz-08.webp"].map((photo, index) => (
                 <img key={photo} src={photo} alt={`Raíz Sonora, primera edición · fotografía ${index + 1}`} loading="lazy" className="aspect-[4/3] w-full rounded-2xl bg-[#004B43]/10 object-cover" />
               ))}
             </HorizontalCardRail>
