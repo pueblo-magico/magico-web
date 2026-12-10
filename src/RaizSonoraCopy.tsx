@@ -801,10 +801,10 @@ const RaizSonoraCopy: React.FC = () => {
               {[
                 {day:'Sábado 19', subtitle:'Movimiento, música y fuego', Icon:Sun, tone:'bg-[#004B43] text-[#FFF8EA]', items:[
                   ['11:00','Yoga con Stefano','Movimiento consciente'],
-                  ['','Círculo de cacao','Encuentro y conexión'],
                   ['','Andrea Leia','Organic tribal'],
                   ['','Stefanotherock','Afro house'],
                   ['','Fede W Salas','Organic techno · solarpunk'],
+                  ['','Círculo de cacao','Encuentro y conexión'],
                   ['Cierre musical','Tambor de Fuego','Música en vivo'],
                   ['','Fogón comunitario','Círculo de fuego'],
                 ]},
