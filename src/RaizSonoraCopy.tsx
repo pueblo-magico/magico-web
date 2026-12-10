@@ -103,7 +103,7 @@ const TopographicLines = ({ className = '' }: { className?: string }) => (
 
 const navigation: PageNavigation = {
   ariaLabel: 'Navegación del festival',
-  pageEyebrow: '31/10/2026',
+  pageEyebrow: '19 y 20/12/2026',
   pageTitle: 'Raíz Sonora · Pueblo Mágico',
   sections: [
     { id: 'propuesta', label: 'La propuesta' },
@@ -176,12 +176,12 @@ const faqs = [
   {
     Icon: CalendarDays,
     question: '¿Puedo asistir solamente el sábado?',
-    answer: 'Sí. El Pase por el Día permite vivir toda la jornada central del sábado 31. También podés sumar una o dos noches, en camping o habitación compartida.',
+    answer: 'Sí. El Pase Festival permite vivir toda la jornadas centrales del sábado 19 y domingo 20. También podés sumar una o dos noches, en camping o habitación compartida.',
   },
   {
     Icon: Ticket,
     question: '¿Qué incluye la entrada general?',
-    answer: 'El Pase por el Día cuesta AR$ 35.000 por persona e incluye la jornada central del sábado, cinco artistas, diez horas de música, el Jam de AcroYoga, el fogón y las propuestas abiertas. No incluye comidas, bebidas, alojamiento ni experiencias con inscripción propia.',
+    answer: 'El Pase Festival e incluye la jornadas centrales del sábado y domingo, música en vivo y DJ sets, el Yoga y círculo de cacao, el fogón y las propuestas abiertas. No incluye comidas, bebidas, alojamiento ni experiencias con inscripción propia.',
   },
   {
     Icon: Utensils,
@@ -195,8 +195,8 @@ const faqs = [
   },
   {
     Icon: Waves,
-    question: '¿Necesito experiencia para participar del Jam de AcroYoga?',
-    answer: 'No. El Jam de AcroYoga es una invitación abierta al juego y al movimiento compartido. Podés acercarte sin experiencia previa y elegir libremente cómo participar.',
+    question: '¿Necesito experiencia para participar del Yoga y círculo de cacao?',
+    answer: 'No. El Yoga y círculo de cacao es una invitación abierta al juego y al movimiento compartido. Podés acercarte sin experiencia previa y elegir libremente cómo participar.',
   },
   {
     Icon: UserRound,
@@ -221,11 +221,11 @@ const faqs = [
   {
     Icon: CreditCard,
     question: '¿Cómo consulto por las entradas?',
-    answer: 'Elegí una modalidad y escribinos por WhatsApp desde su botón. Allí confirmamos cupo, alojamiento cuando corresponda y los pasos para reservar. El precio en efectivo o transferencia incluye 20% de descuento; con tarjeta se abona el total informado en 3 cuotas.',
+    answer: 'Elegí una modalidad y escribinos por WhatsApp desde su botón. Allí confirmamos cupo, alojamiento cuando corresponda y los pasos para reservar. La preventa aplica a pase y camping en efectivo o transferencia hasta el 13/12. Con tarjeta se mantiene el total regular en 3 cuotas.',
   },
 ];
 
-const EVENT_START = new Date('2026-10-31T12:00:00-03:00').getTime();
+const EVENT_START = new Date('2026-12-14T00:00:00-03:00').getTime();
 
 const Countdown = () => {
   const [remaining, setRemaining] = useState(() => Math.max(0, EVENT_START - Date.now()));
@@ -235,6 +235,7 @@ const Countdown = () => {
     return () => window.clearInterval(timer);
   }, []);
 
+  if (remaining <= 0) return null;
   const totalSeconds = Math.floor(remaining / 1000);
   const units = [
     ['Días', Math.floor(totalSeconds / 86400)],
@@ -336,7 +337,7 @@ const ArtistCard = ({ artist, index }: { artist: FestivalArtist; index: number }
         <div className="absolute inset-x-5 bottom-5 text-center">
           {'logo' in artist && artist.logo && (
             <div className="mx-auto mb-3 w-fit max-w-[150px] rounded-lg bg-[#FFF8EA]/90 px-3 py-1.5 shadow-lg backdrop-blur-sm">
-              <img src={artist.logo} alt="Logo de Maurión" loading="lazy" className="h-6 w-auto object-contain mix-blend-multiply" />
+              <img src={artist.logo} alt="Logo del artista" loading="lazy" className="h-6 w-auto object-contain mix-blend-multiply" />
             </div>
           )}
           <p className="text-[9px] font-bold uppercase tracking-[0.22em]" style={{ color: accent }}>Artista Raíz Sonora</p>
@@ -347,7 +348,7 @@ const ArtistCard = ({ artist, index }: { artist: FestivalArtist; index: number }
       </div>
       <div className="flex flex-1 flex-col border-t p-6" style={{ borderColor: `${accent}3D`, background: `linear-gradient(145deg, ${surface}, ${glow}38)` }}>
         <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: accent }}>{artist.style}</p>
-        <p className="mt-2 text-xs font-semibold" style={{ color: `${ink}B8` }}>Sábado · {artist.setTime}</p>
+        <p className="mt-2 text-xs font-semibold" style={{ color: `${ink}B8` }}>{artist.setTime}</p>
         {'credit' in artist && artist.credit && <p className="mt-2 text-xs font-semibold uppercase tracking-[0.14em]" style={{ color: `${ink}8F` }}>{artist.credit}</p>}
         <p className="mt-4 text-sm leading-relaxed" style={{ color: `${ink}B8` }}>{artist.bio}</p>
         {'sourceUrl' in artist && artist.sourceUrl && (
@@ -390,8 +391,9 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
     )}
     <p className={`mt-4 text-center text-sm leading-relaxed md:min-h-[5rem] ${option.featured ? 'text-white/70' : 'text-[#16423D]/65'}`}>{option.description}</p>
     <div className={`my-6 border-y py-6 text-center ${option.featured ? 'border-white/10' : 'border-[#123B2D]/10'}`}>
-      <p className="text-4xl serif-title">{option.price}</p>
-      <p className={`mt-2 text-[10px] font-bold uppercase tracking-[0.12em] ${option.featured ? 'text-white/55' : 'text-[#16423D]/55'}`}>por persona · efectivo o transferencia · 20% off</p>
+      <p className="text-4xl serif-title">{Date.now() < EVENT_START && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? `AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}` : option.price}</p>
+      {Date.now() < EVENT_START && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <p className="text-sm font-bold">50% OFF · <del>{option.price}</del></p>}
+      <p className={`mt-2 text-[10px] font-bold uppercase tracking-[0.12em] ${option.featured ? 'text-white/55' : 'text-[#16423D]/55'}`}>por persona · efectivo o transferencia</p>
       <div className={`mx-auto mt-4 rounded-2xl px-4 py-3 text-xs leading-relaxed ${option.featured ? 'bg-white/10 text-white/80' : 'bg-white/65 text-[#004B43]'}`}>
         <span className="block font-bold">Tarjeta: {option.cardTotal} total</span>
         <span className="block">3 cuotas de {option.installmentAmount}</span>
@@ -405,7 +407,7 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
       <p className={`mb-2 text-[10px] font-bold uppercase tracking-[0.18em] ${option.featured ? 'text-white/50' : 'text-[#16423D]/50'}`}>No incluye</p>
       <p className={`text-xs leading-relaxed ${option.featured ? 'text-white/65' : 'text-[#16423D]/65'}`}>{option.excludes.join(' · ')}</p>
     </div>
-    <div className="mt-auto"><FestivalButton href={option.href} fullWidth>{option.cta}</FestivalButton></div>
+    <div className="mt-auto"><FestivalButton href={Date.now() < EVENT_START && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? option.href.replace(encodeURIComponent(option.price), encodeURIComponent(`AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}`)) : option.href} fullWidth>{option.cta}</FestivalButton></div>
   </article>
 );
 
@@ -501,6 +503,8 @@ const RaizSonoraCopy: React.FC = () => {
   }, []);
 
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [, refreshPromo] = useState(0);
+  useEffect(() => { const timer = window.setInterval(() => refreshPromo(v => v + 1), 1000); return () => window.clearInterval(timer); }, []);
   const [showDesktopHeroEffects, setShowDesktopHeroEffects] = useState(() => (
     typeof window === 'undefined' || window.matchMedia('(min-width: 768px)').matches
   ));
@@ -515,7 +519,7 @@ const RaizSonoraCopy: React.FC = () => {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = `${RAIZ_SONORA_COPY.name} · 31 de octubre · Pueblo Mágico`;
+    document.title = `${RAIZ_SONORA_COPY.name} · 19 y 20 de diciembre · Pueblo Mágico`;
 
     const setMeta = (selector: string, attr: string, value: string) => {
       let element = document.querySelector<HTMLMetaElement>(selector);
@@ -558,7 +562,7 @@ const RaizSonoraCopy: React.FC = () => {
 
     const schema = document.createElement('script');
     schema.type = 'application/ld+json';
-    schema.id = 'ld-festival-octubre';
+    schema.id = 'ld-festival-diciembre';
     schema.textContent = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'Festival',
@@ -632,14 +636,14 @@ const RaizSonoraCopy: React.FC = () => {
           <div className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-14 pt-16 text-center md:px-10 md:pb-16 md:pt-16">
             <div className="mx-auto max-w-4xl">
               <div className="mb-6 flex flex-wrap justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-white/80">
-                <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">Sábado 31/10/2026</span>
+                <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">Sábado 19 y 20/12/2026</span>
                 <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">Los Gigantes · Córdoba</span>
               </div>
-              <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#FFD166] md:text-xs">5 artistas · 10 horas · un viaje sonoro</p>
-              <h1 className="text-[4.25rem] leading-[0.76] tracking-[-0.065em] text-[#FFF8EA] [text-shadow:0_8px_35px_rgba(0,30,27,.55)] serif-title sm:text-8xl md:text-9xl lg:text-[9.5rem]"><span className="block">RAÍZ</span><span className="block">SONORA</span></h1>
-              <p className="mx-auto mt-6 max-w-full text-xl leading-tight text-[#FFE28A] [text-shadow:0_3px_12px_rgba(0,0,0,0.95),0_1px_2px_rgba(0,0,0,0.95)] serif-title md:text-3xl">Movimiento · Conexión · Naturaleza</p>
+              <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#FFD166] md:text-xs">Festival Raíz Sonora · Segunda edición</p>
+              <h1 className="text-[4.25rem] leading-[0.76] tracking-[-0.065em] text-[#FFF8EA] [text-shadow:0_8px_35px_rgba(0,30,27,.55)] serif-title sm:text-8xl md:text-9xl lg:text-[9.5rem]"><span className="block">RAÍZ</span><span className="block">SOLAR</span></h1>
+              <p className="mx-auto mt-6 max-w-full text-xl leading-tight text-[#FFE28A] [text-shadow:0_3px_12px_rgba(0,0,0,0.95),0_1px_2px_rgba(0,0,0,0.95)] serif-title md:text-3xl">Celebración del Solsticio de Verano</p>
               <p className="mx-auto mt-6 max-w-3xl text-base leading-relaxed text-white/80 md:text-lg">
-                Una tribu de artistas y un día entero de música en vivo para bailar en el corazón de la montaña. Veni a celebrar y co-crear experiencias y por el día o quedarte durante todo el fin de semana.
+                En vísperas del solsticio de verano, volvemos a encontrarnos para celebrar la luz, la música y la vida. Viernes 18 de llegada opcional; sábado 19 y domingo 20, dos jornadas centrales.
               </p>
               <div className="mx-auto mt-5 flex max-w-3xl flex-wrap justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.16em]">
                 {[
@@ -650,14 +654,14 @@ const RaizSonoraCopy: React.FC = () => {
                   ['Bienestar', '#FF5A1F'],
                 ].map(([label, color]) => <span key={label} className="rounded-full border bg-[#003A34]/65 px-3 py-1.5 text-white backdrop-blur-sm" style={{ borderColor: color }}>{label}</span>)}
               </div>
-              <div className="mt-6 flex justify-center"><Countdown /></div>
+              <div className="mt-6 flex flex-col items-center gap-3">{Date.now() < EVENT_START && <p className="font-bold text-[#FFD166]">50% OFF en pase y camping hasta el 13/12</p>}<Countdown /></div>
               <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <FestivalButton href="#entradas">Elegir mi estadía</FestivalButton>
-                <FestivalButton href="#pase-por-el-dia" secondary>Ver pase por el día</FestivalButton>
+                <FestivalButton href="#pase-por-el-dia" secondary>Ver pase festival</FestivalButton>
               </div>
               <div className="mt-7 flex items-center justify-center gap-3 text-xs text-white/60">
                 <Clock3 size={15} aria-hidden="true" />
-                <span>Preventa abierta · cupos de alojamiento limitados</span>
+                <span>Cupos de alojamiento limitados</span>
               </div>
             </div>
           </div>
@@ -681,15 +685,15 @@ const RaizSonoraCopy: React.FC = () => {
               <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.34em] text-[#FF5A1F]">El festival</p>
               <h2 className="mx-auto max-w-3xl text-4xl leading-[1.04] text-[#003630] serif-title md:text-6xl">Un pulso que nace en la montaña</h2>
               <p className="mx-auto mt-7 max-w-2xl text-sm leading-relaxed text-[#003630]/65 md:text-base">
-                Raíz Sonora reúne progressive, house, trance y tambores con movimiento, naturaleza y comunidad. Un festival abierto para venir por el día o quedarse a vivir el fin de semana completo.
+                Raíz Solar celebra la llegada del verano con música, movimiento, naturaleza y comunidad. Un festival abierto para venir por el día o quedarse a vivir el fin de semana completo.
               </p>
             </div>
 
             <div className="mt-14 grid gap-4 md:grid-cols-3" data-reveal data-delay="1">
               {[
-                { Icon: Music2, title: 'Un viaje sonoro', text: 'Cinco artistas y diez horas de música para acompañar el movimiento del día al fuego de la noche.', shell: 'border-[#FF5A1F]/25 bg-[#FFF0D5]', icon: 'bg-[#FF5A1F] text-white' },
+                { Icon: Music2, title: 'Un viaje sonoro', text: 'Música en vivo y DJ sets para acompañar el movimiento del día al fuego de la noche.', shell: 'border-[#FF5A1F]/25 bg-[#FFF0D5]', icon: 'bg-[#FF5A1F] text-white' },
                 { Icon: Leaf, title: 'Naturaleza', text: 'Río, senderos y montaña forman parte de la experiencia y nos invitan a cambiar de ritmo.', shell: 'border-[#008C86]/25 bg-[#E2F5EE]', icon: 'bg-[#008C86] text-white' },
-                { Icon: UsersRound, title: 'Movimiento y conexión', text: 'Jam de AcroYoga, fogón y espacios para celebrar, jugar y conocer gente nueva.', shell: 'border-[#E40067]/25 bg-[#FFE3EF]', icon: 'bg-[#E40067] text-white' },
+                { Icon: UsersRound, title: 'Movimiento y conexión', text: 'Yoga y círculo de cacao, fogón y espacios para celebrar, jugar y conocer gente nueva.', shell: 'border-[#E40067]/25 bg-[#FFE3EF]', icon: 'bg-[#E40067] text-white' },
               ].map(({ Icon, title, text, shell, icon }) => (
                 <article key={title} className={`rounded-[1.75rem] border px-7 py-8 text-center shadow-[0_16px_40px_rgba(72,42,60,0.07)] ${shell}`}>
                   <span className={`mx-auto flex h-11 w-11 items-center justify-center rounded-full ${icon}`}>
@@ -750,16 +754,16 @@ const RaizSonoraCopy: React.FC = () => {
               <article className="mx-auto mt-7 max-w-2xl rounded-[1.75rem] border border-[#FFD166]/25 bg-white/[0.06] p-5 text-left backdrop-blur-sm md:flex md:items-center md:gap-5 md:p-6">
                 <div className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFB300] text-[#004B43] md:mb-0"><Sun size={21} aria-hidden="true" /></div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Sábado 31/10/2026</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Sábado 19 y 20/12/2026</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Jornada central</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-white/65">Cinco artistas, diez horas de música, Jam de AcroYoga, fogón y propuestas abiertas en el corazón de la montaña.</p>
+                  <p className="mt-2 text-sm leading-relaxed text-white/65">Música en vivo y DJ sets, Yoga y círculo de cacao, fogón y propuestas abiertas en el corazón de la montaña.</p>
                 </div>
               </article>
 
               <article className="mx-auto mt-8 max-w-2xl rounded-[1.75rem] border border-[#FFD166]/20 bg-white/[0.06] p-5 text-left backdrop-blur-sm md:flex md:items-center md:gap-5 md:p-6">
                 <div className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#008C86] text-white md:mb-0"><Leaf size={21} aria-hidden="true" /></div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Domingo 01/11/2026</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Domingo 20/12/2026</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Naturaleza e integración</h3>
                   <p className="mt-3 text-sm leading-relaxed text-white/65">Temazcal, yoga, caminatas y conexión con ríos y montañas para quienes extiendan su estadía.</p>
                 </div>
@@ -780,7 +784,7 @@ const RaizSonoraCopy: React.FC = () => {
                 <ArtistCard key={artist.name} artist={artist} index={index} />
               ))}
             </HorizontalCardRail>
-            <div className="mt-6 rounded-2xl border border-[#FFD166]/20 bg-white/[0.06] px-6 py-5 text-center text-sm text-white/70">Cinco sets consecutivos de dos horas, de 14:00 a 00:00. Después, el encuentro sigue con movimiento, naturaleza, conexión y yoga.</div>
+            <div className="mt-6 rounded-2xl border border-[#FFD166]/20 bg-white/[0.06] px-6 py-5 text-center text-sm text-white/70">Programa musical sujeto a confirmación de horarios.</div>
           </div>
         </section>
 
@@ -788,23 +792,23 @@ const RaizSonoraCopy: React.FC = () => {
           <TopographicLines className="pointer-events-none absolute -right-24 bottom-0 h-64 w-[34rem] text-[#FF5A1F]/12" />
           <div className="relative mx-auto max-w-5xl">
             <div className="text-center" data-reveal>
-              <p className="mb-5 inline-block rounded-full bg-[#004B43] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-white">Sábado 31/10/2026</p>
-              <h2 className="text-4xl leading-tight serif-title md:text-5xl">Horarios de la jornada</h2>
+              <p className="mb-5 inline-block rounded-full bg-[#004B43] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-white">Sábado 19 y 20/12/2026</p>
+              <h2 className="text-4xl leading-tight serif-title md:text-5xl">Programa preliminar</h2>
               <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#003630]/65 md:text-base">Las puertas quedan abiertas durante toda la jornada: llegá a la hora que mejor te funcione.</p>
             </div>
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" data-reveal data-delay="1">
               <article className="rounded-[1.75rem] border border-[#008C86]/25 bg-[#E2F5EE] p-7 shadow-[0_16px_38px_rgba(31,41,34,0.07)] md:p-8">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#008C86] text-white"><Clock3 size={19} aria-hidden="true" /></span>
-                <p className="mt-6 text-4xl text-[#003630] serif-title">10:00</p>
-                <h3 className="mt-2 text-lg font-bold text-[#003630]">Apertura de puertas</h3>
+                <p className="mt-6 text-4xl text-[#003630] serif-title">11:00</p>
+                <h3 className="mt-2 text-lg font-bold text-[#003630]">Yoga con Stefano</h3>
                 <p className="mt-3 text-sm leading-relaxed text-[#003630]/65">Llegá con tiempo y empezá a disfrutar del lugar a tu ritmo.</p>
               </article>
               {[
-                { time: '14:00–16:00', name: 'Andrea Leia', style: 'Organic tribal', tone: 'border-[#FF9F1C]/30 bg-[#FFF1C7]', icon: 'bg-[#FF9F1C]' },
-                { time: '16:00–18:00', name: 'Stefanotherock', style: 'Afro house', tone: 'border-[#FF5A1F]/25 bg-[#FFE3D2]', icon: 'bg-[#FF5A1F]' },
-                { time: '18:00–20:00', name: 'Fede W Salas', style: 'Organic techno · solarpunk', tone: 'border-[#008C86]/25 bg-[#E2F5EE]', icon: 'bg-[#008C86]' },
-                { time: '20:00–22:00', name: 'Mationix', style: 'Progressive tribal organic house', tone: 'border-[#E40067]/25 bg-[#FFE3EF]', icon: 'bg-[#E40067]' },
-                { time: '22:00–00:00', name: 'Maurión', style: 'Techno ritual', tone: 'border-[#FF9F1C]/30 bg-[#FFF1C7]', icon: 'bg-[#FF9F1C]' },
+                { time: 'Sábado', name: 'Andrea Leia', style: 'Organic tribal', tone: 'border-[#FF9F1C]/30 bg-[#FFF1C7]', icon: 'bg-[#FF9F1C]' },
+                { time: 'Sábado', name: 'Stefanotherock', style: 'Afro house', tone: 'border-[#FF5A1F]/25 bg-[#FFE3D2]', icon: 'bg-[#FF5A1F]' },
+                { time: 'Sábado', name: 'Fede W Salas', style: 'Organic techno · solarpunk', tone: 'border-[#008C86]/25 bg-[#E2F5EE]', icon: 'bg-[#008C86]' },
+                { time: 'Domingo por la mañana', name: 'Mationix', style: 'Ecstatic Dance', tone: 'border-[#E40067]/25 bg-[#FFE3EF]', icon: 'bg-[#E40067]' },
+                { time: 'Sábado', name: 'Tambor de Fuego', style: 'Música en vivo', tone: 'border-[#FF9F1C]/30 bg-[#FFF1C7]', icon: 'bg-[#FF9F1C]' },
               ].map(({ time, name, style, tone, icon }) => (
                 <article key={name} className={`rounded-[1.75rem] border p-7 shadow-[0_16px_38px_rgba(72,42,60,0.07)] md:p-8 ${tone}`}>
                   <span className={`flex h-11 w-11 items-center justify-center rounded-full text-white ${icon}`}><Music2 size={19} aria-hidden="true" /></span>
@@ -815,9 +819,9 @@ const RaizSonoraCopy: React.FC = () => {
               ))}
               <article className="rounded-[1.75rem] border border-[#004B43]/20 bg-[#004B43] p-7 text-white shadow-[0_16px_38px_rgba(31,41,34,0.12)] md:p-8 lg:col-span-3 xl:col-span-6">
                 <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFD166] text-[#004B43]"><Waves size={19} aria-hidden="true" /></span>
-                <p className="mt-6 text-3xl text-[#FFF8EA] serif-title">Desde las 00:00 · final abierto</p>
-                <h3 className="mt-2 text-lg font-bold">Movimiento, naturaleza, conexión y yoga</h3>
-                <p className="mt-3 text-sm leading-relaxed text-white/65">Los cinco sets suceden sin pausas entre artistas. Después, la noche continúa al ritmo del encuentro.</p>
+                <p className="mt-6 text-3xl text-[#FFF8EA] serif-title">Sábado · horario a confirmar</p>
+                <h3 className="mt-2 text-lg font-bold">Círculo de cacao y fogón comunitario</h3>
+                <p className="mt-3 text-sm leading-relaxed text-white/65">Compartimos el fuego y celebramos en comunidad.</p>
               </article>
             </div>
           </div>
@@ -827,7 +831,7 @@ const RaizSonoraCopy: React.FC = () => {
           <SunRings className="pointer-events-none absolute -right-40 -top-40 h-[34rem] w-[34rem] text-[#FF6A00]/18" />
           <div className="mx-auto max-w-5xl text-center">
             <div data-reveal>
-              <p className="mb-5 inline-block rounded-full bg-[#FF5A1F] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-white">Domingo 01/11/2026 · Cupo limitado</p>
+              <p className="mb-5 inline-block rounded-full bg-[#FF5A1F] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-white">Domingo 20/12/2026 · Cupo limitado</p>
               <h2 className="text-4xl leading-tight text-[#FFF8EA] serif-title md:text-5xl">Temazcal</h2>
               <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-white/65 md:text-lg">Una ceremonia ancestral de conexión y purificación, que invita a hacer una pausa, escuchar el cuerpo e integrar lo vivido durante el fin de semana.</p>
             </div>
@@ -851,7 +855,7 @@ const RaizSonoraCopy: React.FC = () => {
               <h2 className="text-4xl leading-tight serif-title md:text-6xl">Pueblo Mágico,<br />Los Gigantes.</h2>
               <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#16423D]/70 md:text-lg">Un ecolodge de montaña en las Sierras Grandes de Córdoba. Un espacio que ya respira lo que propone Raíz Sonora: naturaleza, comunidad y presencia.</p>
               <ul className="mx-auto mt-8 grid max-w-2xl gap-3 text-left text-sm text-[#16423D]/65 sm:grid-cols-2">
-                {['A 90 km de Córdoba Capital', '200 hectáreas de reserva natural', 'Río, senderos y espacios abiertos', 'Alojamiento, camping y fogón', 'Tramo final por camino de ripio en buen estado'].map(item => (
+                {['A 90 km de Córdoba Capital', '118 hectáreas de naturaleza', 'Río, senderos y espacios abiertos', 'Alojamiento, camping y fogón', 'Tramo final por camino de ripio en buen estado'].map(item => (
                   <li key={item} className="flex items-start gap-3"><Check size={16} className="mt-0.5 shrink-0 text-[#B85A3D]" aria-hidden="true" />{item}</li>
                 ))}
               </ul>
@@ -879,13 +883,13 @@ const RaizSonoraCopy: React.FC = () => {
             <div className="mx-auto mb-10 max-w-3xl text-center md:mb-12" data-reveal>
               <Eyebrow>Modalidades de acceso</Eyebrow>
               <h2 className="text-4xl serif-title md:text-6xl">Elegí cómo sumarte.</h2>
-              <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-[#16423D]/60">La experiencia recomendada combina festival y estadía: elegí una o dos noches en camping o habitación compartida. Si solamente podés venir el sábado, también tenés Pase por el Día.</p>
-              <p className="mt-4 text-sm font-bold text-[#FF5A1F]">20% off en efectivo o transferencia · tarjeta en 3 cuotas</p>
+              <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-[#16423D]/60">La experiencia recomendada combina festival y estadía: elegí una o dos noches en camping o habitación compartida. Si solamente podés venir el sábado, también tenés Pase Festival.</p>
+              <p className="mt-4 text-sm font-bold text-[#FF5A1F]">Preventa en efectivo o transferencia · tarjeta en 3 cuotas</p>
             </div>
             <div className="mx-auto mb-7 grid max-w-4xl gap-3 rounded-[1.75rem] border border-[#004B43]/12 bg-[#E2F5EE] p-5 text-left sm:grid-cols-2 md:p-6" data-reveal>
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#004B43]">Todos los accesos incluyen</p>
-                <p className="mt-2 text-sm leading-relaxed text-[#16423D]/70">Jornada central del sábado, cinco artistas, diez horas de música, Jam de AcroYoga, fogón y acceso a los espacios generales.</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#16423D]/70">Jornadas centrales del sábado y domingo, música en vivo y DJ sets, Yoga y círculo de cacao, fogón y acceso a los espacios generales.</p>
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#004B43]">Se reserva por separado</p>
@@ -1053,7 +1057,7 @@ const RaizSonoraCopy: React.FC = () => {
             <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-[#FF6A00] text-white"><Waves size={24} aria-hidden="true" /></div>
             <p className="mb-5 text-[10px] font-bold uppercase tracking-[0.32em] text-[#FFD166]">Movimiento · Conexión · Naturaleza · Montaña</p>
             <h2 className="text-4xl leading-tight text-[#FFF8EA] serif-title md:text-7xl">Sé parte del ritual.<br />Celebrá en la montaña.</h2>
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-white/75">Música, naturaleza y buena compañía. Quedate a vivir el fin de semana completo o elegí el Pase por el Día si solamente podés venir el sábado.</p>
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-white/75">Música, naturaleza y buena compañía. Quedate a vivir el fin de semana completo o elegí el Pase Festival si solamente podés venir el sábado.</p>
             <p className="mx-auto mt-4 max-w-2xl text-sm font-semibold text-[#FFD166]">Evento para toda la familia · niñas y niños de hasta 12 años entran gratis.</p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <FestivalButton href="#entradas">Elegir mi estadía</FestivalButton>
