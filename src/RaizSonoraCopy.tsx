@@ -106,6 +106,7 @@ const navigation: PageNavigation = {
   pageEyebrow: '19 y 20/12/2026',
   pageTitle: 'Raíz Sonora · Pueblo Mágico',
   sections: [
+    { id: 'primera-edicion', label: 'Primera edición' },
     { id: 'propuesta', label: 'La propuesta' },
     { id: 'artistas', label: 'Artistas' },
     { id: 'cronograma', label: 'Horarios' },
@@ -611,8 +612,8 @@ const RaizSonoraCopy: React.FC = () => {
       <main>
         <section className="relative flex min-h-[100svh] items-center overflow-hidden bg-[#003A34]">
           <img
-            src={RAIZ_SONORA_COPY.images.hero}
-            alt="Paisaje de montaña de Pueblo Mágico inspirado en la gráfica de Raíz Sonora"
+            src="/dsc03021.webp"
+            alt="Público bailando al aire libre en la primera edición de Raíz Sonora"
             width="1672"
             height="941"
             className="absolute inset-0 h-full w-full object-cover object-center"
@@ -671,6 +672,25 @@ const RaizSonoraCopy: React.FC = () => {
           <a href="#lugar" aria-label="Ir al lugar" className="absolute bottom-8 right-6 z-10 hidden h-12 w-12 items-center justify-center rounded-full border border-white/25 text-white/70 transition hover:bg-white/10 md:flex">
             <ArrowDown size={18} aria-hidden="true" />
           </a>
+        </section>
+
+        <section id="primera-edicion" className="bg-[#FFF6E3] px-5 py-14 md:px-10 md:py-20">
+          <div className="mx-auto max-w-6xl">
+            <div className="mb-8 text-center">
+              <Eyebrow>Raíz Sonora · Primera edición</Eyebrow>
+              <h2 className="text-4xl leading-tight text-[#003630] serif-title md:text-6xl">Así vivimos nuestra primera edición</h2>
+              <p className="mt-4 text-[#16423D]/75">Música, danza, naturaleza y comunidad en el corazón de las sierras.</p>
+            </div>
+            <video controls playsInline preload="none" poster="/dsc03021.webp" className="mx-auto block aspect-video w-full max-w-5xl rounded-2xl bg-[#003A34] object-contain shadow-xl" aria-label="Video resumen de la primera edición de Raíz Sonora">
+              <source src="/raiz-sonora-resumen%20%281%29.mp4" type="video/mp4" />
+            </video>
+            <p className="mb-4 mt-9 text-center text-sm font-semibold">Deslizá o usá las flechas para recorrer nuestra primera edición.</p>
+            <HorizontalCardRail previousLabel="Foto anterior" nextLabel="Foto siguiente" ariaLabel="Fotografías de la primera edición" keepScrollableOnDesktop showArrowsOnDesktop mobileItemClassName="w-[82vw] max-w-[420px] md:w-[380px]" gapClassName="gap-4">
+              {["/dsc03021.webp","/dsc02857.webp","/dsc02878.webp","/dsc02895.webp","/dsc02909.webp","/dsc02923.webp","/dsc02937.webp","/dsc02950.webp","/dsc02963.webp","/dsc02976.webp","/dsc02993.webp","/dsc03008.webp","/dsc03038.webp","/dsc03056.webp","/dsc03069.webp","/raiz-01.webp","/raiz-02.webp","/raiz-03.webp","/raiz-04.webp","/raiz-05.webp","/raiz-06.webp","/raiz-07.webp","/raiz-08.webp"].map((photo, index) => (
+                <img key={photo} src={photo} alt={`Raíz Sonora, primera edición · fotografía ${index + 1}`} loading="lazy" className="aspect-[4/3] w-full rounded-2xl bg-[#004B43]/10 object-cover" />
+              ))}
+            </HorizontalCardRail>
+          </div>
         </section>
 
         <section id="propuesta" className="relative overflow-hidden bg-[#FFF6E3] px-6 py-20 text-[#003630] md:px-10 md:py-28">
