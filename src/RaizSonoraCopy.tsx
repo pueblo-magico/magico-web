@@ -225,7 +225,8 @@ const faqs = [
   },
 ];
 
-const EVENT_START = new Date('2026-12-14T00:00:00-03:00').getTime();
+const EVENT_START = new Date('2026-12-19T11:00:00-03:00').getTime();
+const PROMO_END = new Date('2026-12-14T00:00:00-03:00').getTime();
 
 const Countdown = () => {
   const [remaining, setRemaining] = useState(() => Math.max(0, EVENT_START - Date.now()));
@@ -391,8 +392,8 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
     )}
     <p className={`mt-4 text-center text-sm leading-relaxed md:min-h-[5rem] ${option.featured ? 'text-white/70' : 'text-[#16423D]/65'}`}>{option.description}</p>
     <div className={`my-6 border-y py-6 text-center ${option.featured ? 'border-white/10' : 'border-[#123B2D]/10'}`}>
-      <p className="text-4xl serif-title">{Date.now() < EVENT_START && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? `AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}` : option.price}</p>
-      {Date.now() < EVENT_START && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <p className="text-sm font-bold">50% OFF · <del>{option.price}</del></p>}
+      <p className="text-4xl serif-title">{Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? `AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}` : option.price}</p>
+      {Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") && <p className="text-sm font-bold">50% OFF · <del>{option.price}</del></p>}
       <p className={`mt-2 text-[10px] font-bold uppercase tracking-[0.12em] ${option.featured ? 'text-white/55' : 'text-[#16423D]/55'}`}>por persona · efectivo o transferencia</p>
       <div className={`mx-auto mt-4 rounded-2xl px-4 py-3 text-xs leading-relaxed ${option.featured ? 'bg-white/10 text-white/80' : 'bg-white/65 text-[#004B43]'}`}>
         <span className="block font-bold">Tarjeta: {option.cardTotal} total</span>
@@ -407,7 +408,7 @@ const AccessCard = ({ option, index }: { option: FestivalAccessOption; index: nu
       <p className={`mb-2 text-[10px] font-bold uppercase tracking-[0.18em] ${option.featured ? 'text-white/50' : 'text-[#16423D]/50'}`}>No incluye</p>
       <p className={`text-xs leading-relaxed ${option.featured ? 'text-white/65' : 'text-[#16423D]/65'}`}>{option.excludes.join(' · ')}</p>
     </div>
-    <div className="mt-auto"><FestivalButton href={Date.now() < EVENT_START && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? option.href.replace(encodeURIComponent(option.price), encodeURIComponent(`AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}`)) : option.href} fullWidth>{option.cta}</FestivalButton></div>
+    <div className="mt-auto"><FestivalButton href={Date.now() < PROMO_END && (option.id.startsWith("camping") || option.id === "pase-por-el-dia") ? option.href.replace(encodeURIComponent(option.price), encodeURIComponent(`AR$ ${(Number(option.price.replace(/[^0-9]/g, ""))/2).toLocaleString("es-AR")}`)) : option.href} fullWidth>{option.cta}</FestivalButton></div>
   </article>
 );
 
@@ -636,7 +637,7 @@ const RaizSonoraCopy: React.FC = () => {
           <div className="relative z-10 mx-auto w-full max-w-6xl px-6 pb-14 pt-16 text-center md:px-10 md:pb-16 md:pt-16">
             <div className="mx-auto max-w-4xl">
               <div className="mb-6 flex flex-wrap justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-white/80">
-                <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">Sábado 19 y 20/12/2026</span>
+                <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">19 y 20/12/2026</span>
                 <span className="rounded-full border border-[#FFD166]/40 bg-[#003A34]/35 px-4 py-2 backdrop-blur-sm">Los Gigantes · Córdoba</span>
               </div>
               <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#FFD166] md:text-xs">Festival Raíz Sonora · Segunda edición</p>
@@ -654,7 +655,8 @@ const RaizSonoraCopy: React.FC = () => {
                   ['Bienestar', '#FF5A1F'],
                 ].map(([label, color]) => <span key={label} className="rounded-full border bg-[#003A34]/65 px-3 py-1.5 text-white backdrop-blur-sm" style={{ borderColor: color }}>{label}</span>)}
               </div>
-              <div className="mt-6 flex flex-col items-center gap-3">{Date.now() < EVENT_START && <p className="font-bold text-[#FFD166]">50% OFF en pase y camping hasta el 13/12</p>}<Countdown /></div>
+              <div className="mt-6 flex flex-col items-center gap-3"><p className="text-xs font-bold uppercase tracking-widest text-[#FFD166]">Falta para el festival</p><Countdown /></div>
+              {Date.now() < PROMO_END && <div className="mx-auto mt-7 max-w-xl rounded-3xl border-2 border-[#FFD166] bg-[#FFF0D5] p-6 text-[#003630] shadow-xl"><p className="text-xs font-bold uppercase tracking-widest text-[#C34F32]">Preventa especial · hasta el domingo 13/12 a las 23:59</p><p className="mt-2 text-5xl font-bold text-[#C34F32] md:text-7xl">50% OFF</p><p className="mt-2 font-semibold">En Pase Festival y opciones con camping</p><p className="mt-1 text-sm">En efectivo o transferencia</p><div className="mt-4"><FestivalButton href="#entradas">Ver entradas y promociones</FestivalButton></div></div>}
               <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
                 <FestivalButton href="#entradas">Elegir mi estadía</FestivalButton>
                 <FestivalButton href="#pase-por-el-dia" secondary>Ver pase festival</FestivalButton>
@@ -745,7 +747,7 @@ const RaizSonoraCopy: React.FC = () => {
               <article className="mx-auto mt-7 max-w-2xl rounded-[1.75rem] border border-[#FFD166]/25 bg-white/[0.06] p-5 text-left backdrop-blur-sm md:flex md:items-center md:gap-5 md:p-6">
                 <div className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FF5A1F] text-[#004B43] md:mb-0"><Moon size={21} aria-hidden="true" /></div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Viernes 30/10/2026</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Viernes 18/12/2026</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Llegada y bienvenida</h3>
                   <p className="mt-3 text-sm leading-relaxed text-white/65">Llegada para quienes elijan llegar antes, instalarse y empezar a compartir.</p>
                 </div>
@@ -754,7 +756,7 @@ const RaizSonoraCopy: React.FC = () => {
               <article className="mx-auto mt-7 max-w-2xl rounded-[1.75rem] border border-[#FFD166]/25 bg-white/[0.06] p-5 text-left backdrop-blur-sm md:flex md:items-center md:gap-5 md:p-6">
                 <div className="mb-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#FFB300] text-[#004B43] md:mb-0"><Sun size={21} aria-hidden="true" /></div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Sábado 19 y 20/12/2026</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Sábado 19/12/2026</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Jornada central</h3>
                   <p className="mt-2 text-sm leading-relaxed text-white/65">Música en vivo y DJ sets, Yoga y círculo de cacao, fogón y propuestas abiertas en el corazón de la montaña.</p>
                 </div>
@@ -765,7 +767,7 @@ const RaizSonoraCopy: React.FC = () => {
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Domingo 20/12/2026</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Naturaleza e integración</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-white/65">Temazcal, yoga, caminatas y conexión con ríos y montañas para quienes extiendan su estadía.</p>
+                  <p className="mt-3 text-sm leading-relaxed text-white/65">Ecstatic Dance con Mati Onix por la mañana, temazcal opcional y conexión con el río y la montaña.</p>
                 </div>
               </article>
             </div>
@@ -789,41 +791,38 @@ const RaizSonoraCopy: React.FC = () => {
         </section>
 
         <section id="cronograma" className="relative overflow-hidden bg-[#FFF0D5] px-6 py-16 text-[#003630] md:px-10 md:py-20">
-          <TopographicLines className="pointer-events-none absolute -right-24 bottom-0 h-64 w-[34rem] text-[#FF5A1F]/12" />
           <div className="relative mx-auto max-w-5xl">
             <div className="text-center" data-reveal>
-              <p className="mb-5 inline-block rounded-full bg-[#004B43] px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.28em] text-white">Sábado 19 y 20/12/2026</p>
-              <h2 className="text-4xl leading-tight serif-title md:text-5xl">Programa preliminar</h2>
-              <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#003630]/65 md:text-base">Las puertas quedan abiertas durante toda la jornada: llegá a la hora que mejor te funcione.</p>
+              <Eyebrow>19 y 20 de diciembre</Eyebrow>
+              <h2 className="text-4xl serif-title md:text-5xl">Programa preliminar</h2>
+              <p className="mt-4 text-sm text-[#003630]/65">Dos jornadas para celebrar la luz. Horarios restantes a confirmar.</p>
             </div>
-            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" data-reveal data-delay="1">
-              <article className="rounded-[1.75rem] border border-[#008C86]/25 bg-[#E2F5EE] p-7 shadow-[0_16px_38px_rgba(31,41,34,0.07)] md:p-8">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#008C86] text-white"><Clock3 size={19} aria-hidden="true" /></span>
-                <p className="mt-6 text-4xl text-[#003630] serif-title">11:00</p>
-                <h3 className="mt-2 text-lg font-bold text-[#003630]">Yoga con Stefano</h3>
-                <p className="mt-3 text-sm leading-relaxed text-[#003630]/65">Llegá con tiempo y empezá a disfrutar del lugar a tu ritmo.</p>
-              </article>
+            <div className="mt-10 grid gap-6 md:grid-cols-2" data-reveal>
               {[
-                { time: 'Sábado', name: 'Andrea Leia', style: 'Organic tribal', tone: 'border-[#FF9F1C]/30 bg-[#FFF1C7]', icon: 'bg-[#FF9F1C]' },
-                { time: 'Sábado', name: 'Stefanotherock', style: 'Afro house', tone: 'border-[#FF5A1F]/25 bg-[#FFE3D2]', icon: 'bg-[#FF5A1F]' },
-                { time: 'Sábado', name: 'Fede W Salas', style: 'Organic techno · solarpunk', tone: 'border-[#008C86]/25 bg-[#E2F5EE]', icon: 'bg-[#008C86]' },
-                { time: 'Domingo por la mañana', name: 'Mationix', style: 'Ecstatic Dance', tone: 'border-[#E40067]/25 bg-[#FFE3EF]', icon: 'bg-[#E40067]' },
-                { time: 'Sábado', name: 'Tambor de Fuego', style: 'Música en vivo', tone: 'border-[#FF9F1C]/30 bg-[#FFF1C7]', icon: 'bg-[#FF9F1C]' },
-              ].map(({ time, name, style, tone, icon }) => (
-                <article key={name} className={`rounded-[1.75rem] border p-7 shadow-[0_16px_38px_rgba(72,42,60,0.07)] md:p-8 ${tone}`}>
-                  <span className={`flex h-11 w-11 items-center justify-center rounded-full text-white ${icon}`}><Music2 size={19} aria-hidden="true" /></span>
-                  <p className="mt-6 text-2xl text-[#003630] serif-title">{time}</p>
-                  <h3 className="mt-2 text-lg font-bold text-[#003630]">{name}</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-[#003630]/65">{style}</p>
+                {day:'Sábado 19', subtitle:'Movimiento, música y fuego', Icon:Sun, tone:'bg-[#004B43] text-[#FFF8EA]', items:[
+                  ['11:00','Yoga con Stefano','Movimiento consciente'],
+                  ['','Círculo de cacao','Encuentro y conexión'],
+                  ['','Andrea Leia','Organic tribal'],
+                  ['','Stefanotherock','Afro house'],
+                  ['','Fede W Salas','Organic techno · solarpunk'],
+                  ['Cierre musical','Tambor de Fuego','Música en vivo'],
+                  ['','Fogón comunitario','Círculo de fuego'],
+                ]},
+                {day:'Domingo 20', subtitle:'Danza, naturaleza e integración', Icon:Leaf, tone:'bg-[#FFB300] text-[#003630]', items:[
+                  ['Por la mañana','Ecstatic Dance con Mati Onix','Danza libre'],
+                  ['','Temazcal','Opcional · cupo limitado · valor adicional'],
+                  ['','Río y montaña','Tiempo para disfrutar del lugar'],
+                ]},
+              ].map(({day,subtitle,Icon,tone,items}) => (
+                <article key={day} className="overflow-hidden rounded-[1.75rem] border border-[#004B43]/15 bg-[#FFFDF5] shadow-lg">
+                  <div className={`p-7 ${tone}`}><Icon size={28} aria-hidden="true"/><h3 className="mt-3 text-4xl serif-title">{day}</h3><p className="mt-2 text-sm">{subtitle}</p></div>
+                  <div className="divide-y divide-[#004B43]/10 px-6 py-2">
+                    {items.map(([time,name,style]) => <div key={name} className="flex items-start gap-4 py-4"><span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[#FF6A00]"/><div>{time && <p className="text-xs font-bold uppercase tracking-wider text-[#C34F32]">{time}</p>}<h4 className="text-lg font-bold">{name}</h4><p className="text-sm text-[#003630]/65">{style}</p></div></div>)}
+                  </div>
                 </article>
               ))}
-              <article className="rounded-[1.75rem] border border-[#004B43]/20 bg-[#004B43] p-7 text-white shadow-[0_16px_38px_rgba(31,41,34,0.12)] md:p-8 lg:col-span-3 xl:col-span-6">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FFD166] text-[#004B43]"><Waves size={19} aria-hidden="true" /></span>
-                <p className="mt-6 text-3xl text-[#FFF8EA] serif-title">Sábado · horario a confirmar</p>
-                <h3 className="mt-2 text-lg font-bold">Círculo de cacao y fogón comunitario</h3>
-                <p className="mt-3 text-sm leading-relaxed text-white/65">Compartimos el fuego y celebramos en comunidad.</p>
-              </article>
             </div>
+            <p className="mt-6 text-center text-sm text-[#003630]/65">Viernes 18: llegada opcional para quienes elijan dos noches.</p>
           </div>
         </section>
 
