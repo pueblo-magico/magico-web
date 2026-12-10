@@ -681,7 +681,7 @@ const RaizSonoraCopy: React.FC = () => {
               <h2 className="text-4xl leading-tight text-[#003630] serif-title md:text-6xl">Así vivimos nuestra primera edición</h2>
               <p className="mt-4 text-[#16423D]/75">Música, danza, naturaleza y comunidad en el corazón de las sierras.</p>
             </div>
-            <video controls playsInline preload="none" poster="/dsc03021.webp" className="mx-auto block aspect-video w-full max-w-5xl rounded-2xl bg-[#003A34] object-contain shadow-xl" aria-label="Video resumen de la primera edición de Raíz Sonora">
+            <video controls playsInline preload="none" poster="/dsc03021.webp" className="mx-auto block h-[85svh] max-h-[900px] w-full rounded-2xl bg-[#003A34] object-contain shadow-xl md:h-auto md:aspect-video md:max-w-5xl" aria-label="Video resumen de la primera edición de Raíz Sonora">
               <source src="/raiz-sonora-resumen%20%281%29.mp4" type="video/mp4" />
             </video>
             <p className="mb-4 mt-9 text-center text-sm font-semibold">Deslizá o usá las flechas para recorrer nuestra primera edición.</p>
