@@ -73,8 +73,17 @@ export const RAIZ_SONORA_COPY = {
       theme: { accent: '#8DCB78', glow: '#4A8F54', surface: '#07100A', ink: '#ECF0E8', imagePosition: '56% 38%' },
     },
     {
-      name: 'Mationix',
-      style: 'Live set · progressive tribal organic house',
+      name: 'Tambor de Fuego',
+      style: 'Música en vivo',
+      bio: 'La banda que cierra la programación musical del sábado.',
+      image: '/uploads/atardeser/celebracion-grupal.jpeg',
+      imageAlt: 'Imagen del festival; fotografía de la banda pendiente',
+      setTime: 'Sábado · cierre musical',
+      theme: { accent: '#FF9F1C', glow: '#C76630', surface: '#21190F', ink: '#FFF3D8', imagePosition: 'center' },
+    },
+    {
+      name: 'Mati Onix',
+      style: 'Ecstatic Dance · live set',
       bio: 'Un set híbrido que cruza frecuencias electrónicas, percusiones orgánicas e instrumentos étnicos en vivo. Movimiento libre y una experiencia sonora inmersiva. Presenta su primer EP, Movimiento Vital.',
       image: '/uploads/atardeser/artist-mationix.webp',
       imageAlt: 'Mationix, artista de progressive tribal organic house',
@@ -82,15 +91,6 @@ export const RAIZ_SONORA_COPY = {
       sourceLabel: 'Instagram',
       setTime: 'Domingo por la mañana · Ecstatic Dance',
       theme: { accent: '#F16A3D', glow: '#B84B36', surface: '#24161F', ink: '#FFF0DC', imagePosition: 'center 38%' },
-    },
-    {
-      name: 'Tambor de Fuego',
-      style: 'Música en vivo',
-      bio: 'Una banda que se suma a la celebración del sábado.',
-      image: '/uploads/atardeser/celebracion-grupal.jpeg',
-      imageAlt: 'Imagen del festival; fotografía de la banda pendiente',
-      setTime: 'Sábado · horario a confirmar',
-      theme: { accent: '#FF9F1C', glow: '#C76630', surface: '#21190F', ink: '#FFF3D8', imagePosition: 'center' },
     },
   ],
   accessOptions: [
@@ -185,8 +185,7 @@ export const RAIZ_SONORA_COPY = {
   team: [
     { name: 'Diego', fullName: 'Diego Epelman Hodara', role: 'Anfitrión · dirección de experiencia', description: 'Fundador de Pueblo Mágico. Crea el clima de confianza, presencia y encuentro que sostiene la experiencia.', image: '/uploads/Diego_perfil.png', instagram: 'https://www.instagram.com/diegoepel/' },
     { name: 'China', fullName: 'China Dericia', role: 'Movimiento · bienestar · hospitalidad', description: 'Guía prácticas de yoga, movimiento consciente, respiración y canto para volver al cuerpo durante el encuentro.', image: '/uploads/china.jpeg', instagram: 'https://www.instagram.com/bambu.alquimia.terapeutica/' },
-    { name: 'Mationix', fullName: 'Mationix', role: 'Dirección musical · live set', description: 'Parte del equipo musical y de la grilla central. Acompaña la identidad sonora de esta segunda edición.', image: '/uploads/atardeser/mationix-portrait.png', instagram: 'https://www.instagram.com/mati_onix/' },
-    { name: 'Jasper', fullName: 'Jasper Felix Meyer', role: 'Producción · tecnología · música', description: 'Conecta producción, comunicación, música y herramientas digitales para darle forma al encuentro.', image: '/uploads/jasper.png', instagram: 'https://www.instagram.com/itsjasperrz/' },
+    { name: 'Mati Onix', fullName: 'Mati Onix', role: 'Dirección musical · live set', description: 'Parte del equipo musical y de la grilla central. Acompaña la identidad sonora de esta segunda edición.', image: '/uploads/atardeser/mationix-portrait.png', instagram: 'https://www.instagram.com/mati_onix/' },
     { name: 'Nicole', fullName: 'Nicole Rosignoli Miranda', role: 'Cuidado · integración · salud cíclica', description: 'Psicóloga gestáltica. Acompaña espacios grupales e integra naturaleza, cuerpo y cuidado de los procesos.', image: '/uploads/nicole-rosignoli.webp', instagram: 'https://www.instagram.com/thematriiz/' },
   ],
   experiences: [
