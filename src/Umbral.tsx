@@ -23,9 +23,14 @@ const SOUND_CIRCLE = { src: '/exe3.jpeg', w: 853, h: 1280 };
 const SOUND_BATH = { src: '/exe4.jpeg', w: 857, h: 1280 };
 const SOUND_GROUP = { src: '/exe5.jpeg', w: 1280, h: 853 };
 const DIDGERIDOO = { src: '/exe6.jpeg', w: 853, h: 1280 };
-const EXPLORE_PHOTOS = [SOUND_BATH, SOUND_CIRCLE, DIDGERIDOO, SOUND_GROUP];
+const BOWL_PHOTOS = [
+  { src: '/Cuencos.jpeg', w: 1200, h: 900 },
+  { src: '/cuenco2.jpeg', w: 900, h: 1200 },
+  { src: '/cuenco3.jpeg', w: 900, h: 1200 },
+];
+const EXPLORE_PHOTOS = [SOUND_BATH, SOUND_CIRCLE, BOWL_PHOTOS[0], DIDGERIDOO, SOUND_GROUP];
 const EXTRA_SOUND_PHOTOS = [1, 2, 3, 4, 5, 6].map(n => ({ src: `/exefoto${n}.jpeg`, w: 1200, h: 900 }));
-const FEEL_PHOTOS = EXTRA_SOUND_PHOTOS;
+const FEEL_PHOTOS = [...BOWL_PHOTOS.slice(1), ...EXTRA_SOUND_PHOTOS];
 const PLACE_PHOTOS = [AERIAL, MOUNTAIN, RIVER, HALL, REFUGE, DOME_VIEW];
 const STAY_PHOTOS = [DOMES, FOOD, HALL, { src: '/uploads/bienestar-balance.webp', w: 1920, h: 1280 }];
 const OG_IMAGE = `${SITE_URL}${SOUND_HERO.src}`;
@@ -62,7 +67,7 @@ const Frame: React.FC<{
     height={photo.h}
     {...(priority ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })}
     decoding="async"
-    className={`rounded-[2rem] object-cover ${className}`}
+    className={BOWL_PHOTOS.some(item => item.src === photo.src) ? `rounded-[2rem] object-cover ${photo.src === '/Cuencos.jpeg' ? 'object-[50%_65%]' : photo.src === '/cuenco2.jpeg' ? 'object-[50%_65%]' : 'object-center'} ${className}` : `rounded-[2rem] object-cover ${className}`}
   />
 );
 
@@ -107,8 +112,8 @@ const Umbral: React.FC = () => {
         '@type': 'Event',
         name: 'HUELLA SONORA — El Viaje de la Escucha',
         description: copy.seo.description,
-        startDate: '2027-01-08T15:00:00-03:00',
-        endDate: '2027-01-11T14:00:00-03:00',
+        startDate: '2027-02-19T15:00:00-03:00',
+        endDate: '2027-02-22T14:00:00-03:00',
         eventStatus: 'https://schema.org/EventScheduled',
         eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
         inLanguage: language,
@@ -127,7 +132,7 @@ const Umbral: React.FC = () => {
           priceCurrency: 'ARS',
           availability: 'https://schema.org/LimitedAvailability',
           url: pageUrl,
-          validThrough: '2026-12-10',
+          validThrough: '2027-01-19',
         },
       });
       document.head.appendChild(createdScript);
@@ -200,12 +205,40 @@ const Umbral: React.FC = () => {
             </Reveal>
             <Reveal delay="2">
               <figure>
-                <Frame photo={MOUNTAIN} alt={copy.sense.imageAlt} className="h-[68vh] min-h-[420px] w-full" />
+                <Frame photo={MOUNTAIN} alt={copy.sense.imageAlt} className="h-auto w-full md:h-[68vh] md:min-h-[420px]" />
               </figure>
             </Reveal>
           </div>
-          <div className="bg-[#14211B] px-6 py-16 text-[#F6F1E6] md:py-24">
+          <div className="border-y border-[#D4AF37]/25 bg-[#E9E1D2] px-6 py-20 text-[#1C3328] md:py-28">
             <p className="serif-title mx-auto max-w-4xl text-center text-3xl leading-snug md:text-5xl">{copy.sense.quote}</p>
+          </div>
+        </section>
+
+        <section className="bg-[#14211B] px-6 py-24 text-[#F6F1E6] md:py-32">
+          <div className="mx-auto max-w-6xl text-center">
+            <h2 className="serif-title text-4xl md:text-5xl">{language === 'es' ? 'Tres vehículos sonoros, un mismo camino' : 'Three sound vehicles, one path'}</h2>
+            <div className="mt-12 grid gap-8 md:grid-cols-3">
+              {(language === 'es' ? [
+                ['CIELO','Cuencos tibetanos','Resonancia, vibración y escucha profunda.'],
+                ['TIERRA','Didgeridoo','Respiración, raíz y conexión con el cuerpo.'],
+                ['HUMANIDAD','Canto de armónicos','La voz como instrumento de expresión y autoconocimiento.']
+              ] : [
+                ['SKY','Tibetan singing bowls','Resonance, vibration and deep listening.'],
+                ['EARTH','Didgeridoo','Breath, roots and connection with the body.'],
+                ['HUMANITY','Overtone singing','The voice as an instrument of expression and self-discovery.']
+              ]).map(([label,title,description], i) => (
+                <article key={label} className="rounded-[2rem] border border-[#E7D7A8]/30 p-6">
+                  <svg aria-hidden="true" viewBox="0 0 100 70" className="mx-auto h-20 w-28 text-[#E7D7A8]" fill="none" stroke="currentColor" strokeWidth="1.2">
+                    {[12,22,32].map(radius => <circle key={radius} cx="50" cy="35" r={radius} opacity={1-radius/50}/>)}
+                    <path d={i===0?'M20 35 H80':i===1?'M20 48 L50 18 L80 48 Z':'M20 35 Q35 10 50 35 T80 35'}/>
+                  </svg>
+                  <p className="mt-4 text-xs tracking-[0.25em] text-[#E7D7A8]">{label}</p>
+                  <h3 className="serif-title mt-3 text-3xl">{title}</h3>
+                  <p className="mt-4 leading-7 text-[#F6F1E6]/80">{description}</p>
+                  <Frame photo={[BOWL_PHOTOS[1], DIDGERIDOO, SOUND_CIRCLE][i]} alt={title} className="mt-6 h-64 w-full" />
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -256,34 +289,18 @@ const Umbral: React.FC = () => {
 
         <section id="programa" className="scroll-mt-36 mx-auto max-w-6xl px-6 py-24 md:px-10 md:py-32">
           <Reveal>
-            <h2 className="serif-title max-w-3xl text-4xl leading-tight text-[#1C3328] md:text-5xl">{copy.program.title}</h2>
-            <p className="mt-6 max-w-3xl text-lg leading-8 text-[#3C463F]">{copy.program.intro}</p>
+            <h2 className="serif-title max-w-3xl text-4xl leading-tight text-[#1C3328] md:text-5xl">{language === 'es' ? 'Programa formativo por módulos' : 'Training modules'}</h2>
+            <p className="mt-6 max-w-3xl text-lg leading-8 text-[#3C463F]">{language === 'es' ? 'Cuatro días de inmersión, práctica e integración, sin un cronograma rígido.' : 'Four days of immersion, practice and integration.'}</p>
           </Reveal>
           <div className="mt-14 space-y-4">
-            {copy.program.days.map((day: { label: string; date: string; title: string; text: string; slots: { when: string; what: string }[] }, index: number) => (
-              <details key={day.date} open={index === 0} className="group overflow-hidden rounded-[2rem] bg-[#E9E1D2]">
-                <summary className="flex cursor-pointer list-none items-start justify-between gap-6 px-6 py-6 md:px-8 [&::-webkit-details-marker]:hidden">
-                  <span>
-                    <span className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#6A5344]">{day.label} · {day.date}</span>
-                    <span className="serif-title mt-2 block text-3xl text-[#1C3328]">{day.title}</span>
-                  </span>
-                  <span aria-hidden="true" className="text-2xl text-[#6A5344] group-open:rotate-45">+</span>
-                </summary>
-                <div className="grid gap-8 px-6 pb-8 md:grid-cols-[0.8fr_1.2fr] md:px-8">
-                  <p className="leading-8 text-[#3C463F]">{day.text}</p>
-                  <ul>
-                    {day.slots.map((slot: { when: string; what: string }) => (
-                      <li key={`${slot.when}-${slot.what}`} className="grid gap-1 border-t border-[#1C2822]/15 py-3 sm:grid-cols-[8rem_1fr] sm:gap-4">
-                        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#6A5344]">{slot.when}</span>
-                        <span className="leading-7">{slot.what}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            {copy.explore.items.map((item, index) => (
+              <details key={item.title} open={index === 0} className="rounded-[2rem] bg-[#E9E1D2] p-6 md:p-8">
+                <summary className="cursor-pointer serif-title text-3xl">{item.title}</summary>
+                <p className="mt-4 leading-8">{item.text}</p>
+                <ul className="mt-4 space-y-2">{item.practices.map(practice => <li key={practice}>{practice}</li>)}</ul>
               </details>
             ))}
           </div>
-          <p className="mt-8 text-sm leading-7 text-[#6A5344]">{copy.program.note}</p>
         </section>
 
         <section className="bg-[#101A15] px-4 py-16 text-[#F6F1E6] md:px-8 md:py-24">
