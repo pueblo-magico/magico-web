@@ -23,7 +23,7 @@ const SOUND_CIRCLE = { src: '/exe3.jpeg', w: 853, h: 1280 };
 const SOUND_BATH = { src: '/exe4.jpeg', w: 857, h: 1280 };
 const SOUND_GROUP = { src: '/exe5.jpeg', w: 1280, h: 853 };
 const DIDGERIDOO = { src: '/exe6.jpeg', w: 853, h: 1280 };
-const EXPLORE_PHOTOS = [SOUND_BATH, SOUND_CIRCLE, DIDGERIDOO, SOUND_GROUP];
+const EXPLORE_PHOTOS = [SOUND_BATH, SOUND_CIRCLE, SOUND_BATH, DIDGERIDOO, SOUND_GROUP];
 const EXTRA_SOUND_PHOTOS = [1, 2, 3, 4, 5, 6].map(n => ({ src: `/exefoto${n}.jpeg`, w: 1200, h: 900 }));
 const FEEL_PHOTOS = EXTRA_SOUND_PHOTOS;
 const PLACE_PHOTOS = [AERIAL, MOUNTAIN, RIVER, HALL, REFUGE, DOME_VIEW];
@@ -206,6 +206,33 @@ const Umbral: React.FC = () => {
           </div>
           <div className="bg-[#14211B] px-6 py-16 text-[#F6F1E6] md:py-24">
             <p className="serif-title mx-auto max-w-4xl text-center text-3xl leading-snug md:text-5xl">{copy.sense.quote}</p>
+          </div>
+        </section>
+
+        <section className="bg-[#14211B] px-6 py-20 text-[#F6F1E6] md:py-28">
+          <div className="mx-auto max-w-6xl text-center">
+            <h2 className="serif-title text-4xl md:text-5xl">{language === 'es' ? 'Tres vehículos sonoros, un mismo camino' : 'Three sound vehicles, one path'}</h2>
+            <div className="mt-12 grid gap-8 md:grid-cols-3">
+              {(language === 'es' ? [
+                ['CIELO','Cuencos tibetanos','Resonancia, vibración y escucha profunda.'],
+                ['TIERRA','Didgeridoo','Respiración, raíz y conexión con el cuerpo.'],
+                ['HUMANIDAD','Canto de armónicos','La voz como instrumento de expresión y autoconocimiento.']
+              ] : [
+                ['SKY','Tibetan singing bowls','Resonance, vibration and deep listening.'],
+                ['EARTH','Didgeridoo','Breath, roots and connection with the body.'],
+                ['HUMANITY','Overtone singing','The voice as an instrument of expression and self-discovery.']
+              ]).map(([label,title,description], i) => (
+                <article key={label} className="rounded-[2rem] border border-[#E7D7A8]/30 p-6">
+                  <svg aria-hidden="true" viewBox="0 0 100 70" className="mx-auto h-20 w-28 text-[#E7D7A8]" fill="none" stroke="currentColor" strokeWidth="1.2">
+                    {[12,22,32].map(radius => <circle key={radius} cx="50" cy="35" r={radius} opacity={1-radius/50}/>)}
+                    <path d={i===0?'M20 35 H80':i===1?'M20 48 L50 18 L80 48 Z':'M20 35 Q35 10 50 35 T80 35'}/>
+                  </svg>
+                  <p className="mt-4 text-xs tracking-[0.25em] text-[#E7D7A8]">{label}</p>
+                  <h3 className="serif-title mt-3 text-3xl">{title}</h3>
+                  <p className="mt-4 leading-7 text-[#F6F1E6]/80">{description}</p>
+                </article>
+              ))}
+            </div>
           </div>
         </section>
 
