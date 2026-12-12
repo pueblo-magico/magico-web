@@ -23,9 +23,14 @@ const SOUND_CIRCLE = { src: '/exe3.jpeg', w: 853, h: 1280 };
 const SOUND_BATH = { src: '/exe4.jpeg', w: 857, h: 1280 };
 const SOUND_GROUP = { src: '/exe5.jpeg', w: 1280, h: 853 };
 const DIDGERIDOO = { src: '/exe6.jpeg', w: 853, h: 1280 };
-const EXPLORE_PHOTOS = [SOUND_BATH, SOUND_CIRCLE, SOUND_BATH, DIDGERIDOO, SOUND_GROUP];
+const BOWL_PHOTOS = [
+  { src: '/Cuencos.jpeg', w: 1200, h: 900 },
+  { src: '/cuenco2.jpeg', w: 900, h: 1200 },
+  { src: '/cuenco3.jpeg', w: 900, h: 1200 },
+];
+const EXPLORE_PHOTOS = [SOUND_BATH, SOUND_CIRCLE, BOWL_PHOTOS[0], DIDGERIDOO, SOUND_GROUP];
 const EXTRA_SOUND_PHOTOS = [1, 2, 3, 4, 5, 6].map(n => ({ src: `/exefoto${n}.jpeg`, w: 1200, h: 900 }));
-const FEEL_PHOTOS = EXTRA_SOUND_PHOTOS;
+const FEEL_PHOTOS = [...BOWL_PHOTOS.slice(1), ...EXTRA_SOUND_PHOTOS];
 const PLACE_PHOTOS = [AERIAL, MOUNTAIN, RIVER, HALL, REFUGE, DOME_VIEW];
 const STAY_PHOTOS = [DOMES, FOOD, HALL, { src: '/uploads/bienestar-balance.webp', w: 1920, h: 1280 }];
 const OG_IMAGE = `${SITE_URL}${SOUND_HERO.src}`;
@@ -230,6 +235,7 @@ const Umbral: React.FC = () => {
                   <p className="mt-4 text-xs tracking-[0.25em] text-[#E7D7A8]">{label}</p>
                   <h3 className="serif-title mt-3 text-3xl">{title}</h3>
                   <p className="mt-4 leading-7 text-[#F6F1E6]/80">{description}</p>
+                  <Frame photo={[BOWL_PHOTOS[1], DIDGERIDOO, SOUND_CIRCLE][i]} alt={title} className="mt-6 h-64 w-full" />
                 </article>
               ))}
             </div>
