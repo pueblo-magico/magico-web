@@ -107,8 +107,8 @@ const Umbral: React.FC = () => {
         '@type': 'Event',
         name: 'HUELLA SONORA — El Viaje de la Escucha',
         description: copy.seo.description,
-        startDate: '2027-01-08T15:00:00-03:00',
-        endDate: '2027-01-11T14:00:00-03:00',
+        startDate: '2027-02-19T15:00:00-03:00',
+        endDate: '2027-02-22T14:00:00-03:00',
         eventStatus: 'https://schema.org/EventScheduled',
         eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
         inLanguage: language,
@@ -127,7 +127,7 @@ const Umbral: React.FC = () => {
           priceCurrency: 'ARS',
           availability: 'https://schema.org/LimitedAvailability',
           url: pageUrl,
-          validThrough: '2026-12-10',
+          validThrough: '2027-01-19',
         },
       });
       document.head.appendChild(createdScript);
@@ -256,34 +256,18 @@ const Umbral: React.FC = () => {
 
         <section id="programa" className="scroll-mt-36 mx-auto max-w-6xl px-6 py-24 md:px-10 md:py-32">
           <Reveal>
-            <h2 className="serif-title max-w-3xl text-4xl leading-tight text-[#1C3328] md:text-5xl">{copy.program.title}</h2>
-            <p className="mt-6 max-w-3xl text-lg leading-8 text-[#3C463F]">{copy.program.intro}</p>
+            <h2 className="serif-title max-w-3xl text-4xl leading-tight text-[#1C3328] md:text-5xl">{language === 'es' ? 'Programa formativo por módulos' : 'Training modules'}</h2>
+            <p className="mt-6 max-w-3xl text-lg leading-8 text-[#3C463F]">{language === 'es' ? 'Cuatro días de inmersión, práctica e integración, sin un cronograma rígido.' : 'Four days of immersion, practice and integration.'}</p>
           </Reveal>
           <div className="mt-14 space-y-4">
-            {copy.program.days.map((day: { label: string; date: string; title: string; text: string; slots: { when: string; what: string }[] }, index: number) => (
-              <details key={day.date} open={index === 0} className="group overflow-hidden rounded-[2rem] bg-[#E9E1D2]">
-                <summary className="flex cursor-pointer list-none items-start justify-between gap-6 px-6 py-6 md:px-8 [&::-webkit-details-marker]:hidden">
-                  <span>
-                    <span className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#6A5344]">{day.label} · {day.date}</span>
-                    <span className="serif-title mt-2 block text-3xl text-[#1C3328]">{day.title}</span>
-                  </span>
-                  <span aria-hidden="true" className="text-2xl text-[#6A5344] group-open:rotate-45">+</span>
-                </summary>
-                <div className="grid gap-8 px-6 pb-8 md:grid-cols-[0.8fr_1.2fr] md:px-8">
-                  <p className="leading-8 text-[#3C463F]">{day.text}</p>
-                  <ul>
-                    {day.slots.map((slot: { when: string; what: string }) => (
-                      <li key={`${slot.when}-${slot.what}`} className="grid gap-1 border-t border-[#1C2822]/15 py-3 sm:grid-cols-[8rem_1fr] sm:gap-4">
-                        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#6A5344]">{slot.when}</span>
-                        <span className="leading-7">{slot.what}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+            {copy.explore.items.map((item, index) => (
+              <details key={item.title} open={index === 0} className="rounded-[2rem] bg-[#E9E1D2] p-6 md:p-8">
+                <summary className="cursor-pointer serif-title text-3xl">{item.title}</summary>
+                <p className="mt-4 leading-8">{item.text}</p>
+                <ul className="mt-4 space-y-2">{item.practices.map(practice => <li key={practice}>{practice}</li>)}</ul>
               </details>
             ))}
           </div>
-          <p className="mt-8 text-sm leading-7 text-[#6A5344]">{copy.program.note}</p>
         </section>
 
         <section className="bg-[#101A15] px-4 py-16 text-[#F6F1E6] md:px-8 md:py-24">
