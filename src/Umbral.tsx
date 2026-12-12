@@ -205,16 +205,16 @@ const Umbral: React.FC = () => {
             </Reveal>
             <Reveal delay="2">
               <figure>
-                <Frame photo={MOUNTAIN} alt={copy.sense.imageAlt} className="h-[68vh] min-h-[420px] w-full" />
+                <Frame photo={MOUNTAIN} alt={copy.sense.imageAlt} className="h-auto w-full md:h-[68vh] md:min-h-[420px]" />
               </figure>
             </Reveal>
           </div>
-          <div className="bg-[#14211B] px-6 py-16 text-[#F6F1E6] md:py-24">
+          <div className="border-y border-[#D4AF37]/25 bg-[#E9E1D2] px-6 py-20 text-[#1C3328] md:py-28">
             <p className="serif-title mx-auto max-w-4xl text-center text-3xl leading-snug md:text-5xl">{copy.sense.quote}</p>
           </div>
         </section>
 
-        <section className="bg-[#14211B] px-6 py-20 text-[#F6F1E6] md:py-28">
+        <section className="bg-[#14211B] px-6 py-24 text-[#F6F1E6] md:py-32">
           <div className="mx-auto max-w-6xl text-center">
             <h2 className="serif-title text-4xl md:text-5xl">{language === 'es' ? 'Tres vehículos sonoros, un mismo camino' : 'Three sound vehicles, one path'}</h2>
             <div className="mt-12 grid gap-8 md:grid-cols-3">
