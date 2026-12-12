@@ -67,7 +67,7 @@ const Frame: React.FC<{
     height={photo.h}
     {...(priority ? { fetchPriority: 'high' as const } : { loading: 'lazy' as const })}
     decoding="async"
-    className={`rounded-[2rem] object-cover ${className}`}
+    className={BOWL_PHOTOS.some(item => item.src === photo.src) ? `rounded-[2rem] bg-[#14211B]/5 object-contain ${className}` : `rounded-[2rem] object-cover ${className}`}
   />
 );
 
