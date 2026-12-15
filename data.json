@@ -147,22 +147,6 @@
             ],
             "imageAlt": "Práctica con didgeridoo",
             "caption": "El didgeridoo como instrumento de exploración."
-          },
-          {
-            "index": "05",
-            "title": "El ritmo y la creación colectiva",
-            "text": "El sonido como lenguaje compartido.",
-            "practices": [
-              "Pulso y ritmo.",
-              "Velocidad y subdivisiones.",
-              "Ruedas de ritmo.",
-              "Ensambles sonoros.",
-              "Paisajes sonoros.",
-              "Orquesta de armónicos.",
-              "Integración de herramientas para guiar una experiencia sonora."
-            ],
-            "imageAlt": "Encuentro grupal con instrumentos",
-            "caption": "Instrumentos y creación colectiva."
           }
         ]
       },
@@ -4148,22 +4132,6 @@
             ],
             "imageAlt": "Didgeridoo practice",
             "caption": "The didgeridoo as an instrument of exploration."
-          },
-          {
-            "index": "05",
-            "title": "Rhythm and collective creation",
-            "text": "Sound as a shared language.",
-            "practices": [
-              "Pulse and rhythm.",
-              "Tempo and subdivisions.",
-              "Rhythm circles.",
-              "Sound ensembles.",
-              "Soundscapes.",
-              "Harmonic orchestra.",
-              "Tools for guiding a sound experience."
-            ],
-            "imageAlt": "Group gathering with instruments",
-            "caption": "Instruments and collective creation."
           }
         ]
       },
