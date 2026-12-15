@@ -132,7 +132,7 @@ const Umbral: React.FC = () => {
           priceCurrency: 'ARS',
           availability: 'https://schema.org/LimitedAvailability',
           url: pageUrl,
-          validThrough: '2027-01-19',
+          validThrough: '2027-01-10',
         },
       });
       document.head.appendChild(createdScript);
