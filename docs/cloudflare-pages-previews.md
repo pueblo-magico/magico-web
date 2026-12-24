@@ -22,10 +22,13 @@ The workflow uses the existing repository secrets:
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 
-The production workflow remains isolated in `.github/workflows/deploy.yml` and
-retains its explicit `confirm_production` gate. The DEV branch currently uses
-the Pages preview-environment bindings of the production project; this is a
-temporary operating decision and does not re-enable per-PR deployments.
+Start the production workflow (`.github/workflows/deploy.yml`) manually from
+`main`. The deployment job waits for a required reviewer to approve the
+`production` environment in GitHub Actions.
+
+The DEV branch currently uses the Pages preview-environment bindings of the
+production project. This is a temporary operating decision and does not
+re-enable per-PR deployments.
 
 Before each DEV deployment, the workflow patches only the Pages `preview`
 environment with the registered website base URL, DEV Mágico Auth issuer and
