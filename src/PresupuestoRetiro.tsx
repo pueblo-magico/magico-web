@@ -73,6 +73,14 @@ export const RETREAT_PROPOSALS: Record<string, Proposal> = {
     validThrough: '2026-12-18T23:59:59-03:00',
     includesProduction: true,
   },
+  'lady-venus': {
+    slug: 'lady-venus',
+    name: 'Lady Venus',
+    month: 'Viernes 12 al domingo 14 de febrero de 2027',
+    group: '15 a 30 personas',
+    validThrough: '2027-01-08T23:59:59-03:00',
+    includesProduction: true,
+  },
 };
 
 const INCLUDED = [
