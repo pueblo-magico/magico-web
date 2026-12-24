@@ -73,10 +73,10 @@ test('proposal reflects the supplied all-inclusive scope', () => {
 });
 
 
-test('the new proposal is a separate draft with no confirmed client, date or price', () => {
-  assert.match(page, /'nuevo-presupuesto':\s*\{[^}]*name: 'Nombre a confirmar'[^}]*month: 'Fecha a confirmar'[^}]*group: 'Grupo a confirmar'[^}]*draft: true[^}]*pricePerPerson: null[^}]*includesProduction: true/);
-  assert.match(page, /if \(proposal\.draft\) return 'Borrador · Datos a confirmar'/);
-  assert.match(page, /proposal\.pricePerPerson === undefined \? 300000 : proposal\.pricePerPerson/);
-  assert.match(page, /price === null \? 'A confirmar'/);
-  assert.match(readFileSync(new URL('../scripts/private-proposal.mjs', import.meta.url), 'utf8'), /\/presupuestos\/nuevo-presupuesto/);
+test('Lady Venus has a separate proposal with the same commercial scope as Jorgelina', () => {
+  const jorgelina = page.match(/'jorgelina-asis':\s*\{([^}]+)\}/)?.[1];
+  const lady = page.match(/'lady-venus':\s*\{([^}]+)\}/)?.[1];
+  assert.ok(jorgelina && lady);
+  assert.equal(lady, jorgelina.replace('jorgelina-asis', 'lady-venus').replace('Jorgelina Asís', 'Lady Venus').replace('Febrero 2027', 'Viernes 12 al domingo 14 de febrero de 2027'));
+  assert.match(readFileSync(new URL('../scripts/private-proposal.mjs', import.meta.url), 'utf8'), /\/presupuestos\/lady-venus/);
 });

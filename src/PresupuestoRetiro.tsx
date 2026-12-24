@@ -50,8 +50,6 @@ type Proposal = {
   group: string;
   validThrough?: string;
   includesProduction?: boolean;
-  draft?: boolean;
-  pricePerPerson?: number | null;
 };
 
 export const RETREAT_PROPOSALS: Record<string, Proposal> = {
@@ -75,14 +73,12 @@ export const RETREAT_PROPOSALS: Record<string, Proposal> = {
     validThrough: '2026-12-18T23:59:59-03:00',
     includesProduction: true,
   },
-  // Borrador independiente: completar los datos antes de enviarlo al cliente.
-  'nuevo-presupuesto': {
-    slug: 'nuevo-presupuesto',
-    name: 'Nombre a confirmar',
-    month: 'Fecha a confirmar',
-    group: 'Grupo a confirmar',
-    draft: true,
-    pricePerPerson: null,
+  'lady-venus': {
+    slug: 'lady-venus',
+    name: 'Lady Venus',
+    month: 'Viernes 12 al domingo 14 de febrero de 2027',
+    group: '15 a 30 personas',
+    validThrough: '2026-12-18T23:59:59-03:00',
     includesProduction: true,
   },
 };
@@ -169,10 +165,9 @@ const PresupuestoRetiroPage: React.FC<{ proposal: Proposal }> = ({ proposal }) =
   usePrivateProposalMeta(`Propuesta para ${proposal.name} · Pueblo Mágico`);
 
   const validityLabel = useMemo(() => {
-    if (proposal.draft) return 'Borrador · Datos a confirmar';
     if (!proposal.validThrough) return VALIDITY_LABEL;
     return `Válida hasta el ${validityFormatter.format(new Date(proposal.validThrough))} inclusive`;
-  }, [proposal.draft, proposal.validThrough]);
+  }, [proposal.validThrough]);
 
   const whatsappHref = useMemo(() => {
     const message = encodeURIComponent(`Hola Pueblo Mágico, soy ${proposal.name}. Quiero conversar sobre la propuesta de retiro de ${proposal.month}.`);
@@ -184,8 +179,7 @@ const PresupuestoRetiroPage: React.FC<{ proposal: Proposal }> = ({ proposal }) =
     return `https://wa.me/${WA_MAGICO}?text=${message}`;
   }, [proposal.name]);
 
-  const amount = proposal.pricePerPerson === undefined ? 300000 : proposal.pricePerPerson;
-  const price = amount === null ? null : new Intl.NumberFormat('es-AR').format(amount);
+  const price = new Intl.NumberFormat('es-AR').format(300000);
 
   return (
     <div className="min-h-screen overflow-x-hidden" style={{ backgroundColor: COLORS.cream, color: COLORS.brown }}>
@@ -260,7 +254,7 @@ const PresupuestoRetiroPage: React.FC<{ proposal: Proposal }> = ({ proposal }) =
                 </div>
                 <div className="mt-7 rounded-2xl px-6 py-7 text-white" style={{ backgroundColor: COLORS.green }}>
                   <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-white/60">Inversión por persona</p>
-                  <div className="mt-3 flex flex-wrap items-end gap-3"><strong className="serif-title text-5xl">{price === null ? 'A confirmar' : `$ ${price}`}</strong>{price !== null && <span className="pb-1 text-sm text-white/65">ARS</span>}</div>
+                  <div className="mt-3 flex flex-wrap items-end gap-3"><strong className="serif-title text-5xl">$ {price}</strong><span className="pb-1 text-sm text-white/65">ARS</span></div>
                   <p className="mt-3 text-sm text-white/70">Alojamiento + pensión completa + experiencia integral</p>
                 </div>
               </article>
