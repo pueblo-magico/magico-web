@@ -13,12 +13,12 @@
     "status": "active",
     "branch": "main",
     "workflow": ".github/workflows/deploy.yml",
-    "approvalRequired": true
+    "approvalRequired": false
   },
   "preview": {
     "allowed": true,
     "isolatedResourcesRequired": true
   },
   "legacyBranches": [],
-  "notes": "PR previews are active. A repository-owned shared DEV deployment from dev remains to be formalized."
+  "notes": "PR previews are active. A repository-owned shared DEV deployment from dev remains to be formalized. For magico-web, merging to main authorizes automatic production deployment without a separate environment approval."
 }
