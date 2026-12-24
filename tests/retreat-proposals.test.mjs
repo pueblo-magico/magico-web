@@ -71,3 +71,12 @@ test('proposal reflects the supplied all-inclusive scope', () => {
     assert.ok(page.includes(expected), `missing proposal content: ${expected}`);
   }
 });
+
+
+test('the new proposal is a separate draft with no confirmed client, date or price', () => {
+  assert.match(page, /'nuevo-presupuesto':\s*\{[^}]*name: 'Nombre a confirmar'[^}]*month: 'Fecha a confirmar'[^}]*group: 'Grupo a confirmar'[^}]*draft: true[^}]*pricePerPerson: null[^}]*includesProduction: true/);
+  assert.match(page, /if \(proposal\.draft\) return 'Borrador · Datos a confirmar'/);
+  assert.match(page, /proposal\.pricePerPerson === undefined \? 300000 : proposal\.pricePerPerson/);
+  assert.match(page, /price === null \? 'A confirmar'/);
+  assert.match(readFileSync(new URL('../scripts/private-proposal.mjs', import.meta.url), 'utf8'), /\/presupuestos\/nuevo-presupuesto/);
+});
