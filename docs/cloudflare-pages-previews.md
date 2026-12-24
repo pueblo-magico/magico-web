@@ -22,10 +22,6 @@ The workflow uses the existing repository secrets:
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 
-Start the production workflow (`.github/workflows/deploy.yml`) manually from
-`main`. The deployment job waits for a required reviewer to approve the
-`production` environment in GitHub Actions.
-
 The DEV branch currently uses the Pages preview-environment bindings of the
 production project. This is a temporary operating decision and does not
 re-enable per-PR deployments.
@@ -41,6 +37,16 @@ Wrangler file as the source of truth and would otherwise overwrite the preview
 variables configured immediately before deployment. The committed Wrangler
 configuration remains unchanged and continues to describe production/local
 bindings.
+
+## Production deployment
+
+Pushing a commit to `main`, normally by merging a reviewed pull request,
+starts `.github/workflows/deploy.yml` and deploys that commit to the
+production branch of the `pueblo-magico-web` Cloudflare Pages project.
+
+The GitHub Actions `production` environment uses a custom deployment branch
+rule for `main` and has Required reviewers disabled. Operators can also use
+**Run workflow** from `main` to redeploy the current commit.
 
 ## Legacy preview cleanup
 

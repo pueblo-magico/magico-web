@@ -35,7 +35,7 @@ Mandatory behavior:
 
 - Work on a feature or fix branch and use a pull request. Never develop directly on an environment-authoritative branch.
 - “Deploy to development” means merge the reviewed commit into the configured development branch and let the configured workflow deploy that merged commit.
-- “Deploy to production” means merge the reviewed release into `main` (or the explicitly declared transitional production branch), obtain explicit production approval, and let the configured workflow deploy that exact merged commit.
+- For magico-web, merging a reviewed release into `main` authorizes the website deployment. The production workflow deploys the exact merged commit automatically without a second GitHub environment approval. This is a repository-specific exception to the production approval rule in ADR-0008.
 - Never deploy a local checkout directly to shared DEV or PROD, dispatch a deployment from an arbitrary ref, bypass required checks, or expose production credentials to previews.
 - A merge does not authorize a remote migration, secret rotation, destructive operation or package publication unless that action is explicitly included and approved.
 - If an environment is `planned`, do not claim it is deployable. Prepare its branch, workflow, credentials and verification through a dedicated reviewed change.
