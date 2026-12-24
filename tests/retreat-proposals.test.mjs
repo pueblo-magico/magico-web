@@ -77,6 +77,6 @@ test('Lady Venus has a separate proposal with the same commercial scope as Jorge
   const jorgelina = page.match(/'jorgelina-asis':\s*\{([^}]+)\}/)?.[1];
   const lady = page.match(/'lady-venus':\s*\{([^}]+)\}/)?.[1];
   assert.ok(jorgelina && lady);
-  assert.equal(lady, jorgelina.replace('jorgelina-asis', 'lady-venus').replace('Jorgelina Asís', 'Lady Venus').replace('Febrero 2027', 'Viernes 12 al domingo 14 de febrero de 2027'));
+  assert.equal(lady, jorgelina.replace('jorgelina-asis', 'lady-venus').replace('Jorgelina Asís', 'Lady Venus').replace('Febrero 2027', 'Viernes 12 al domingo 14 de febrero de 2027').replace('2026-12-18T23:59:59-03:00', '2027-01-08T23:59:59-03:00'));
   assert.match(readFileSync(new URL('../scripts/private-proposal.mjs', import.meta.url), 'utf8'), /\/presupuestos\/lady-venus/);
 });
