@@ -20,6 +20,7 @@ import CicloVitalFemenino from './src/CicloVitalFemenino';
 import { ROUTES } from './src/routes.js';
 import { RESERVAS_ADMIN_URL, RESERVAS_PUBLIC_URL } from './src/data/config';
 
+const AchalaRegenerativa = lazy(() => import('./src/AchalaRegenerativa'));
 const PropuestaCalmaYoga = lazy(() => import('./src/PropuestaCalmaYoga'));
 const PropuestaJesusCordoba = lazy(() => import('./src/PropuestaJesusCordoba'));
 const AulaVerdeTravel360 = lazy(() => import('./src/AulaVerdeTravel360'));
@@ -148,6 +149,7 @@ root.render(
               <Route path={ROUTES.ORGANIZA_TU_RETIRO} element={<OrganizaTuRetiro />} />
               <Route path={ROUTES.PRESUPUESTO_JESUS_CORDOBA} element={<PropuestaJesusCordoba />} />
               <Route path="/presupuestos/la-casa-de-la-cerradura" element={<PropuestaCasaCerradura />} />
+              <Route path={ROUTES.PRESUPUESTO_ACHALA_REGENERATIVA} element={<AchalaRegenerativa />} />
               <Route path={ROUTES.PRESUPUESTO_RETIRO} element={<PresupuestoRetiro />} />
               <Route path="/inti-raymi" element={<IntiRaymi />} />
               <Route path="/pachamama-fest" element={<PachamamaFest />} />

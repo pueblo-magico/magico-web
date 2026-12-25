@@ -80,7 +80,17 @@ test('all proposal components apply private metadata during client navigation', 
     'src/PropuestaNicoGrupe.tsx',
     'src/PresupuestoRetiro.tsx',
     'src/PropuestaJesusCordoba.tsx',
+    'src/AchalaRegenerativa.tsx',
   ]) {
     assert.match(read(file), /usePrivateProposalMeta\(/);
   }
+});
+
+test('Achala Regenerativa is wired to its own unlisted draft route', () => {
+  const path = '/presupuestos/achala-regenerativa';
+  assert.ok(PRIVATE_PROPOSALS.some(proposal => proposal.path === path));
+  assert.ok(read('src/routes.ts').includes("PRESUPUESTO_ACHALA_REGENERATIVA: '" + path + "'"));
+  assert.match(read('index.tsx'), /path=\{ROUTES\.PRESUPUESTO_ACHALA_REGENERATIVA\} element=\{<AchalaRegenerativa \/>\}/);
+  assert.ok(read('scripts/check-routes.mjs').includes("'" + path + "'"));
+  assert.match(read('src/AchalaRegenerativa.tsx'), /No hay inscripciones abiertas/);
 });
