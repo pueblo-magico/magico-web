@@ -186,7 +186,7 @@ const faqs = [
   {
     Icon: Ticket,
     question: '¿Qué incluye la entrada general?',
-    answer: 'El Pase Festival incluye las jornadas centrales del sábado y domingo, música en vivo y DJ sets, el Yoga y círculo de cacao, el fogón y las propuestas abiertas. No incluye comidas, bebidas, alojamiento ni experiencias con inscripción propia.',
+    answer: 'El Pase Festival incluye las jornadas centrales del sábado y domingo, música en vivo y DJ sets, yoga, círculo de cacao, jam de AcroYoga, el fogón y las propuestas abiertas. No incluye comidas, bebidas, alojamiento ni experiencias con inscripción propia.',
   },
   {
     Icon: Utensils,
@@ -793,7 +793,7 @@ const RaizSonoraCopy: React.FC = () => {
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Domingo 17/01/2027</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Segunda jornada central</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-white/65">Río y montaña, Ecstatic Dance con Mati Onix al atardecer, Tambor de Fuego y fogón de cierre.</p>
+                  <p className="mt-3 text-sm leading-relaxed text-white/65">Río y montaña, jam de AcroYoga, Tambor de Fuego al atardecer, Ecstatic Dance con Mati Onix y fogón de cierre.</p>
                 </div>
               </article>
               <article className="mx-auto mt-7 max-w-2xl rounded-[1.75rem] border border-[#FFD166]/20 bg-white/[0.06] p-5 text-left backdrop-blur-sm md:flex md:items-center md:gap-5 md:p-6">
@@ -847,8 +847,9 @@ const RaizSonoraCopy: React.FC = () => {
                 ]},
                 {day:'Domingo 17', subtitle:'Segunda jornada central', Icon:Flame, tone:'bg-[#FFB300] text-[#003630]', items:[
                   ['Durante el día','Río y montaña','Tiempo libre para disfrutar del lugar'],
-                  ['Al atardecer','Ecstatic Dance con Mati Onix','Danza libre'],
-                  ['','Tambor de Fuego','Cierre musical en vivo'],
+                  ['','Jam de AcroYoga','Juego, movimiento y conexión en comunidad'],
+                  ['Al atardecer','Tambor de Fuego','Música en vivo'],
+                  ['','Ecstatic Dance con Mati Onix','Danza libre y cierre musical'],
                   ['','Fogón comunitario','Círculo de fuego y cierre de la jornada'],
                 ]},
                 {day:'Lunes 18', subtitle:'Integración y descanso · Opcional', Icon:Leaf, tone:'bg-[#008C86] text-white', items:[
@@ -953,7 +954,7 @@ const RaizSonoraCopy: React.FC = () => {
             <div className="mx-auto mb-7 grid max-w-4xl gap-3 rounded-[1.75rem] border border-[#004B43]/12 bg-[#E2F5EE] p-5 text-left sm:grid-cols-2 md:p-6" data-reveal>
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#004B43]">Todos los accesos incluyen</p>
-                <p className="mt-2 text-sm leading-relaxed text-[#16423D]/70">Jornadas centrales del sábado y domingo, música en vivo y DJ sets, Yoga y círculo de cacao, fogón y acceso a los espacios generales.</p>
+                <p className="mt-2 text-sm leading-relaxed text-[#16423D]/70">Jornadas centrales del sábado y domingo, música en vivo y DJ sets, yoga, círculo de cacao, jam de AcroYoga, fogón y acceso a los espacios generales.</p>
               </div>
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#004B43]">Se reserva por separado</p>
@@ -1028,7 +1029,7 @@ const RaizSonoraCopy: React.FC = () => {
                   Icon: Leaf,
                   title: 'Para elegir tu propio ritmo',
                   text: 'Podés venir por una jornada o transformar la celebración en una experiencia extendida, con camping o habitación compartida.',
-                  items: ['AcroYoga para familias y ronda de percusión', 'Exploración de naturaleza y espacio creativo con materiales naturales', 'Fogón familiar temprano', 'Actividades generales para niñas, niños y toda la familia'],
+                  items: ['Jam de AcroYoga el domingo y ronda de percusión', 'Exploración de naturaleza y espacio creativo con materiales naturales', 'Fogón familiar temprano', 'Actividades generales para niñas, niños y toda la familia'],
                   tone: 'gold',
                 },
               ].map(({ Icon, title, text, items, tone }) => (
