@@ -42,13 +42,15 @@ export const RAIZ_SONORA_COPY = {
   },
   artists: [
     {
-      name: 'Peter',
-      style: 'DJ set',
-      bio: 'Se suma a la grilla del sábado. Próximamente compartiremos más sobre su propuesta musical.',
-      image: '/dsc03021.webp',
-      imageAlt: 'Público de Raíz Sonora; fotografía de Peter próximamente',
+      name: 'Pitr',
+      style: 'DJ set · Organic Mode',
+      bio: 'Pitr se suma a la jornada del sábado con Organic Mode, una propuesta para disfrutar el ritmo y el movimiento en conexión con el entorno natural.',
+      image: '/uploads/atardeser/artist-pitr.webp',
+      imageAlt: 'Pitr en el paisaje serrano de Atos Pampa, Córdoba',
+      sourceUrl: 'https://www.instagram.com/peter.monde.music/',
+      sourceLabel: 'Instagram',
       setTime: 'Sábado · horario a confirmar',
-      theme: { accent: '#FFD166', glow: '#C76630', surface: '#21190F', ink: '#FFF3D8', imagePosition: 'center' },
+      theme: { accent: '#FFD166', glow: '#C76630', surface: '#21190F', ink: '#FFF3D8', imagePosition: 'center 35%' },
     },
     {
       name: 'Stefanotherock',

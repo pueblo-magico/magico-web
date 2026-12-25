@@ -319,9 +319,7 @@ const ArtistCard = ({ artist, index }: { artist: FestivalArtist; index: number }
       data-delay={String(index + 1)}
     >
       <div className="relative aspect-[4/5] overflow-hidden">
-        {artist.name === 'Peter' ? (
-          <div className="flex h-full w-full items-center justify-center" style={{ background: `radial-gradient(circle at center, ${glow}, ${surface})` }} aria-label="Fotografía de Peter próximamente"><Music2 size={72} strokeWidth={1} style={{ color: accent }} aria-hidden="true" /></div>
-        ) : <img
+        <img
           src={img(artist.image, 1000)}
           alt={artist.imageAlt}
           loading="lazy"
@@ -329,7 +327,7 @@ const ArtistCard = ({ artist, index }: { artist: FestivalArtist; index: number }
           height="1200"
           className="h-full w-full object-cover brightness-[.92] contrast-[1.04] saturate-[.88] transition duration-700 group-hover:scale-[1.035]"
           style={{ objectPosition: imagePosition }}
-        />}
+        />
         <div className="absolute inset-0 opacity-10 mix-blend-color" style={{ backgroundColor: glow }} aria-hidden="true" />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(20,13,19,0.14)_0%,rgba(20,13,19,0.06)_42%,rgba(20,13,19,0.96)_100%)]" aria-hidden="true" />
         <div className="pointer-events-none absolute left-1/2 top-[27%] h-72 w-72 -translate-x-1/2 -translate-y-1/2 opacity-45" style={{ color: accent }} aria-hidden="true">
@@ -786,7 +784,7 @@ const RaizSonoraCopy: React.FC = () => {
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FFD166]">Sábado 16/01/2027</p>
                   <h3 className="mt-2 text-2xl text-[#FFF8EA] serif-title md:text-3xl">Primera jornada central</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-white/65">Yoga con Stefano, DJ sets de Peter, Stefanotherock, Fede W Salas y Andrea Leia, con círculo de cacao.</p>
+                  <p className="mt-2 text-sm leading-relaxed text-white/65">Yoga con Stefano, DJ sets de Pitr, Stefanotherock, Fede W Salas y Andrea Leia, con círculo de cacao.</p>
                 </div>
               </article>
 
@@ -841,7 +839,7 @@ const RaizSonoraCopy: React.FC = () => {
                 ]},
                 {day:'Sábado 16', subtitle:'Primera jornada central', Icon:Sun, tone:'bg-[#004B43] text-[#FFF8EA]', items:[
                   ['Por la mañana','Yoga con Stefano','Movimiento consciente'],
-                  ['','Peter','DJ set'],
+                  ['','Pitr','Organic Mode'],
                   ['','Stefanotherock','Afro house'],
                   ['','Fede W Salas','Organic techno · solarpunk'],
                   ['','Círculo de cacao','Encuentro y conexión'],
