@@ -30,6 +30,7 @@ const ROUTE_PATHS = [
   '/presupuestos/barbi-firmapaz',
   '/presupuestos/jorgelina-asis',
   '/presupuestos/jesus-cordoba',
+  '/presupuestos/achala-regenerativa',
   '/inti-raymi',
   '/pachamama-fest',
   '/festival-raiz-sonora',

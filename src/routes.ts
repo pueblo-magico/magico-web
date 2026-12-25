@@ -20,6 +20,7 @@ export const ROUTES = {
   PRESUPUESTO_JESUS_CORDOBA: '/presupuestos/jesus-cordoba',
   ORGANIZA_EXPERIENCIA: '/organizamos-tu-experiencia',
   ORGANIZA_TU_RETIRO: '/organiza-tu-retiro',
+  PRESUPUESTO_ACHALA_REGENERATIVA: '/presupuestos/achala-regenerativa',
   PRESUPUESTO_RETIRO: '/presupuestos/:proposalId',
   INTI_RAYMI: '/inti-raymi',
   PACHAMAMA_FEST: '/pachamama-fest',
