@@ -145,6 +145,17 @@ export const ROUTES = [
     canonical: 'https://experienciamagico.com/festival-raiz-sonora',
   },
   {
+    path: '/festival-raiz-sonora-copia',
+    title: 'Raíz Sonora · 16 y 17 de enero de 2027 | Pueblo Mágico',
+    description: 'Consciencia, celebración y buen vivir. Dos jornadas centrales de música, danza y naturaleza en Los Gigantes, con experiencia extendida del 15 al 18 de enero.',
+    image: 'https://experienciamagico.com/dsc03021.webp',
+    imageWidth: 1672,
+    imageHeight: 941,
+    imageAlt: 'Raíz Sonora · Progressive, house, trance, organic y tambores en Pueblo Mágico',
+    canonical: 'https://experienciamagico.com/festival-raiz-sonora',
+    robots: 'noindex,nofollow',
+  },
+  {
     path: '/el-despertar-del-colibri',
     title: 'El Despertar del Colibrí — Encuentro de Hombres · Los Gigantes | Pueblo Mágico',
     description: 'Encuentro de hombres en la montaña: palabra, cuerpo, ritual, fuego, Temazcal y naturaleza. 27 al 29 de noviembre de 2026 en Los Gigantes, Córdoba.',

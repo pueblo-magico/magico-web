@@ -34,6 +34,7 @@ const KillaRaymi = lazy(() => import('./src/KillaRaymi'));
 const AlmaDeLobo = lazy(() => import('./src/AlmaDeLobo'));
 const SunsetRio = lazy(() => import('./src/SunsetRio'));
 const FestivalOctubre = lazy(() => import('./src/FestivalOctubre'));
+const RaizSonoraCopy = lazy(() => import('./src/RaizSonoraCopy'));
 const Brote = lazy(() => import('./src/Brote'));
 const Umbral = lazy(() => import('./src/Umbral'));
 const Empresas = lazy(() => import('./src/Empresas'));
@@ -155,6 +156,7 @@ root.render(
               <Route path="/alma-de-lobo" element={<AlmaDeLobo />} />
               <Route path="/sunset-y-rio" element={<SunsetRio />} />
               <Route path={ROUTES.RAIZ_SONORA} element={<FestivalOctubre />} />
+              <Route path={ROUTES.RAIZ_SONORA_COPY} element={<RaizSonoraCopy />} />
               <Route path={ROUTES.BROTE} element={<Brote />} />
               <Route path={ROUTES.UMBRAL} element={<Umbral />} />
               <Route path="/festival-RAÍZ-SONORA" element={<Navigate to={ROUTES.RAIZ_SONORA} replace />} />
