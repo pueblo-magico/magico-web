@@ -89,10 +89,10 @@ export const RAIZ_SONORA_COPY = {
       name: 'Tambor de Fuego',
       style: 'Música en vivo',
       bio: 'La banda que abre la programación musical del domingo.',
-      image: '/uploads/atardeser/celebracion-grupal.jpeg',
-      imageAlt: 'Imagen del festival; fotografía de la banda pendiente',
+      image: '/uploads/atardeser/tambordefuego.webp',
+      imageAlt: 'Integrantes de Tambor de Fuego junto a sus instrumentos de percusión',
       setTime: 'Domingo al atardecer',
-      theme: { accent: '#FF9F1C', glow: '#C76630', surface: '#21190F', ink: '#FFF3D8', imagePosition: 'center' },
+      theme: { accent: '#FF9F1C', glow: '#C76630', surface: '#21190F', ink: '#FFF3D8', imagePosition: 'center 20%' },
     },
     {
       name: 'Mati Onix',

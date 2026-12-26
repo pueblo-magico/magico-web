@@ -325,7 +325,7 @@ const ArtistCard = ({ artist, index }: { artist: FestivalArtist; index: number }
           loading="lazy"
           width="900"
           height="1200"
-          className="h-full w-full object-cover brightness-[.92] contrast-[1.04] saturate-[.88] transition duration-700 group-hover:scale-[1.035]"
+          className={`h-full w-full ${artist.name === 'Tambor de Fuego' ? 'object-contain' : 'object-cover group-hover:scale-[1.035]'} brightness-[.92] contrast-[1.04] saturate-[.88] transition duration-700`}
           style={{ objectPosition: imagePosition }}
         />
         <div className="absolute inset-0 opacity-10 mix-blend-color" style={{ backgroundColor: glow }} aria-hidden="true" />
